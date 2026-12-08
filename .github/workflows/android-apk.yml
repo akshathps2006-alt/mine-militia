@@ -37,6 +37,11 @@ jobs:
           echo "ANDROID_HOME=/opt/android-sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=/opt/android-sdk" >> "$GITHUB_ENV"
           echo "JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
 
       - name: Extract Godot project
         run: |
@@ -117,7 +122,7 @@ jobs:
         working-directory: Mine_Militia_Godot_Starter
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/MINE_MILITIA-debug.apk
+          godot --headless --verbose --path . --export-debug "Android" build/MINE_MILITIA-debug.apk
           test -s build/MINE_MILITIA-debug.apk
           ls -lh build/MINE_MILITIA-debug.apk
 
