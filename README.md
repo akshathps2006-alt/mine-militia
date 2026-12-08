@@ -1,4 +1,4 @@
-# MINE MILITIA v4.1
+# MINE MILITIA v4.2
 
 Original 2D cartoon jetpack arena shooter, built with Godot 4.3. All art and sound are generated in code.
 
@@ -13,9 +13,31 @@ Matches end at 25 kills or after 4 minutes.
 |---|---|---|
 | Move / fly | Left stick, push up for jetpack | A / D, W or Space |
 | Aim / fire | Right stick, push far to fire | Mouse, left click |
-| Grenade, swap, reload, power, pick up | On-screen buttons | G or right click, E, R, Q, F |
+| Grenade, grenade type, swap, reload, power, pick up | On-screen buttons | G or right click, T or 1-3, E, R, Q, F |
 
-Three maps (Hangar, Outpost, Ruins), five weapons (pistol, assault, shotgun, sniper, rocket), four heroes.
+Four maps (Hangar, Outpost, Ruins, Frostpeak), five weapons (pistol, assault, shotgun, sniper, rocket).
+
+## Heroes
+| Hero | Ability | Cooldown |
+|---|---|---|
+| Viper | 4s speed and fire-rate boost | 14s |
+| Titan | 4s damage reduction | 16s |
+| Phantom | Dash toward aim | 8s |
+| Medic | Restore 50 HP | 18s |
+| Wu | Turn into grass for 6s; attacking ends it | 40s |
+| Ori | Blue flame circle for 5s, steals 3 HP/s from nearby enemies; cannot attack | 50s |
+| Luke | Ring heals self and teammates 5 HP/s for 6s | 45s |
+| Invi | Invisible for 2.5s | 50s |
+| G-on | Shock ball; on hit, no jetpack and -1 HP/s for 5s | 40s |
+
+## Grenades
+| Grenade | Effect | How to get it |
+|---|---|---|
+| Frag | Explosion | Spawn with 3 |
+| Smoke | Red cloud for 13s, -15 HP/s to enemies and the thrower inside | Special crates (about 72%) |
+| Black hole | 3s pull on everyone nearby, movement is hampered; no direct damage | Special crates (about 28%) |
+
+Tune these numbers in `scripts/data.gd`.
 
 ## Code
 | File | What it does |
@@ -30,6 +52,7 @@ Three maps (Hangar, Outpost, Ruins), five weapons (pistol, assault, shotgun, sni
 ```
 godot --headless --editor --path . --quit
 godot --headless --path . --script tests/smoke.gd
+godot --headless --path . --script tests/abilities.gd
 godot --headless --path . --script tests/net.gd -- host &
 godot --headless --path . --script tests/net.gd -- join
 ```

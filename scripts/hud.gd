@@ -37,6 +37,7 @@ func _buttons() -> Dictionary:
 	var list := {"pause": [Vector2(w - 48, 44), 30.0]}
 	if use_touch:
 		list["grenade"] = [Vector2(w - 70, h - 300), 46.0]
+		list["type"] = [Vector2(w - 56, h - 208), 32.0]
 		list["swap"] = [Vector2(w - 190, h - 330), 42.0]
 		list["reload"] = [Vector2(w - 300, h - 300), 38.0]
 		list["power"] = [Vector2(w - 60, h - 420), 44.0]
@@ -74,6 +75,10 @@ func _input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_ESCAPE: pause_pressed.emit()
 			KEY_G: _action("grenade")
+			KEY_T: _action("type")
+			KEY_1: _action("nade0")
+			KEY_2: _action("nade1")
+			KEY_3: _action("nade2")
 			KEY_E: _action("swap")
 			KEY_R: _action("reload")
 			KEY_Q: _action("power")
@@ -106,6 +111,10 @@ func _action(key: String) -> void:
 		return
 	match key:
 		"grenade": game.throw_grenade(s)
+		"type": game.cycle_nade(s)
+		"nade0": game.select_nade(s, Data.FRAG)
+		"nade1": game.select_nade(s, Data.SMOKE)
+		"nade2": game.select_nade(s, Data.HOLE)
 		"swap": game.swap_weapon(s)
 		"reload": game.start_reload(s)
 		"power": game.use_power(s)
@@ -182,7 +191,7 @@ func _draw() -> void:
 	_vignette(0.28, Color.BLACK)
 	if s.alive and s.hp < 40.0:
 		_vignette(0.35 + 0.2 * sin(game.clock * 7.0), Color("#d4241a"))
-	_panel(Rect2(10, 8, 318, 134))
+	_panel(Rect2(10, 8, 318, 160))
 	_bar(Vector2(20, 18), 230, s.hp / s.max_hp, Color("#6fd63f") if s.hp > 35 else Color("#f0503c"), "%d HP" % int(ceil(maxf(0.0, s.hp))))
 	_bar(Vector2(20, 40), 190, s.fuel / 100.0, Color("#3fb8ee"), "JET")
 	var weapon: Dictionary = Data.WEAPONS[s.weapon()]
@@ -190,7 +199,19 @@ func _draw() -> void:
 	var ammo := "RELOADING" if s.reload > 0.0 else "%d / %d" % [s.mags[s.weapon()], weapon.mag]
 	draw_texture_rect(Art.gun_texture(s.weapon()), Rect2(216, 62, 100, 43), false)
 	_text(Vector2(20, 86), "%s  %s" % [weapon.name, ammo], 21, Color("#ffe29a"))
-	_text(Vector2(20, 108), "next: %s     grenades: %d" % [other, s.grenades], 14, Color("#d5dde4"))
+	_text(Vector2(20, 108), "next: %s" % other, 14, Color("#d5dde4"))
+	for type in range(3):
+		var at := Vector2(24 + type * 62, 150)
+		if type == s.nade:
+			draw_rect(Rect2(at + Vector2(-6, -17), Vector2(54, 27)), Color(1.0, 0.85, 0.3, 0.3))
+		var faded := Color.WHITE if s.nade_count(type) > 0 else Color(1, 1, 1, 0.28)
+		draw_texture_rect(Art.nade_texture(type), Rect2(at + Vector2(0, -16), Vector2(18, 24)), false, faded)
+		_text(at + Vector2(22, 3), str(s.nade_count(type)), 15, faded)
+	var effects: Array = []
+	for item in [["INVISIBLE", s.vanish], ["GRASS", s.grass], ["BLUE FLAME", s.flame], ["HEAL RING", s.ring], ["SHOCKED - NO JET", s.shock]]:
+		if item[1] > 0.0:
+			effects.append("%s %.1fs" % item)
+	_text(Vector2(14, 190), "   ".join(effects), 15, Color("#9fe8ff"))
 	var hero: Dictionary = Data.HEROES[s.hero]
 	_text(Vector2(20, 128), "%s: %s" % [hero.ability, "READY" if s.power_cd <= 0.0 else "%ds" % int(ceil(s.power_cd))], 14, hero.color)
 
@@ -217,12 +238,12 @@ func _draw() -> void:
 	for key in list:
 		var c: Vector2 = list[key][0]
 		var r: float = list[key][1]
-		var enabled: bool = not (key == "grenade" and s.grenades <= 0) and not (key == "power" and s.power_cd > 0.0)
-		var accent: Color = {"pause": Color("#cfd8e3"), "grenade": Color("#8fc74a"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d")}[key]
+		var enabled: bool = not (key == "grenade" and s.nade_count(s.nade) <= 0) and not (key == "power" and s.power_cd > 0.0)
+		var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff")][s.nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d")}[key]
 		draw_circle(c, r, Color(0.06, 0.09, 0.13, 0.55))
 		draw_circle(c, r * 0.82, Color(accent, 0.28 if enabled else 0.08))
 		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.9 if enabled else 0.3), 4.0, true)
-		var label: String = {"pause": "II", "grenade": "NADE %d" % s.grenades, "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP"}[key]
+		var label: String = {"pause": "II", "grenade": "%s %d" % [["NADE", "SMOKE", "HOLE"][s.nade], s.nade_count(s.nade)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP"}[key]
 		_text(c + Vector2(-r, 6), label, 15, Color(1, 1, 1, 1.0 if enabled else 0.4), r * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 	if use_touch:
 		_stick(_move_origin if _move_id != -1 else Vector2(170, h - 150), _move, Color("#bfe4ff"), "MOVE / UP = JET")
@@ -248,6 +269,6 @@ func _minimap(at: Vector2) -> void:
 		draw_rect(Rect2(at + r.position * k, r.size * k), Color(0.8, 0.84, 0.86, 0.55))
 	var mine = game.me()
 	for s in game.soldiers.values():
-		if s.alive:
+		if s.alive and (not s.hidden() or not game.enemies(mine, s)):
 			var color := Color.WHITE if s == mine else (Color("#ee6a55") if game.enemies(mine, s) else Color("#5cc8ff"))
 			draw_circle(at + s.pos * k, 3.0, color)

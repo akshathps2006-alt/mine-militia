@@ -11,6 +11,7 @@ const THEMES := [
 	{"far": Color("#52647a"), "mid": Color("#3a4a5e"), "near": Color("#2a3646"), "rock": Color("#5a6472"), "top": Color("#f2c230"), "cloud": Color(0.75, 0.82, 0.92, 0.35), "mote": Color(0.85, 0.9, 1.0, 0.35), "fall": 8.0},
 	{"far": Color("#7fa6a0"), "mid": Color("#4f7f5c"), "near": Color("#2f5a3c"), "rock": Color("#8a5a36"), "top": Color("#6cbb3c"), "cloud": Color(1, 1, 1, 0.8), "mote": Color(0.55, 0.8, 0.25, 0.85), "fall": 38.0},
 	{"far": Color("#8d5f78"), "mid": Color("#60415f"), "near": Color("#3d2c45"), "rock": Color("#8b8070"), "top": Color("#7d9a4a"), "cloud": Color(1.0, 0.72, 0.62, 0.45), "mote": Color(1.0, 0.62, 0.25, 0.85), "fall": -30.0},
+	{"far": Color("#7f9cc4"), "mid": Color("#557aa6"), "near": Color("#2f5078"), "rock": Color("#5f86ad"), "top": Color("#f4faff"), "cloud": Color(0.85, 0.93, 1.0, 0.4), "mote": Color(1, 1, 1, 0.9), "fall": 60.0},
 ]
 
 var map_index := 0
@@ -72,7 +73,7 @@ func _draw_sky(n: Node2D) -> void:
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
 	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
-	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a")][map_index]
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff")][map_index]
 	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
 	n.draw_circle(sun, 46.0, glow.lightened(0.4))
 	if map_index == 0:
@@ -81,6 +82,13 @@ func _draw_sky(n: Node2D) -> void:
 		for i in range(70):
 			n.draw_circle(Vector2(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, 0)), rng.randf_range(0.7, 1.8), Color(1, 1, 1, rng.randf_range(0.25, 0.8)))
 		n.draw_circle(sun + Vector2(16, -10), 40.0, sky[0].lerp(sky[1], 0.2))
+	if map_index == 3: # aurora ribbons
+		for band in range(3):
+			var color: Color = [Color("#5cffb0"), Color("#57d6ff"), Color("#b58cff")][band]
+			for i in range(40):
+				var x := -half.x + i * half.x / 19.5
+				var y := -half.y * 0.72 + band * 52.0 + sin(i * 0.33 + band * 2.0) * 46.0
+				n.draw_texture_rect(Art.puff(), Rect2(x - 45, y - 40, 90, 150), false, Color(color, 0.11))
 
 func _draw_clouds(n: Node2D) -> void:
 	var color: Color = THEMES[map_index].cloud
@@ -112,7 +120,7 @@ func _draw_layer(n: Node2D, i: int) -> void:
 			var peak := Vector2(x + rng.randf_range(-40, 40), base - h)
 			_poly(n, [Vector2(x - w, base + 2), peak, Vector2(x + w, base + 2)], color)
 			_poly(n, [peak, peak.lerp(Vector2(x + w, base), 0.55), Vector2(peak.x + 30, base)], color.lightened(0.09))
-			if map_index == 1:
+			if map_index == 1 or map_index == 3:
 				_poly(n, [peak, peak.lerp(Vector2(x - w, base), 0.2), peak + Vector2(-8, h * 0.14), peak + Vector2(14, h * 0.2), peak.lerp(Vector2(x + w, base), 0.2)], color.lightened(0.45))
 			x += w * 1.05
 		elif map_index == 0: # industrial skyline
@@ -142,6 +150,15 @@ func _draw_layer(n: Node2D, i: int) -> void:
 					var tip := top + Vector2(cos(a) * 92.0, sin(a) * 48.0 + 34.0)
 					_poly(n, [top, top.lerp(tip, 0.5) + Vector2(0, -26), tip, top.lerp(tip, 0.5) + Vector2(0, -4)], color.lightened(0.04 * (leaf % 2)))
 			x += rng.randf_range(80, 140)
+		elif map_index == 3: # snowy pine forest
+			var h := rng.randf_range(90, 190)
+			for tier in range(3):
+				var y := base - h * (0.12 + tier * 0.27)
+				var w := h * (0.34 - tier * 0.07)
+				_poly(n, [Vector2(x - w, y), Vector2(x, y - h * 0.38), Vector2(x + w, y)], color.darkened(0.04 * (tier % 2)))
+				_poly(n, [Vector2(x - w * 0.42, y - h * 0.22), Vector2(x, y - h * 0.38), Vector2(x + w * 0.42, y - h * 0.22), Vector2(x, y - h * 0.26)], color.lightened(0.45))
+			n.draw_circle(Vector2(x + 30, base + 20), rng.randf_range(30, 55), color.lightened(0.12 * (2 - i)))
+			x += rng.randf_range(60, 130)
 		else: # temple ruins
 			var h := rng.randf_range(90, 250)
 			var w := rng.randf_range(26, 44)
@@ -224,6 +241,7 @@ func _draw_blocks(n: Node2D) -> void:
 			0: _metal(n, r)
 			1: _soil(n, r, rng)
 			2: _bricks(n, r, rng)
+			3: _ice(n, r, rng)
 		var closed := pts.duplicate()
 		closed.append(pts[0])
 		n.draw_polyline(closed, INK, 4.0, true)
@@ -260,6 +278,13 @@ func _bricks(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
 		y += 22.0
 		row += 1
 
+func _ice(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
+	for i in range(int(r.get_area() / 4200.0)):
+		var p := Vector2(rng.randf_range(r.position.x + 8, r.end.x - 30), rng.randf_range(r.position.y + 18, maxf(r.position.y + 19, r.end.y - 14)))
+		var length := rng.randf_range(8, 22)
+		n.draw_line(p, p + Vector2(length, -length * 0.6), Color(1, 1, 1, 0.45), 2.5)
+		n.draw_line(p + Vector2(6, 3), p + Vector2(6 + length * 0.5, 3 - length * 0.3), Color(1, 1, 1, 0.25), 1.5)
+
 func _surface(n: Node2D, r: Rect2, color: Color, rng: RandomNumberGenerator) -> void:
 	if map_index == 0: # painted hazard edge
 		n.draw_rect(Rect2(r.position + Vector2(2, 0), Vector2(r.size.x - 4, 10)), color)
@@ -268,6 +293,16 @@ func _surface(n: Node2D, r: Rect2, color: Color, rng: RandomNumberGenerator) -> 
 			_poly(n, [Vector2(x, r.position.y), Vector2(x + 11, r.position.y), Vector2(x + 19, r.position.y + 10), Vector2(x + 8, r.position.y + 10)], INK)
 			x += 24.0
 		n.draw_line(r.position + Vector2(3, 11), Vector2(r.end.x - 3, r.position.y + 11), INK, 2.5)
+		return
+	if map_index == 3: # a thick, lumpy snow cap
+		var sx := r.position.x + 8
+		while sx < r.end.x - 6:
+			var lump := rng.randf_range(6, 11)
+			n.draw_circle(Vector2(sx, r.position.y + 5), lump + 2.0, Color("#b9d8ee"))
+			n.draw_circle(Vector2(sx, r.position.y + 2), lump, color)
+			sx += rng.randf_range(11, 19)
+		n.draw_rect(Rect2(r.position + Vector2(1, -4), Vector2(r.size.x - 2, 9)), color)
+		n.draw_line(r.position + Vector2(2, -4), Vector2(r.end.x - 2, r.position.y - 4), Color("#7fa6c6"), 2.0)
 		return
 	var thickness := 11.0 if map_index == 1 else 7.0
 	var x := r.position.x + 4
@@ -302,6 +337,14 @@ func _hanging(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
 				n.draw_texture_rect(Art.puff(), Rect2(lamp - Vector2(55, 40), Vector2(110, 110)), false, Color("#ffe39a", 0.3))
 				_poly(n, [lamp + Vector2(-13, 4), lamp + Vector2(-6, -8), lamp + Vector2(6, -8), lamp + Vector2(13, 4)], Color("#323a46"))
 				n.draw_circle(lamp + Vector2(0, 5), 5.0, Color("#fff2b8"))
+		elif map_index == 3: # icicles
+			for k in range(rng.randi_range(2, 4)):
+				var ix := x + k * 11.0
+				if ix > r.end.x - 8:
+					break
+				var drop := rng.randf_range(14, 46)
+				_poly(n, [Vector2(ix - 6, r.end.y - 2), Vector2(ix + 6, r.end.y - 2), Vector2(ix, r.end.y + drop)], Color("#cdeaff", 0.95))
+				n.draw_line(Vector2(ix - 2, r.end.y), Vector2(ix, r.end.y + drop * 0.8), Color.WHITE, 1.5)
 		else: # vines
 			var pts := PackedVector2Array()
 			var sway := rng.randf_range(-12, 12)
@@ -349,6 +392,22 @@ func _props(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> v
 				for blob in [Vector3(-17, -9, 14), Vector3(2, -17, 18), Vector3(21, -8, 13)]:
 					n.draw_circle(Vector2(x + blob.x, y + blob.y), blob.z + 2, Color("#1f4426"))
 					n.draw_circle(Vector2(x + blob.x, y + blob.y), blob.z, Color("#4d9a3c"))
+		elif map_index == 3:
+			if kind == 0 and _fits(x, y, 70, 130, solids): # pine
+				n.draw_rect(Rect2(x - 6, y - 22, 12, 22), Color("#4a3526"))
+				for tier in range(3):
+					var ty := y - 18 - tier * 30
+					var w := 38.0 - tier * 8.0
+					_poly(n, [Vector2(x - w - 3, ty + 2), Vector2(x, ty - 49), Vector2(x + w + 3, ty + 2)], INK)
+					_poly(n, [Vector2(x - w, ty), Vector2(x, ty - 45), Vector2(x + w, ty)], Color("#2f6b55"))
+					_poly(n, [Vector2(x - w * 0.45, ty - 25), Vector2(x, ty - 45), Vector2(x + w * 0.45, ty - 25), Vector2(x, ty - 29)], Color("#f4faff"))
+			elif kind == 1 and _fits(x, y, 40, 70, solids): # snowman
+				for ball in [Vector2(-17, 18), Vector2(-42, 13), Vector2(-60, 9)]:
+					n.draw_circle(Vector2(x, y + ball.x), ball.y + 2, Color("#6b8fae"))
+					n.draw_circle(Vector2(x, y + ball.x), ball.y, Color("#eef7ff"))
+				_poly(n, [Vector2(x, y - 61), Vector2(x + 15, y - 58), Vector2(x, y - 56)], Color("#ff8a2a"))
+				for eye in [-3.0, 4.0]:
+					n.draw_circle(Vector2(x + eye, y - 63), 1.8, INK)
 		else:
 			var h := rng.randf_range(50, 105)
 			if kind == 0 and _fits(x, y, 40, h + 14, solids): # broken column

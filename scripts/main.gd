@@ -7,7 +7,7 @@ const Game := preload("res://scripts/game.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 
-const VERSION := "4.1"
+const VERSION := "4.2"
 const PORT := 8910
 const MAX_PLAYERS := 8
 const SAVE_PATH := "user://profile.cfg"
@@ -63,6 +63,7 @@ var status := ""
 var last_address := ""
 var _roster_box: HBoxContainer
 var _status_label: Label
+var _first_run := false
 
 func _ready() -> void:
 	_load_profile()
@@ -92,7 +93,10 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_leave_network.bind("Could not reach that host."))
 	multiplayer.server_disconnected.connect(_on_host_lost)
-	show_home()
+	if _first_run:
+		show_name_prompt()
+	else:
+		show_home()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and game != null:
@@ -107,6 +111,7 @@ func _notification(what: int) -> void:
 
 func _load_profile() -> void:
 	var cfg := ConfigFile.new()
+	_first_run = not FileAccess.file_exists(SAVE_PATH)
 	if cfg.load(SAVE_PATH) == OK:
 		for key in profile:
 			var value: Variant = cfg.get_value("profile", key, profile[key])
@@ -217,6 +222,92 @@ func _column(parent: Node) -> VBoxContainer:
 func _map_names() -> Array:
 	return Data.MAPS.map(func(m): return m.name)
 
+# ---------------------------------------------------------------- names and heroes
+
+static func clean_name(raw: String) -> String:
+	var text := raw.replace("\n", " ").replace("\t", " ").strip_edges().left(16).strip_edges()
+	return "Soldier" if text.is_empty() else text
+
+## Makes a name unique among the other players in the room.
+func unique_name(raw: String, owner_id: int) -> String:
+	var wanted := clean_name(raw)
+	var taken: Array = []
+	for id in lobby:
+		if id != owner_id:
+			taken.append(lobby[id].name.to_lower())
+	var result := wanted
+	var n := 2
+	while taken.has(result.to_lower()):
+		result = "%s %d" % [wanted.left(13), n]
+		n += 1
+	return result
+
+func _name_field(parent: Node, changed: Callable) -> LineEdit:
+	var input := LineEdit.new()
+	input.text = "" if profile.name == "Soldier" else profile.name
+	input.max_length = 16
+	input.placeholder_text = "Type your player name"
+	input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	input.custom_minimum_size = Vector2(0, 50)
+	input.add_theme_font_size_override("font_size", 22)
+	input.text_changed.connect(func(t: String):
+		profile.name = clean_name(t)
+		_save_profile()
+	)
+	var done := func(): changed.call()
+	input.text_submitted.connect(func(_t): done.call())
+	input.focus_exited.connect(done)
+	parent.add_child(input)
+	return input
+
+func show_name_prompt() -> void:
+	var root := _new_screen("name")
+	root.alignment = BoxContainer.ALIGNMENT_BEGIN # stay above the phone keyboard
+	_label(root, "CHOOSE YOUR NAME", 40, Color("#ffd23f"))
+	_label(root, "Other players see this above your soldier. You can change it any time.", 16)
+	var input := _name_field(root, func(): pass)
+	input.text_submitted.connect(func(_t): show_home())
+	_button(root, "CONTINUE", func():
+		_save_profile()
+		show_home()
+	, 60, Color("#c79a3c"))
+
+func show_heroes(back: Callable) -> void:
+	var root := _new_screen("heroes")
+	_label(root, "CHOOSE YOUR HERO", 30, Color("#ffd23f"))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	root.add_child(grid)
+	for i in range(Data.HEROES.size()):
+		var hero: Dictionary = Data.HEROES[i]
+		var card := _button(grid, "", func():
+			profile.hero = i
+			_save_profile()
+			back.call()
+		, 0, hero.color if i == profile.hero else Color("#3a5172"))
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var row := HBoxContainer.new()
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(row)
+		var portrait := Portrait.new()
+		portrait.custom_minimum_size = Vector2(100, 0)
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		portrait.accent = hero.color
+		portrait.helmet = profile.helmet
+		portrait.k = 1.5
+		row.add_child(portrait)
+		var text := _column(row)
+		text.alignment = BoxContainer.ALIGNMENT_CENTER
+		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_label(text, hero.name + ("  (selected)" if i == profile.hero else ""), 22, hero.color, false)
+		var info := _label(text, "%s\nCooldown %ds" % [hero.desc, int(hero.cooldown)], 13, Color("#dbe4f2"), false)
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_button(root, "BACK", back, 48)
+
 # ---------------------------------------------------------------- home
 
 func show_home() -> void:
@@ -230,28 +321,16 @@ func show_home() -> void:
 	var left := _column(body)
 	var portrait := Portrait.new()
 	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	portrait.custom_minimum_size = Vector2(0, 220)
+	portrait.custom_minimum_size = Vector2(0, 190)
 	portrait.accent = Data.HEROES[profile.hero].color
 	portrait.helmet = profile.helmet
 	left.add_child(portrait)
-	var name_input := LineEdit.new()
-	name_input.text = profile.name
-	name_input.max_length = 16
-	name_input.placeholder_text = "Your name"
-	name_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_input.custom_minimum_size = Vector2(0, 46)
-	name_input.text_changed.connect(func(t: String):
-		profile.name = t.strip_edges() if not t.strip_edges().is_empty() else "Soldier"
-		_save_profile()
-	)
-	left.add_child(name_input)
-	var hero_info := _label(left, Data.HEROES[profile.hero].desc, 14, Color("#b6c4da"))
+	_label(left, "YOUR NAME", 13, Color("#ffd23f"))
+	_name_field(left, func(): pass)
+	var hero_info := _label(left, "%s: %s" % [Data.HEROES[profile.hero].ability, Data.HEROES[profile.hero].desc], 14, Color("#e8eefb"))
+	hero_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var look := _row(left)
-	_cycle(look, "HERO", "hero", Data.HEROES.map(func(h): return h.name), func():
-		portrait.accent = Data.HEROES[profile.hero].color
-		portrait.queue_redraw()
-		hero_info.text = Data.HEROES[profile.hero].desc
-	)
+	_button(look, "HERO: " + Data.HEROES[profile.hero].name, show_heroes.bind(show_home), 52, Data.HEROES[profile.hero].color)
 	_cycle(look, "HEAD", "helmet", ["HELMET", "CAP", "BANDANA"], func():
 		portrait.helmet = profile.helmet
 		portrait.queue_redraw()
@@ -287,7 +366,7 @@ func show_home() -> void:
 		_save_profile()
 	)
 	right.add_child(slider)
-	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, E, R, Q, F, Esc.", 13, Color("#e8eefb"))
+	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, 1-3 or T, E, R, Q, F, Esc.", 13, Color("#e8eefb"))
 
 # ---------------------------------------------------------------- starting matches
 
@@ -296,7 +375,8 @@ func _entry(id: int, info: Dictionary, team: int) -> Dictionary:
 
 ## Adds bots until there are `total` soldiers, balancing the two teams.
 func _add_bots(roster: Array, total: int) -> void:
-	var names := Data.BOT_NAMES.duplicate()
+	var used: Array = roster.map(func(e): return e.name.to_lower())
+	var names: Array = Data.BOT_NAMES.filter(func(n: String): return not used.has(n.to_lower()))
 	names.shuffle()
 	var id := -1
 	while roster.size() < total:
@@ -398,6 +478,13 @@ func show_lobby() -> void:
 		_button(row, "JOIN", func(): join_game(last_address), 64)
 		_button(root, "BACK", _back_to_home)
 		return
+	var me_row := _row(root)
+	var field := _name_field(me_row, func(): _change_me("name", profile.name))
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(me_row, "HERO: " + Data.HEROES[profile.hero].name, show_heroes.bind(func():
+		show_lobby()
+		_change_me("hero", profile.hero)
+	), 50, Data.HEROES[profile.hero].color)
 	_roster_box = _row(root)
 	_roster_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var controls := _row(root)
@@ -436,7 +523,7 @@ func _refresh_roster() -> void:
 		for id in members:
 			var info: Dictionary = lobby[id]
 			var tags := (" (host)" if id == 1 else "") + (" (you)" if id == my_id else "")
-			_label(col, "%s%s  -  %s" % [info.name, tags, "READY" if info.ready else "waiting"], 17, Color("#74e3a3") if info.ready else Color("#d8b169"))
+			_label(col, "%s%s  [%s]  -  %s" % [info.name, tags, Data.HEROES[info.hero].name, "READY" if info.ready else "waiting"], 17, Color("#74e3a3") if info.ready else Color("#d8b169"))
 
 func _set_status(text: String) -> void:
 	status = text
@@ -521,7 +608,7 @@ func net_hello(info: Dictionary, version: String) -> void:
 		return
 	var blue := lobby.values().filter(func(e): return e.team == 0).size()
 	lobby[id] = {
-		"name": str(info.get("name", "Soldier")).left(16),
+		"name": unique_name(str(info.get("name", "Soldier")), id),
 		"team": 0 if blue * 2 <= lobby.size() else 1,
 		"ready": false,
 		"hero": clampi(int(info.get("hero", 0)), 0, Data.HEROES.size() - 1),
@@ -529,24 +616,27 @@ func net_hello(info: Dictionary, version: String) -> void:
 	}
 	_push_lobby()
 
-func _change_me(field: String) -> void:
+func _change_me(field: String, value: Variant = null) -> void:
+	if not online:
+		return
 	if hosting:
-		_apply_change(1, field)
-	else:
-		net_change.rpc_id(1, field)
+		_apply_change(1, field, value)
+	elif multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		net_change.rpc_id(1, field, value)
 
 @rpc("any_peer", "call_remote", "reliable")
-func net_change(field: String) -> void:
+func net_change(field: String, value: Variant) -> void:
 	if hosting:
-		_apply_change(multiplayer.get_remote_sender_id(), field)
+		_apply_change(multiplayer.get_remote_sender_id(), field, value)
 
-func _apply_change(id: int, field: String) -> void:
-	if not lobby.has(id):
+func _apply_change(id: int, field: String, value: Variant) -> void:
+	if not lobby.has(id) or game.running:
 		return
-	if field == "ready":
-		lobby[id].ready = not lobby[id].ready
-	elif field == "team":
-		lobby[id].team = 1 - lobby[id].team
+	match field:
+		"ready": lobby[id].ready = not lobby[id].ready
+		"team": lobby[id].team = 1 - lobby[id].team
+		"name": lobby[id].name = unique_name(str(value), id)
+		"hero": lobby[id].hero = clampi(int(value), 0, Data.HEROES.size() - 1)
 	_push_lobby()
 
 func _push_lobby() -> void:

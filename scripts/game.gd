@@ -38,6 +38,16 @@ class Soldier:
 	var slot := 0
 	var mags: Array[int] = [12, 30, 6, 5, 2]
 	var grenades := 3
+	var smokes := 0
+	var holes := 0
+	var nade := 0 # selected grenade type
+	var grass := 0.0
+	var flame := 0.0
+	var ring := 0.0
+	var vanish := 0.0
+	var shock := 0.0
+	var shocked_by := 0
+	var dot := 0.0 # damage over time not yet shown as a number
 	var fire_cd := 0.0
 	var reload := 0.0
 	var power_cd := 0.0
@@ -63,6 +73,23 @@ class Soldier:
 	func weapon() -> int:
 		return slots[slot]
 
+	## Enemies cannot see or target a hidden soldier.
+	func hidden() -> bool:
+		return grass > 0.0 or vanish > 0.0
+
+	func nade_count(type: int) -> int:
+		return [grenades, smokes, holes][type]
+
+	func clear_status() -> void:
+		grass = 0.0
+		flame = 0.0
+		ring = 0.0
+		vanish = 0.0
+		shock = 0.0
+		boost = 0.0
+		shield = 0.0
+		dot = 0.0
+
 var running := false
 var paused := false
 var over := false
@@ -76,6 +103,8 @@ var my_id := 1
 var online := false
 var bullets: Array[Dictionary] = []
 var grenades: Array[Dictionary] = []
+var zones: Array[Dictionary] = [] # smoke clouds and black holes
+var orbs: Array[Dictionary] = [] # G-ON shock balls
 var pickups: Array[Dictionary] = []
 var fx: Array[Dictionary] = []
 var feed: Array[Dictionary] = []
@@ -139,6 +168,8 @@ func start(cfg: Dictionary) -> void:
 	soldiers.clear()
 	bullets.clear()
 	grenades.clear()
+	zones.clear()
+	orbs.clear()
 	fx.clear()
 	feed.clear()
 	pickups.clear()
@@ -154,7 +185,8 @@ func start(cfg: Dictionary) -> void:
 	paused = false
 	_next_bot_id = -1
 	for p in Data.MAPS[map_index].pickups:
-		pickups.append({"pos": p.pos, "kind": p.kind, "timer": 0.0})
+		var special: bool = p.kind is String and p.kind == "special"
+		pickups.append({"pos": p.pos, "kind": "smoke" if special else p.kind, "timer": 6.0 if special else 0.0, "special": special})
 	var index := 0
 	for entry in cfg.roster:
 		var s := _add_soldier(entry)
@@ -194,6 +226,8 @@ func _add_soldier(entry: Dictionary) -> Soldier:
 	s.hero = entry.get("hero", 0)
 	s.helmet = entry.get("helmet", 0)
 	s.bot = entry.get("bot", false)
+	if s.bot:
+		s.power_cd = randf_range(6.0, 20.0)
 	soldiers[s.id] = s
 	return s
 
@@ -236,6 +270,10 @@ func _process(delta: float) -> void:
 			s.pos = s.pos.lerp(s.net_pos, minf(1.0, delta * 18.0))
 	_update_bullets(delta)
 	_update_grenades(delta)
+	_update_zones(delta)
+	_update_orbs(delta)
+	if is_authority() and not over:
+		_update_effects(delta)
 	_update_fx(delta)
 	if is_authority() and not over:
 		_update_rules(delta)
@@ -254,6 +292,11 @@ func _tick_timers(s: Soldier, delta: float) -> void:
 	s.protect = maxf(0.0, s.protect - delta)
 	s.hurt = maxf(0.0, s.hurt - delta)
 	s.since_hit += delta
+	s.grass = maxf(0.0, s.grass - delta)
+	s.flame = maxf(0.0, s.flame - delta)
+	s.ring = maxf(0.0, s.ring - delta)
+	s.vanish = maxf(0.0, s.vanish - delta)
+	s.shock = maxf(0.0, s.shock - delta)
 	if s.reload > 0.0:
 		s.reload = maxf(0.0, s.reload - delta)
 		if s.reload == 0.0:
@@ -276,18 +319,27 @@ func _control_player(s: Soldier, delta: float) -> void:
 
 func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 	var speed := MOVE_SPEED * (1.45 if s.boost > 0.0 else 1.0) * (0.75 if s.bot else 1.0)
+	var pull := _pull_at(s.pos)
+	if pull != Vector2.ZERO:
+		speed *= 0.3 # hard to move properly near a black hole
+	if s.grass > 0.0:
+		speed *= 0.7
 	s.vel.x = move_toward(s.vel.x, move * speed, 3200.0 * delta)
 	s.vel.y += GRAVITY * delta
-	s.jetting = jet and s.fuel > 0.0
+	s.jetting = jet and s.fuel > 0.0 and s.shock <= 0.0
 	if s.jetting:
 		s.vel.y = maxf(s.vel.y - JET_ACCEL * delta, -JET_MAX)
 		s.fuel = maxf(0.0, s.fuel - 30.0 * delta)
-		if randf() < 0.5:
+		if randf() < 0.5 and not s.hidden():
 			_fx("smoke", s.pos + Vector2(-signf(s.aim.x) * 13, 30), Vector2(randf_range(-30, 30), randf_range(70, 140)), 0.45, Color(0.85, 0.85, 0.9, 0.5), 7.0)
 	else:
 		s.fuel = minf(100.0, s.fuel + (38.0 if s.grounded else 16.0) * delta)
 	s.vel.y = minf(s.vel.y, 900.0)
+	if pull != Vector2.ZERO:
+		s.vel.y *= 0.9
 	_collide(s, delta)
+	if pull != Vector2.ZERO:
+		_push(s, pull * delta)
 
 ## Axis-separated box collision against the map's solid blocks.
 func _collide(s: Soldier, delta: float) -> void:
@@ -310,6 +362,26 @@ func _collide(s: Soldier, delta: float) -> void:
 	if s.pos.y < HALF.y + 12.0:
 		s.pos.y = HALF.y + 12.0
 		s.vel.y = maxf(0.0, s.vel.y)
+
+## Velocity added by nearby black holes.
+func _pull_at(p: Vector2) -> Vector2:
+	var total := Vector2.ZERO
+	for z in zones:
+		if z.kind != Data.HOLE:
+			continue
+		var to: Vector2 = z.pos - p
+		var dist := to.length()
+		if dist < Data.HOLE_RADIUS and dist > 6.0:
+			total += to / dist * minf(260.0 + 460.0 * (1.0 - dist / Data.HOLE_RADIUS), dist * 9.0)
+	return total
+
+func _push(s: Soldier, offset: Vector2) -> void:
+	for axis in [Vector2(offset.x, 0), Vector2(0, offset.y)]:
+		var next: Vector2 = s.pos + axis
+		if next.x < HALF.x or next.x > Data.WORLD.x - HALF.x or next.y < HALF.y + 12.0:
+			continue
+		if not Data.MAPS[map_index].solids.any(func(r: Rect2): return _box(next).intersects(r)):
+			s.pos = next
 
 func _box(p: Vector2) -> Rect2:
 	return Rect2(p - HALF, HALF * 2.0)
@@ -335,7 +407,7 @@ func enemies(a: Soldier, b: Soldier) -> bool:
 # ---------------------------------------------------------------- actions
 
 func try_fire(s: Soldier) -> void:
-	if not s.alive or over or s.fire_cd > 0.0 or s.reload > 0.0:
+	if not s.alive or over or s.fire_cd > 0.0 or s.reload > 0.0 or s.flame > 0.0:
 		return
 	var w := s.weapon()
 	if s.mags[w] <= 0:
@@ -365,6 +437,8 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var muzzle: Vector2 = origin + dir * (data.len + 8.0)
+	if soldiers.has(owner_id):
+		soldiers[owner_id].grass = 0.0 # attacking ends the disguise
 	for i in range(data.pellets):
 		var d := dir.rotated(rng.randf_range(-data.spread, data.spread))
 		bullets.append({"pos": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN else 1.6})
@@ -390,26 +464,48 @@ func swap_weapon(s: Soldier) -> void:
 		start_reload(s)
 
 func throw_grenade(s: Soldier) -> void:
-	if not s.alive or over or s.grenades <= 0:
+	if not s.alive or over or s.flame > 0.0 or s.nade_count(s.nade) <= 0:
 		return
-	s.grenades -= 1
+	var type := s.nade
+	_use_nade(s, type)
 	var origin := s.pos + Vector2(0, -14)
 	var vel := s.aim * 620.0 + Vector2(0, -170)
-	_spawn_grenade(s.id, origin, vel)
+	_spawn_grenade(s.id, origin, vel, type)
 	if online:
 		if multiplayer.is_server():
-			net_grenade.rpc(s.id, origin, vel)
+			net_grenade.rpc(s.id, origin, vel, type)
 		else:
-			net_throw.rpc_id(1, origin, vel)
+			net_throw.rpc_id(1, origin, vel, type)
 
-func _spawn_grenade(owner_id: int, origin: Vector2, vel: Vector2) -> void:
-	grenades.append({"pos": origin, "vel": vel, "owner": owner_id, "fuse": 1.7})
+func _use_nade(s: Soldier, type: int) -> void:
+	match type:
+		Data.FRAG: s.grenades -= 1
+		Data.SMOKE: s.smokes -= 1
+		Data.HOLE: s.holes -= 1
+	if s.nade_count(s.nade) <= 0:
+		s.nade = Data.FRAG
+
+## Selects the next grenade type the soldier actually carries.
+func cycle_nade(s: Soldier) -> void:
+	for step in range(1, 4):
+		var type := (s.nade + step) % 3
+		if type == Data.FRAG or s.nade_count(type) > 0:
+			s.nade = type
+			return
+
+func select_nade(s: Soldier, type: int) -> void:
+	if type == Data.FRAG or s.nade_count(type) > 0:
+		s.nade = type
+
+func _spawn_grenade(owner_id: int, origin: Vector2, vel: Vector2, type: int) -> void:
+	if soldiers.has(owner_id):
+		soldiers[owner_id].grass = 0.0
+	grenades.append({"pos": origin, "vel": vel, "owner": owner_id, "fuse": 1.7 if type == Data.FRAG else 1.3, "type": type})
 
 func use_power(s: Soldier) -> void:
 	if not s.alive or over or s.power_cd > 0.0:
 		return
-	s.power_cd = Data.HEROES[s.hero].cooldown
-	if s.hero == 2: # dash: step along the aim and stop before walls
+	if s.hero == Data.PHANTOM: # dash: step along the aim and stop before walls
 		for i in range(22):
 			var next := s.pos + s.aim * 11.0
 			var blocked := next.x < HALF.x or next.x > Data.WORLD.x - HALF.x or next.y < HALF.y
@@ -418,20 +514,141 @@ func use_power(s: Soldier) -> void:
 			if blocked:
 				break
 			s.pos = next
-	_apply_power(s)
-	_sound("power", s.pos)
-	if online and not multiplayer.is_server():
-		net_power.rpc_id(1)
+	var origin := s.pos + Vector2(0, -6)
+	_apply_power(s, origin, s.aim)
+	if online:
+		if multiplayer.is_server():
+			net_powered.rpc(s.id, origin, s.aim)
+		else:
+			net_power.rpc_id(1, origin, s.aim)
 
-func _apply_power(s: Soldier) -> void:
+func _apply_power(s: Soldier, origin: Vector2, dir: Vector2) -> void:
+	s.power_cd = Data.HEROES[s.hero].cooldown
 	match s.hero:
-		0: s.boost = 4.0
-		1: s.shield = 4.0
-		2: s.protect = 0.4
-		3:
+		Data.VIPER: s.boost = 4.0
+		Data.TITAN: s.shield = 4.0
+		Data.PHANTOM: s.protect = 0.4
+		Data.MEDIC:
 			if is_authority():
 				s.hp = minf(s.max_hp, s.hp + 50.0)
+		Data.WU: s.grass = Data.GRASS_TIME
+		Data.ORI: s.flame = Data.FLAME_TIME
+		Data.LUKE: s.ring = Data.RING_TIME
+		Data.INVI: s.vanish = Data.VANISH_TIME
+		Data.GON: orbs.append({"pos": origin + dir * 24.0, "vel": dir * 850.0, "owner": s.id, "life": 1.1})
 	_fx("ring", s.pos, Vector2.ZERO, 0.35, Data.HEROES[s.hero].color, 60.0)
+	if s.hero in [Data.WU, Data.INVI]:
+		for i in range(10):
+			_fx("smoke", s.pos, Vector2.from_angle(randf() * TAU) * randf_range(30, 120), 0.5, Color(0.9, 0.95, 0.9, 0.7), 16.0)
+	_sound("power", s.pos)
+
+## G-ON's shock ball. Only the authority decides whether it hit.
+func _update_orbs(delta: float) -> void:
+	for i in range(orbs.size() - 1, -1, -1):
+		var o: Dictionary = orbs[i]
+		o.life -= delta
+		var dead: bool = o.life <= 0.0
+		var shooter: Soldier = soldiers.get(o.owner)
+		var step: Vector2 = o.vel * delta
+		for part in range(4):
+			if dead:
+				break
+			o.pos += step * 0.25
+			if solid_at(o.pos):
+				dead = true
+				break
+			for s: Soldier in soldiers.values():
+				if s.alive and s.id != o.owner and (shooter == null or enemies(shooter, s)) and s.pos.distance_to(o.pos) < 40.0:
+					dead = true
+					if is_authority() and s.protect <= 0.0 and not over:
+						if online:
+							net_shocked.rpc(s.id, o.owner)
+						net_shocked(s.id, o.owner)
+					break
+		if dead:
+			_spark(o.pos, Color("#fff27a"), 12)
+			orbs.remove_at(i)
+
+@rpc("authority", "call_remote", "reliable")
+func net_shocked(id: int, by: int) -> void:
+	var s: Soldier = soldiers.get(id)
+	if s == null or not s.alive:
+		return
+	s.shock = Data.SHOCK_TIME
+	s.shocked_by = by
+	s.jetting = false
+	_sound("hit", s.pos)
+	if id == my_id:
+		_say("SHOCKED  •  JETPACK OFF", 1.6)
+
+# ---------------------------------------------------------------- ongoing effects
+
+## Damage or healing that happens continuously (authority only).
+func _update_effects(delta: float) -> void:
+	for s: Soldier in soldiers.values():
+		if not s.alive:
+			continue
+		if s.shock > 0.0:
+			_drain(s, Data.SHOCK_DAMAGE * minf(delta, s.shock), s.shocked_by, "SHOCK")
+		if s.flame > 0.0:
+			for other: Soldier in soldiers.values():
+				if other.alive and enemies(s, other) and s.pos.distance_to(other.pos) < Data.FLAME_RADIUS and line_clear(s.pos, other.pos):
+					var taken := _drain(other, Data.FLAME_DRAIN * delta, s.id, "BLUE FLAME")
+					s.hp = minf(s.max_hp, s.hp + taken)
+		if s.ring > 0.0:
+			for other: Soldier in soldiers.values():
+				if other.alive and not enemies(s, other) and s.pos.distance_to(other.pos) < Data.RING_RADIUS:
+					other.hp = minf(other.max_hp, other.hp + Data.RING_HEAL * delta)
+	for z in zones:
+		if z.kind != Data.SMOKE:
+			continue
+		var thrower: Soldier = soldiers.get(z.owner)
+		for s: Soldier in soldiers.values():
+			if s.alive and s.pos.distance_to(z.pos) < Data.SMOKE_RADIUS and (s.id == z.owner or thrower == null or enemies(thrower, s)):
+				_drain(s, Data.SMOKE_DAMAGE * delta, z.owner, "SMOKE")
+
+## Quiet damage over time. Returns how much health was removed.
+func _drain(s: Soldier, amount: float, attacker: int, label: String) -> float:
+	if not s.alive or s.protect > 0.0 or over:
+		return 0.0
+	if s.shield > 0.0:
+		amount *= 0.2
+	amount = minf(amount, s.hp)
+	s.hp -= amount
+	s.since_hit = 0.0
+	s.dot += amount
+	if s.dot >= 3.0:
+		if online:
+			net_hurt.rpc(s.id, s.dot)
+		_hurt_feedback(s, s.dot)
+		s.dot = 0.0
+	if s.hp <= 0.001:
+		if online:
+			net_died.rpc(s.id, attacker, label)
+		net_died(s.id, attacker, label)
+		_check_limits()
+	return amount
+
+## Smoke clouds and black holes live on every peer; the host creates them.
+@rpc("authority", "call_remote", "reliable")
+func net_zone(type: int, at: Vector2, owner_id: int) -> void:
+	if not running:
+		return
+	var life := Data.SMOKE_TIME if type == Data.SMOKE else Data.HOLE_TIME
+	zones.append({"kind": type, "pos": at, "owner": owner_id, "life": life, "max": life})
+	_sound("boom" if type == Data.HOLE else "reload", at)
+
+func _update_zones(delta: float) -> void:
+	for i in range(zones.size() - 1, -1, -1):
+		var z: Dictionary = zones[i]
+		z.life -= delta
+		if z.kind == Data.HOLE and randf() < 0.8:
+			var offset := Vector2.from_angle(randf() * TAU) * randf_range(90, 220)
+			_fx("spark", z.pos + offset, -offset * 3.4, 0.3, Color("#c58bff"), 3.0)
+		if z.life <= 0.0:
+			if z.kind == Data.HOLE:
+				_fx("ring", z.pos, Vector2.ZERO, 0.35, Color("#c58bff"), 190.0)
+			zones.remove_at(i)
 
 # ---------------------------------------------------------------- projectiles
 
@@ -489,7 +706,12 @@ func _update_grenades(delta: float) -> void:
 		else:
 			g.pos = next
 		if g.fuse <= 0.0:
-			_explode(g.pos, g.owner, 95.0, "GRENADE")
+			if g.type == Data.FRAG:
+				_explode(g.pos, g.owner, 95.0, "GRENADE")
+			elif is_authority():
+				if online:
+					net_zone.rpc(g.type, g.pos, g.owner)
+				net_zone(g.type, g.pos, g.owner)
 			grenades.remove_at(i)
 
 func _explode(at: Vector2, owner_id: int, damage: float, label: String) -> void:
@@ -560,6 +782,7 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 		return
 	s.alive = false
 	s.hp = 0.0
+	s.clear_status()
 	s.deaths += 1
 	s.respawn = 3.0
 	var killer: Soldier = soldiers.get(attacker_id)
@@ -587,6 +810,8 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 			s.respawn = 0.0
 			if randf() < 0.22:
 				pickups.append({"pos": s.pos, "kind": "health", "timer": 0.0, "once": true})
+			elif randf() < 0.16:
+				pickups.append({"pos": s.pos, "kind": _roll_special(), "timer": 0.0, "once": true})
 		else:
 			lives -= 1
 
@@ -694,7 +919,11 @@ func net_spawn(id: int, at: Vector2, life: int) -> void:
 	s.fuel = 100.0
 	s.protect = 1.5
 	s.reload = 0.0
+	s.clear_status()
 	s.grenades = 3
+	s.smokes = 0
+	s.holes = 0
+	s.nade = Data.FRAG
 	s.slots = [Data.ASSAULT, Data.PISTOL]
 	s.slot = 0
 	for w in range(Data.WEAPONS.size()):
@@ -730,7 +959,7 @@ func _update_survival(delta: float) -> void:
 		wave_to_spawn -= 1
 
 func _spawn_enemy(boss: bool) -> void:
-	var s := _add_soldier({"id": _next_bot_id, "name": "HEAVY" if boss else Data.BOT_NAMES.pick_random(), "team": 1, "hero": randi() % 4, "helmet": randi() % 3, "bot": true})
+	var s := _add_soldier({"id": _next_bot_id, "name": "HEAVY" if boss else Data.BOT_NAMES.pick_random(), "team": 1, "hero": randi() % Data.HEROES.size(), "helmet": randi() % 3, "bot": true})
 	_next_bot_id -= 1
 	s.boss = boss
 	s.max_hp = 260.0 + wave * 15.0 if boss else 40.0 + wave * 6.0
@@ -753,8 +982,11 @@ func _update_pickups(delta: float) -> void:
 		var p: Dictionary = pickups[i]
 		if p.timer > 0.0:
 			p.timer -= delta
-			if p.timer <= 0.0 and online:
-				net_pickup_ready.rpc(i)
+			if p.timer <= 0.0:
+				if p.get("special", false):
+					p.kind = _roll_special()
+				if online:
+					net_pickup_ready.rpc(i, p.kind)
 			continue
 		for s: Soldier in soldiers.values():
 			if not s.alive or s.bot or s.pos.distance_to(p.pos) > 44.0:
@@ -766,7 +998,11 @@ func _update_pickups(delta: float) -> void:
 ## Weapons are only picked up automatically when nothing good would be lost.
 func _auto_takes(s: Soldier, kind: Variant) -> bool:
 	if kind is String:
-		return s.hp < s.max_hp if kind == "health" else s.grenades < 5
+		match kind:
+			"health": return s.hp < s.max_hp
+			"smoke": return s.smokes < 2
+			"hole": return s.holes < 2
+		return s.grenades < 5
 	if s.slots.has(kind):
 		return s.mags[kind] < Data.WEAPONS[kind].mag
 	return s.slots.has(Data.PISTOL)
@@ -783,10 +1019,11 @@ func net_taken(index: int, id: int) -> void:
 		return
 	var kind: Variant = pickups[index].kind
 	if kind is String:
-		if kind == "health":
-			s.hp = minf(s.max_hp, s.hp + 45.0)
-		else:
-			s.grenades = mini(5, s.grenades + 2)
+		match kind:
+			"health": s.hp = minf(s.max_hp, s.hp + 45.0)
+			"smoke": s.smokes = mini(2, s.smokes + 1)
+			"hole": s.holes = mini(2, s.holes + 1)
+			_: s.grenades = mini(5, s.grenades + 2)
 	else:
 		if not s.slots.has(kind):
 			var drop := s.slots.find(Data.PISTOL)
@@ -800,16 +1037,20 @@ func net_taken(index: int, id: int) -> void:
 	if pickups[index].get("once", false):
 		pickups.remove_at(index)
 	else:
-		pickups[index].timer = 14.0
+		pickups[index].timer = Data.SPECIAL_RESPAWN if pickups[index].get("special", false) else 14.0
 
 @rpc("authority", "call_remote", "reliable")
-func net_pickup_ready(index: int) -> void:
+func net_pickup_ready(index: int, kind: Variant) -> void:
 	if index >= 0 and index < pickups.size():
+		pickups[index].kind = kind
 		pickups[index].timer = 0.0
+
+func _roll_special() -> String:
+	return "hole" if randf() < Data.SPECIAL_HOLE_CHANCE else "smoke"
 
 func _pickup_name(kind: Variant) -> String:
 	if kind is String:
-		return "HEALTH" if kind == "health" else "GRENADES"
+		return {"health": "HEALTH", "grenade": "GRENADES", "smoke": "SMOKE GRENADE", "hole": "BLACK HOLE GRENADE"}[kind]
 	return Data.WEAPONS[kind].name
 
 ## Index of a weapon crate the local player could swap to by pressing PICK UP, or -1.
@@ -858,6 +1099,20 @@ func _free_cell(p: Vector2) -> Vector2i:
 			return c
 	return cell
 
+func _bot_power(s: Soldier, target: Soldier, visible_now: bool) -> void:
+	if s.power_cd > 0.0 or (mode == Data.SURVIVAL and wave < 4):
+		return
+	var near := s.pos.distance_to(target.pos)
+	var use := false
+	match s.hero:
+		Data.VIPER, Data.TITAN: use = visible_now
+		Data.MEDIC, Data.LUKE: use = s.hp < s.max_hp * 0.6
+		Data.WU, Data.INVI: use = visible_now and s.hp < s.max_hp * 0.5
+		Data.ORI: use = visible_now and near < Data.FLAME_RADIUS
+		Data.GON: use = visible_now and near < 500.0
+	if use:
+		use_power(s)
+
 ## The next point to head for on the way from a to b.
 func _waypoint(a: Vector2, b: Vector2) -> Vector2:
 	var path := _nav.get_point_path(_free_cell(a), _free_cell(b))
@@ -884,7 +1139,7 @@ func _control_bot(s: Soldier, delta: float) -> void:
 						_take(pickups.find(p), s)
 					break
 	var target: Soldier = soldiers.get(s.target)
-	if target == null or not target.alive:
+	if target == null or not target.alive or target.hidden():
 		_move(s, 0.0, false, delta)
 		return
 	var visible_now := s.pos.distance_to(target.pos) < 800.0 and line_clear(s.pos, target.pos)
@@ -907,6 +1162,7 @@ func _control_bot(s: Soldier, delta: float) -> void:
 		move = 0.0
 	var jet := not s.refuel and (to_next.y < -12.0 or (not s.grounded and to_next.y < 8.0 and s.vel.y > 120.0))
 	_move(s, move, jet, delta)
+	_bot_power(s, target, visible_now)
 	var lead: Vector2 = target.pos + target.vel * (s.pos.distance_to(target.pos) / Data.WEAPONS[s.weapon()].speed) * 0.5
 	var desired: Vector2 = (lead - s.pos).normalized()
 	s.aim = Vector2.from_angle(lerp_angle(s.aim.angle(), desired.angle(), minf(1.0, delta * 9.0)))
@@ -920,7 +1176,7 @@ func _pick_target(s: Soldier) -> int:
 	var best := 0
 	var best_score := INF
 	for other: Soldier in soldiers.values():
-		if not other.alive or not enemies(s, other):
+		if not other.alive or other.hidden() or not enemies(s, other):
 			continue
 		var score := s.pos.distance_to(other.pos) + (0.0 if line_clear(s.pos, other.pos) else 600.0)
 		if score < best_score:
@@ -987,7 +1243,7 @@ func _sender() -> Soldier:
 @rpc("any_peer", "call_remote", "reliable")
 func net_fire(origin: Vector2, dir: Vector2, w: int, seed_value: int) -> void:
 	var s := _sender()
-	if s == null or not s.alive or over or w < 0 or w >= Data.WEAPONS.size():
+	if s == null or not s.alive or over or s.flame > 0.5 or w < 0 or w >= Data.WEAPONS.size():
 		return
 	if not s.slots.has(w) or s.mags[w] <= 0 or s.gun_cd > 0.0 or not dir.is_finite() or origin.distance_to(s.pos) > 220.0:
 		return
@@ -1011,28 +1267,36 @@ func net_reload(w: int) -> void:
 		s.mags[w] = Data.WEAPONS[w].mag
 
 @rpc("any_peer", "call_remote", "reliable")
-func net_throw(origin: Vector2, vel: Vector2) -> void:
+func net_throw(origin: Vector2, vel: Vector2, type: int) -> void:
 	var s := _sender()
-	if s == null or not s.alive or s.grenades <= 0 or not vel.is_finite() or origin.distance_to(s.pos) > 220.0:
+	if s == null or not s.alive or type < 0 or type > Data.HOLE or s.nade_count(type) <= 0 or not vel.is_finite() or origin.distance_to(s.pos) > 220.0:
 		return
-	s.grenades -= 1
+	_use_nade(s, type)
 	vel = vel.limit_length(820.0)
-	_spawn_grenade(s.id, origin, vel)
+	_spawn_grenade(s.id, origin, vel, type)
 	for peer in multiplayer.get_peers():
 		if peer != s.id:
-			net_grenade.rpc_id(peer, s.id, origin, vel)
+			net_grenade.rpc_id(peer, s.id, origin, vel, type)
 
 @rpc("authority", "call_remote", "reliable")
-func net_grenade(owner_id: int, origin: Vector2, vel: Vector2) -> void:
+func net_grenade(owner_id: int, origin: Vector2, vel: Vector2, type: int) -> void:
 	if running:
-		_spawn_grenade(owner_id, origin, vel)
+		_spawn_grenade(owner_id, origin, vel, type)
 
 @rpc("any_peer", "call_remote", "reliable")
-func net_power() -> void:
+func net_power(origin: Vector2, aim: Vector2) -> void:
 	var s := _sender()
-	if s != null and s.alive and s.power_cd <= 0.5:
-		s.power_cd = Data.HEROES[s.hero].cooldown
-		_apply_power(s)
+	if s == null or not s.alive or over or s.power_cd > 0.5 or not aim.is_finite() or origin.distance_to(s.pos) > 320.0:
+		return
+	_apply_power(s, origin, aim.normalized())
+	for peer in multiplayer.get_peers():
+		if peer != s.id:
+			net_powered.rpc_id(peer, s.id, origin, aim.normalized())
+
+@rpc("authority", "call_remote", "reliable")
+func net_powered(id: int, origin: Vector2, aim: Vector2) -> void:
+	if running and soldiers.has(id):
+		_apply_power(soldiers[id], origin, aim)
 
 @rpc("any_peer", "call_remote", "reliable")
 func net_want_pickup(index: int) -> void:
@@ -1148,7 +1412,13 @@ func _draw_actors() -> void:
 		var at: Vector2 = p.pos + Vector2(0, sin(clock * 3.0 + p.pos.x) * 4.0)
 		_draw_puff(c, at, 34.0, Color(1.0, 0.95, 0.6, 0.35))
 		if p.kind is String:
-			_sprite(c, Art.medkit() if p.kind == "health" else Art.grenade_texture(), at, 0.0, 1.0 if p.kind == "health" else 1.25)
+			if p.kind == "health":
+				_sprite(c, Art.medkit(), at)
+			else:
+				var type: int = {"grenade": Data.FRAG, "smoke": Data.SMOKE, "hole": Data.HOLE}[p.kind]
+				_sprite(c, Art.nade_texture(type), at, 0.0, 1.25)
+				if type != Data.FRAG:
+					c.draw_arc(at, 22.0, clock * 3.0, clock * 3.0 + 4.5, 24, Color("#ff5648") if type == Data.SMOKE else Color("#c58bff"), 3.0, true)
 		else:
 			_sprite(c, Art.gun_texture(p.kind), at, -0.14, 1.05)
 			c.draw_string_outline(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, Art.INK)
@@ -1157,14 +1427,30 @@ func _draw_actors() -> void:
 	for s: Soldier in soldiers.values():
 		if not s.alive:
 			continue
+		var friendly := s == mine or (mine != null and not enemies(mine, s))
+		if s.vanish > 0.0:
+			if not friendly:
+				continue
+		if s.grass > 0.0:
+			_draw_grass(c, s)
+			if friendly:
+				c.draw_string(font, s.pos + Vector2(-60, -50), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color(1, 1, 1, 0.7))
+			continue
+		if s.flame > 0.0:
+			_draw_flame(c, s)
 		var look := _look(s)
 		var size := 1.35 if s.boss else 1.0
 		var walk := clock * 15.0 * signf(s.vel.x * s.aim.x + 0.001) if s.grounded and absf(s.vel.x) > 30.0 else 0.0
 		var recoil := clampf(s.fire_cd - Data.WEAPONS[s.weapon()].delay + 0.09, 0.0, 0.09)
 		var flash := Color(1.6, 0.6, 0.55) if s.hurt > 0.0 else Color.WHITE
+		if s.vanish > 0.0:
+			flash = Color(0.7, 0.85, 1.0, 0.3)
 		if s.grounded:
 			_draw_puff(c, s.pos + Vector2(0, 29), 20.0 * size, Color(0, 0, 0, 0.3))
-		Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.helmet, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash)
+		if s.flame <= 0.0: # while on fire ORI is only the burning circle
+			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.helmet, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash)
+		if s.shock > 0.0:
+			_draw_arcs(c, s.pos + Vector2(0, -8), 34.0 * size, Color("#fff36b"))
 		var top := s.pos + Vector2(0, -56 * size)
 		var ally := s == mine or (mine != null and not enemies(mine, s))
 		c.draw_rect(Rect2(top + Vector2(-25, -1), Vector2(50, 8)), Art.INK)
@@ -1178,6 +1464,8 @@ func _draw_actors() -> void:
 		else:
 			var tip := top + Vector2(0, -8 + sin(clock * 5.0) * 2.0)
 			c.draw_colored_polygon(PackedVector2Array([tip + Vector2(-7, -8), tip + Vector2(7, -8), tip]), Color("#ffe14d"))
+			c.draw_string_outline(font, tip + Vector2(-60, -12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, 4, Art.INK)
+			c.draw_string(font, tip + Vector2(-60, -12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color("#ffe14d"))
 	for b in bullets:
 		if b.weapon == Data.ROCKET:
 			var dir: Vector2 = b.vel.normalized()
@@ -1185,7 +1473,7 @@ func _draw_actors() -> void:
 			c.draw_line(b.pos - dir * 18.0, b.pos, Color("#7d9650"), 7.0)
 			c.draw_circle(b.pos, 5.5, Color("#e8613a"))
 	for g in grenades:
-		_sprite(c, Art.grenade_texture(), g.pos, g.pos.x * 0.05)
+		_sprite(c, Art.nade_texture(g.type), g.pos, g.pos.x * 0.05)
 		if fmod(g.fuse * 8.0, 2.0) < 1.0:
 			c.draw_circle(g.pos + Vector2(0, -9), 3.0, Color("#ff4a2e"))
 	for e in fx:
@@ -1209,20 +1497,106 @@ func _draw_actors() -> void:
 				var text := str(int(e.size))
 				c.draw_string_outline(font, e.pos - Vector2(30, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, 6, Color(Art.INK, t))
 				c.draw_string(font, e.pos - Vector2(30, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, Color(e.color, minf(1.0, t * 2.0)))
+	for o in orbs:
+		c.draw_circle(o.pos, 11.0, Color("#2b3a6b"))
+		c.draw_circle(o.pos, 7.0, Color("#fff9b0"))
+		_draw_arcs(c, o.pos, 22.0, Color("#fff36b"))
+	for z in zones:
+		if z.kind == Data.SMOKE:
+			_draw_smoke(c, z)
+		else:
+			_draw_hole(c, z)
 	for s: Soldier in soldiers.values():
-		if s.alive and (s.protect > 0.0 or s.shield > 0.0):
+		if s.alive and not s.hidden() and (s.protect > 0.0 or s.shield > 0.0):
 			var centre := s.pos + Vector2(0, -8)
 			c.draw_circle(centre, 45.0, Color(0.45, 0.85, 1.0, 0.14))
 			c.draw_arc(centre, 45.0, 0.0, TAU, 40, Color(0.6, 0.93, 1.0, 0.85), 3.0, true)
 			c.draw_arc(centre, 38.0, clock * 3.0, clock * 3.0 + 1.4, 12, Color(1, 1, 1, 0.6), 3.0, true)
+
+func _draw_grass(c: CanvasItem, s: Soldier) -> void:
+	var base := s.pos + Vector2(0, 28)
+	var sway := sin(clock * 2.0) * 1.5 + (sin(clock * 14.0) * 3.0 if absf(s.vel.x) > 30.0 else 0.0)
+	for blob in [Vector3(-17, -14, 17), Vector3(17, -14, 17), Vector3(0, -30, 21), Vector3(-8, -12, 18), Vector3(10, -10, 16)]:
+		c.draw_circle(base + Vector2(blob.x + sway, blob.y), blob.z + 2.0, Color("#1f4426"))
+		c.draw_circle(base + Vector2(blob.x + sway, blob.y), blob.z, Color("#4d9a3c"))
+		c.draw_circle(base + Vector2(blob.x + sway - 5, blob.y - 6), blob.z * 0.4, Color("#78c254"))
+	for i in range(11):
+		var x := -30.0 + i * 6.0
+		var h := 24.0 + 16.0 * absf(sin(i * 2.3))
+		c.draw_colored_polygon(PackedVector2Array([base + Vector2(x - 4, 0), base + Vector2(x + sway * 2.0, -h), base + Vector2(x + 4, 0)]), Color("#3f8a33") if i % 2 == 0 else Color("#69b445"))
+
+func _draw_flame(c: CanvasItem, s: Soldier) -> void:
+	var centre := s.pos + Vector2(0, -8)
+	c.draw_circle(centre, Data.FLAME_RADIUS, Color(0.2, 0.45, 1.0, 0.09))
+	c.draw_arc(centre, Data.FLAME_RADIUS, 0.0, TAU, 64, Color(0.4, 0.65, 1.0, 0.55), 2.5, true)
+	for i in range(14):
+		var a := TAU * i / 14.0 + clock * 3.0
+		var out := Vector2.from_angle(a)
+		var length := 52.0 + 16.0 * absf(sin(clock * 9.0 + i * 2.0))
+		c.draw_colored_polygon(PackedVector2Array([centre + out.rotated(-0.24) * 30.0, centre + out.rotated(0.3) * length, centre + out.rotated(0.24) * 30.0]), Color("#2f6bff"))
+	c.draw_circle(centre, 33.0, Color("#2f6bff"))
+	c.draw_circle(centre, 24.0, Color("#6fc3ff"))
+	c.draw_circle(centre, 13.0 + sin(clock * 11.0) * 2.0, Color("#eaffff"))
+	var mine := me()
+	for other: Soldier in soldiers.values(): # streams of stolen health
+		if other.alive and enemies(s, other) and s.pos.distance_to(other.pos) < Data.FLAME_RADIUS and (not other.hidden() or other == mine):
+			for k in range(6):
+				var t := fposmod(clock * 1.8 + k / 6.0, 1.0)
+				c.draw_circle(other.pos.lerp(s.pos, t) + Vector2(0, -8 + sin(t * TAU) * 9.0), 3.5, Color("#9fe0ff"))
+
+func _draw_arcs(c: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	for i in range(5):
+		var a := randf() * TAU
+		var pts := PackedVector2Array()
+		for k in range(4):
+			pts.append(at + Vector2.from_angle(a + k * 0.28) * radius * randf_range(0.55, 1.15))
+		c.draw_polyline(pts, color, 2.5, true)
+
+func _draw_smoke(c: CanvasItem, z: Dictionary) -> void:
+	var grow: float = clampf((z.max - z.life) * 2.2, 0.15, 1.0)
+	var fade: float = clampf(z.life / 1.5, 0.0, 1.0)
+	for i in range(26):
+		var a := i * 2.4 + clock * (0.25 if i % 2 == 0 else -0.2)
+		var dist := Data.SMOKE_RADIUS * 0.78 * sqrt((i + 0.5) / 26.0) * grow
+		var at: Vector2 = z.pos + Vector2.from_angle(a) * dist
+		var color := Color("#d6261f") if i % 3 != 0 else Color("#8f1210")
+		_draw_puff(c, at, (48.0 + 10.0 * sin(clock * 2.0 + i)) * grow, Color(color, 0.58 * fade))
+	c.draw_arc(z.pos, Data.SMOKE_RADIUS * grow, 0.0, TAU, 48, Color(1.0, 0.3, 0.25, 0.35 * fade), 2.0, true)
+
+func _draw_hole(c: CanvasItem, z: Dictionary) -> void:
+	var k: float = clampf(minf((z.max - z.life) * 5.0, z.life * 4.0), 0.0, 1.0)
+	_draw_puff(c, z.pos, 105.0 * k, Color(0.25, 0.05, 0.45, 0.75))
+	for i in range(4):
+		var a := clock * 7.0 + i * TAU / 4.0
+		for n in range(3):
+			c.draw_arc(z.pos, (30.0 + n * 17.0) * k, a - n * 0.7, a - n * 0.7 + 1.1, 14, Color("#b678ff", 0.95 - n * 0.25), 6.0 - n * 1.4, true)
+	c.draw_circle(z.pos, 26.0 * k, Color("#05020a"))
+	c.draw_arc(z.pos, 27.0 * k, 0.0, TAU, 40, Color("#e8c8ff"), 2.5, true)
 
 func _draw_glow() -> void:
 	if not running:
 		return
 	var c := glow
 	for s: Soldier in soldiers.values():
-		if s.alive and s.jetting:
+		if not s.alive or s.hidden():
+			continue
+		if s.flame > 0.0:
+			_draw_puff(c, s.pos + Vector2(0, -8), 95.0 + sin(clock * 8.0) * 8.0, Color(0.15, 0.45, 1.0, 0.8))
+		if s.ring > 0.0:
+			var centre := s.pos + Vector2(0, -8)
+			_draw_puff(c, centre, Data.RING_RADIUS, Color(1.0, 0.35, 0.65, 0.16))
+			c.draw_arc(centre, Data.RING_RADIUS, 0.0, TAU, 64, Color(1.0, 0.55, 0.8, 0.8), 5.0, true)
+			var wave_t := fposmod(clock * 1.4, 1.0)
+			c.draw_arc(centre, Data.RING_RADIUS * wave_t, 0.0, TAU, 48, Color(1.0, 0.7, 0.9, 1.0 - wave_t), 3.0, true)
+			for i in range(7):
+				var t := fposmod(clock * 0.7 + i / 7.0, 1.0)
+				var plus := centre + Vector2(sin(i * 2.6) * Data.RING_RADIUS * 0.6, 40.0 - t * 90.0)
+				c.draw_line(plus - Vector2(6, 0), plus + Vector2(6, 0), Color(0.6, 1.0, 0.6, 1.0 - t), 3.0)
+				c.draw_line(plus - Vector2(0, 6), plus + Vector2(0, 6), Color(0.6, 1.0, 0.6, 1.0 - t), 3.0)
+		if s.jetting:
 			_draw_puff(c, s.pos + Vector2(-signf(s.aim.x) * 13, 22), 30.0, Color(1.0, 0.5, 0.15, 0.55))
+	for o in orbs:
+		_draw_puff(c, o.pos, 38.0, Color(1.0, 0.9, 0.2, 0.8))
 	for b in bullets:
 		var dir: Vector2 = b.vel.normalized()
 		var color: Color = Data.WEAPONS[b.weapon].color

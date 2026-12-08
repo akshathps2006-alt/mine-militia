@@ -5,6 +5,27 @@ const WORLD := Vector2(2600.0, 1400.0)
 
 enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET }
 enum { DEATHMATCH, TEAM, SURVIVAL }
+enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON }
+enum { FRAG, SMOKE, HOLE }
+
+const NADE_NAMES := ["FRAG", "SMOKE", "BLACK HOLE"]
+const GRASS_TIME := 6.0
+const FLAME_TIME := 5.0
+const FLAME_DRAIN := 3.0
+const FLAME_RADIUS := 170.0
+const RING_TIME := 6.0
+const RING_HEAL := 5.0
+const RING_RADIUS := 190.0
+const VANISH_TIME := 2.5
+const SHOCK_TIME := 5.0
+const SHOCK_DAMAGE := 1.0
+const SMOKE_TIME := 13.0
+const SMOKE_DAMAGE := 15.0
+const SMOKE_RADIUS := 130.0
+const HOLE_TIME := 3.0
+const HOLE_RADIUS := 330.0
+const SPECIAL_HOLE_CHANCE := 0.28 # otherwise the special crate holds a smoke grenade
+const SPECIAL_RESPAWN := 20.0
 
 const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL"]
 
@@ -21,6 +42,11 @@ const HEROES := [
 	{"name": "TITAN", "ability": "SHIELD", "desc": "4s of heavy damage reduction", "color": Color("#eb9e38"), "cooldown": 16.0},
 	{"name": "PHANTOM", "ability": "DASH", "desc": "Blink toward your aim", "color": Color("#b87af5"), "cooldown": 8.0},
 	{"name": "MEDIC", "ability": "REPAIR", "desc": "Restore 50 health", "color": Color("#47db7a"), "cooldown": 18.0},
+	{"name": "WU", "ability": "GRASS", "desc": "Turn into grass for 6s (attacking ends it)", "color": Color("#9cc43a"), "cooldown": 40.0},
+	{"name": "ORI", "ability": "BLUE FLAME", "desc": "Flame ring for 5s: steals 3 HP/s from enemies", "color": Color("#2f6bff"), "cooldown": 50.0},
+	{"name": "LUKE", "ability": "HEAL RING", "desc": "Ring heals 5 HP/s for 6s", "color": Color("#ff6fae"), "cooldown": 45.0},
+	{"name": "INVI", "ability": "VANISH", "desc": "Invisible for 2.5s", "color": Color("#b9c6dc"), "cooldown": 50.0},
+	{"name": "G-ON", "ability": "SHOCK", "desc": "Hit: no jetpack and -1 HP/s for 5s", "color": Color("#f5d21f"), "cooldown": 40.0},
 ]
 
 const DIFFICULTY := [
@@ -32,7 +58,7 @@ const DIFFICULTY := [
 const BOT_NAMES := ["Rusty", "Boomer", "Hawk", "Pepper", "Tank", "Ziggy", "Maverick", "Biscuit", "Nova", "Grit"]
 
 # "solids" are fully solid blocks (walls, floors and ceilings).
-# Pickup "kind": a weapon index, or "health" / "grenade".
+# Pickup "kind": a weapon index, "health", "grenade", or "special" (smoke or black hole).
 const MAPS := [
 	{
 		"name": "HANGAR",
@@ -55,6 +81,7 @@ const MAPS := [
 			{"pos": Vector2(900, 325), "kind": SNIPER}, {"pos": Vector2(1700, 325), "kind": ASSAULT},
 			{"pos": Vector2(460, 1045), "kind": "health"}, {"pos": Vector2(2140, 1045), "kind": "health"},
 			{"pos": Vector2(830, 815), "kind": "grenade"}, {"pos": Vector2(1770, 815), "kind": "grenade"},
+			{"pos": Vector2(700, 1265), "kind": "special"}, {"pos": Vector2(1900, 1265), "kind": "special"},
 		],
 	},
 	{
@@ -78,6 +105,7 @@ const MAPS := [
 			{"pos": Vector2(820, 745), "kind": SHOTGUN}, {"pos": Vector2(1780, 745), "kind": ASSAULT},
 			{"pos": Vector2(1010, 1125), "kind": "health"}, {"pos": Vector2(1590, 1125), "kind": "health"},
 			{"pos": Vector2(350, 565), "kind": "grenade"}, {"pos": Vector2(2250, 565), "kind": "grenade"},
+			{"pos": Vector2(620, 1265), "kind": "special"}, {"pos": Vector2(1980, 1265), "kind": "special"},
 		],
 	},
 	{
@@ -102,6 +130,32 @@ const MAPS := [
 			{"pos": Vector2(1300, 1265), "kind": SHOTGUN}, {"pos": Vector2(1830, 365), "kind": ASSAULT},
 			{"pos": Vector2(950, 985), "kind": "health"}, {"pos": Vector2(1650, 985), "kind": "health"},
 			{"pos": Vector2(580, 775), "kind": "grenade"}, {"pos": Vector2(2000, 775), "kind": "grenade"},
+			{"pos": Vector2(650, 1265), "kind": "special"}, {"pos": Vector2(1950, 1265), "kind": "special"},
+		],
+	},
+	{
+		"name": "FROSTPEAK",
+		"sky": [Color("#0f1f45"), Color("#86bfd8")], "ridge": Color("#6d8bb0"),
+		"rock": Color("#5f86ad"), "top": Color("#f4faff"),
+		"solids": [
+			Rect2(0, 1300, 2600, 100),
+			Rect2(0, 1150, 240, 150), Rect2(2360, 1150, 240, 150),
+			Rect2(1230, 945, 140, 355), Rect2(1050, 900, 500, 45),
+			Rect2(520, 1100, 420, 40), Rect2(1660, 1100, 420, 40),
+			Rect2(240, 880, 380, 45), Rect2(1980, 880, 380, 45),
+			Rect2(720, 700, 300, 40), Rect2(1580, 700, 300, 40),
+			Rect2(0, 620, 300, 45), Rect2(2300, 620, 300, 45),
+			Rect2(1100, 520, 400, 40),
+			Rect2(440, 440, 360, 40), Rect2(1800, 440, 360, 40),
+			Rect2(930, 270, 220, 35), Rect2(1450, 270, 220, 35),
+		],
+		"spawns": [Vector2(120, 1110), Vector2(2480, 1110), Vector2(120, 580), Vector2(2480, 580), Vector2(400, 840), Vector2(2200, 840), Vector2(620, 400), Vector2(1980, 400)],
+		"pickups": [
+			{"pos": Vector2(1300, 485), "kind": ROCKET}, {"pos": Vector2(1040, 235), "kind": SNIPER},
+			{"pos": Vector2(1300, 865), "kind": SHOTGUN}, {"pos": Vector2(1560, 235), "kind": ASSAULT},
+			{"pos": Vector2(730, 1065), "kind": "health"}, {"pos": Vector2(1870, 1065), "kind": "health"},
+			{"pos": Vector2(870, 665), "kind": "grenade"}, {"pos": Vector2(1730, 665), "kind": "grenade"},
+			{"pos": Vector2(1100, 1265), "kind": "special"}, {"pos": Vector2(1500, 1265), "kind": "special"},
 		],
 	},
 ]

@@ -60,6 +60,7 @@ jobs:
       - name: Gameplay and multiplayer tests
         run: |
           timeout 600 godot --headless --path . --script tests/smoke.gd
+          timeout 300 godot --headless --path . --script tests/abilities.gd
           timeout 200 godot --headless --path . --script tests/net.gd -- host &
           HOST=$!
           timeout 200 godot --headless --path . --script tests/net.gd -- join

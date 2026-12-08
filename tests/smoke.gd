@@ -18,7 +18,7 @@ func _run() -> void:
 	await process_frame
 	var game = main.game
 	var data = load("res://scripts/data.gd")
-	for map in range(3):
+	for map in range(data.MAPS.size()):
 		var solids: Array = data.MAPS[map].solids
 		for p in data.MAPS[map].spawns:
 			for r: Rect2 in solids:

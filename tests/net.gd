@@ -35,10 +35,12 @@ func _run() -> void:
 	main.fill_bots = false
 	main.profile.mode = 0
 	main.profile.map = 0
-	main.profile.name = role
+	main.profile.name = "Same" # both pick one name
+	main.profile.hero = 8 if role == "host" else 5 # G-ON and ORI
 	if role == "host":
 		main.host_game(PORT)
 		await wait_for(func(): return main.lobby.size() == 2, "client appears in the lobby")
+		check(main.lobby.values()[1].name == "Same 2", "duplicate player name is made unique")
 		main._change_me("ready")
 		await wait_for(func(): return main.lobby.values().all(func(e): return e.ready), "both ready")
 		main.start_online_match()
@@ -50,6 +52,20 @@ func _run() -> void:
 		await wait_for(func(): return me.deaths >= 1, "client's bullets kill the host", 40.0)
 		check(them.kills >= 1, "client is credited with the kill")
 		await wait_for(func(): return me.alive, "host respawns")
+		await wait_for(func(): return them.flame > 0.0, "client's ability reaches the host")
+		await pause(1.5)
+		# shock the client, then drop a black hole
+		me.power_cd = 0.0
+		var end := Time.get_ticks_msec() + 15000
+		while them.shock <= 0.0 and Time.get_ticks_msec() < end:
+			me.protect = 0.0
+			me.aim = (them.pos - me.pos).normalized()
+			me.pos = them.pos + Vector2(-120, 0)
+			me.power_cd = 0.0
+			game.use_power(me)
+			await pause(0.5)
+		check(them.shock > 0.0, "host's shock hits the client")
+		game.net_zone.rpc(2, them.pos, 1)
 		await pause(1.0)
 		game.kill_limit = 1
 		game._check_limits()
@@ -82,6 +98,11 @@ func _run() -> void:
 		check(host.deaths >= 1, "client sees the host die (fired %d)" % fired)
 		check(me.kills >= 1, "client's own score updates")
 		await wait_for(func(): return host.alive, "client sees the host respawn")
+		await pause(0.5)
+		me.power_cd = 0.0
+		game.use_power(me)
+		await wait_for(func(): return me.shock > 0.0, "client receives the shock")
+		await wait_for(func(): return not game.zones.is_empty(), "client receives the black hole")
 		await wait_for(func(): return game.over, "client gets the results")
 		await wait_for(func(): return not game.running and main.screen_name == "lobby", "client returns to the lobby")
 	print("%s done, %d failures" % [role, failures])

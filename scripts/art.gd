@@ -60,6 +60,14 @@ static func medkit() -> Texture2D:
 static func grenade_texture() -> Texture2D:
 	return svg("grenade", 20, 24, '<ellipse cx="9" cy="15" rx="8" ry="8.5" fill="#5f7a3c" stroke="#1a1d24" stroke-width="2"/><path d="M2 12 Q9 16 16 12 M2 18 Q9 22 16 18 M9 7 L9 23" fill="none" stroke="#374a20" stroke-width="1.4"/><rect x="6" y="3" width="7" height="5" fill="#9aa4ad" stroke="#1a1d24" stroke-width="1.4"/><path d="M12 4 Q18 4 17 13" fill="none" stroke="#c9d1d8" stroke-width="2.4"/><circle cx="6" cy="12" r="2" fill="#b9d58a"/>')
 
+## Pickup and projectile sprite for each grenade type.
+static func nade_texture(type: int) -> Texture2D:
+	if type == Data.SMOKE:
+		return svg("smokenade", 18, 26, '<rect x="2" y="7" width="14" height="17" rx="3" fill="#d6332b" stroke="#1a1d24" stroke-width="2"/><rect x="2" y="12" width="14" height="5" fill="#f4e9e2" stroke="#1a1d24" stroke-width="1"/><rect x="5" y="3" width="8" height="5" fill="#9aa4ad" stroke="#1a1d24" stroke-width="1.4"/><path d="M12 4 Q18 4 16 13" fill="none" stroke="#c9d1d8" stroke-width="2.2"/><path d="M5 9 L5 22" stroke="#ff8a7a" stroke-width="2"/>')
+	if type == Data.HOLE:
+		return svg("holenade", 24, 24, '<defs><radialGradient id="h"><stop offset="0" stop-color="#000"/><stop offset="0.6" stop-color="#2a0a4a"/><stop offset="1" stop-color="#a45cff"/></radialGradient></defs><circle cx="12" cy="13" r="9.5" fill="url(#h)" stroke="#1a1d24" stroke-width="2"/><ellipse cx="12" cy="13" rx="11.5" ry="3.6" fill="none" stroke="#e3c2ff" stroke-width="1.6" transform="rotate(-18 12 13)"/><rect x="9" y="1" width="6" height="4" fill="#9aa4ad" stroke="#1a1d24" stroke-width="1.2"/>')
+	return grenade_texture()
+
 static func _part(c: CanvasItem, base: Transform2D, offset: Vector2, rot: float, flip: float, tex: Texture2D, anchor: Vector2, modulate: Color) -> void:
 	c.draw_set_transform_matrix(base * Transform2D(rot, Vector2(1, 1), 0.0, offset) * Transform2D(0.0, Vector2(flip, 1), 0.0, Vector2.ZERO))
 	c.draw_texture_rect(tex, Rect2(-anchor, tex.get_size() / SS), false, modulate)
