@@ -5,6 +5,7 @@ extends Control
 signal pause_pressed
 
 const Data := preload("res://scripts/data.gd")
+const Art := preload("res://scripts/art.gd")
 const STICK_RADIUS := 80.0
 
 var game: Node2D
@@ -20,6 +21,7 @@ var _aim := Vector2.ZERO
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	use_touch = DisplayServer.is_touchscreen_available()
 
 func reset() -> void:
@@ -142,9 +144,32 @@ func _text(p: Vector2, text: String, font_size: int, color := Color.WHITE, width
 	draw_string(font, p, text, align, width, font_size, color)
 
 func _bar(p: Vector2, width: float, ratio: float, color: Color, label: String) -> void:
-	draw_rect(Rect2(p, Vector2(width, 16)), Color(0.05, 0.07, 0.09, 0.75))
-	draw_rect(Rect2(p + Vector2(2, 2), Vector2((width - 4) * clampf(ratio, 0.0, 1.0), 12)), color)
-	_text(p + Vector2(width + 8, 13), label, 14)
+	var fill := (width - 6) * clampf(ratio, 0.0, 1.0)
+	draw_rect(Rect2(p, Vector2(width, 18)), Art.INK)
+	draw_rect(Rect2(p + Vector2(3, 3), Vector2(width - 6, 12)), Color("#3a414d"))
+	draw_rect(Rect2(p + Vector2(3, 3), Vector2(fill, 12)), color)
+	draw_rect(Rect2(p + Vector2(3, 3), Vector2(fill, 4)), color.lightened(0.4))
+	_text(p + Vector2(width + 8, 14), label, 15)
+
+func _panel(area: Rect2) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.07, 0.09, 0.13, 0.62)
+	box.border_color = Color(1, 1, 1, 0.18)
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(12)
+	draw_style_box(box, area)
+
+func _vignette(strength: float, color: Color) -> void:
+	var w := size.x
+	var h := size.y
+	var edge := 130.0
+	var solid := Color(color, strength)
+	var clear := Color(color, 0.0)
+	var outer := [Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)]
+	var inner := [Vector2(edge, edge), Vector2(w - edge, edge), Vector2(w - edge, h - edge), Vector2(edge, h - edge)]
+	for i in range(4):
+		var j := (i + 1) % 4
+		draw_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), PackedColorArray([solid, solid, clear, clear]))
 
 func _draw() -> void:
 	if not game.running:
@@ -154,12 +179,17 @@ func _draw() -> void:
 		return
 	var w := size.x
 	var h := size.y
-	_bar(Vector2(20, 18), 230, s.hp / s.max_hp, Color("#7fd45c") if s.hp > 35 else Color("#ee6a55"), "%d HP" % int(ceil(maxf(0.0, s.hp))))
-	_bar(Vector2(20, 40), 190, s.fuel / 100.0, Color("#6cc4e8"), "JET")
+	_vignette(0.28, Color.BLACK)
+	if s.alive and s.hp < 40.0:
+		_vignette(0.35 + 0.2 * sin(game.clock * 7.0), Color("#d4241a"))
+	_panel(Rect2(10, 8, 318, 134))
+	_bar(Vector2(20, 18), 230, s.hp / s.max_hp, Color("#6fd63f") if s.hp > 35 else Color("#f0503c"), "%d HP" % int(ceil(maxf(0.0, s.hp))))
+	_bar(Vector2(20, 40), 190, s.fuel / 100.0, Color("#3fb8ee"), "JET")
 	var weapon: Dictionary = Data.WEAPONS[s.weapon()]
 	var other: String = Data.WEAPONS[s.slots[1 - s.slot]].name
 	var ammo := "RELOADING" if s.reload > 0.0 else "%d / %d" % [s.mags[s.weapon()], weapon.mag]
-	_text(Vector2(20, 86), "%s  %s" % [weapon.name, ammo], 22, Color("#ffe29a"))
+	draw_texture_rect(Art.gun_texture(s.weapon()), Rect2(216, 62, 100, 43), false)
+	_text(Vector2(20, 86), "%s  %s" % [weapon.name, ammo], 21, Color("#ffe29a"))
 	_text(Vector2(20, 108), "next: %s     grenades: %d" % [other, s.grenades], 14, Color("#d5dde4"))
 	var hero: Dictionary = Data.HEROES[s.hero]
 	_text(Vector2(20, 128), "%s: %s" % [hero.ability, "READY" if s.power_cd <= 0.0 else "%ds" % int(ceil(s.power_cd))], 14, hero.color)
@@ -171,6 +201,8 @@ func _draw() -> void:
 		var t := int(ceil(game.time_left))
 		var score := "BLUE %d  -  %d RED" % [game.team_score[0], game.team_score[1]] if game.mode == Data.TEAM else "KILLS %d    DEATHS %d" % [s.kills, s.deaths]
 		head = "%d:%02d    %s" % [t / 60, t % 60, score]
+	var head_width := ThemeDB.fallback_font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 40
+	_panel(Rect2((w - head_width) * 0.5, 7, head_width, 32))
 	_text(Vector2(0, 30), head, 20, Color.WHITE, w, HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(game.feed.size()):
 		_text(Vector2(w - 430, 94 + i * 20), game.feed[i].text, 14, Color("#f2ead5"), 410, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -179,21 +211,28 @@ func _draw() -> void:
 	if not s.alive and not game.over:
 		var msg := "RESPAWNING IN %d" % int(ceil(maxf(0.0, s.respawn))) if game.is_authority() else "RESPAWNING..."
 		_text(Vector2(0, h * 0.45), msg, 34, Color("#ffb36d"), w, HORIZONTAL_ALIGNMENT_CENTER)
-	_minimap(Vector2(w * 0.5 - 90, 40))
+	_minimap(Vector2(w * 0.5 - 90, 44))
 
 	var list := _buttons()
 	for key in list:
 		var c: Vector2 = list[key][0]
 		var r: float = list[key][1]
 		var enabled: bool = not (key == "grenade" and s.grenades <= 0) and not (key == "power" and s.power_cd > 0.0)
+		var accent: Color = {"pause": Color("#cfd8e3"), "grenade": Color("#8fc74a"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d")}[key]
 		draw_circle(c, r, Color(0.06, 0.09, 0.13, 0.55))
-		draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.65 if enabled else 0.25), 3.0)
+		draw_circle(c, r * 0.82, Color(accent, 0.28 if enabled else 0.08))
+		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.9 if enabled else 0.3), 4.0, true)
 		var label: String = {"pause": "II", "grenade": "NADE %d" % s.grenades, "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP"}[key]
 		_text(c + Vector2(-r, 6), label, 15, Color(1, 1, 1, 1.0 if enabled else 0.4), r * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 	if use_touch:
 		_stick(_move_origin if _move_id != -1 else Vector2(170, h - 150), _move, Color("#bfe4ff"), "MOVE / UP = JET")
 		_stick(_aim_origin if _aim_id != -1 else Vector2(w - 190, h - 140), _aim, Color("#ffd9a8"), "AIM / PUSH = FIRE")
-	elif game.swappable_pickup() >= 0:
+	else:
+		var m := get_viewport().get_mouse_position()
+		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			draw_line(m + d * 6.0, m + d * 15.0, Art.INK, 5.0)
+			draw_line(m + d * 7.0, m + d * 14.0, Color("#ffe14d"), 2.0)
+	if not use_touch and game.swappable_pickup() >= 0:
 		_text(Vector2(0, h - 60), "PRESS F TO PICK UP", 20, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _stick(origin: Vector2, value: Vector2, color: Color, hint: String) -> void:

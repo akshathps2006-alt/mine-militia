@@ -8,6 +8,7 @@ signal match_ended(result: Dictionary)
 
 const Data := preload("res://scripts/data.gd")
 const Art := preload("res://scripts/art.gd")
+const Scenery := preload("res://scripts/scenery.gd")
 
 const HALF := Vector2(13, 28)
 const GRAVITY := 1300.0
@@ -96,20 +97,28 @@ const CELL := 40.0
 var sfx: Node
 var hud: Control
 var camera: Camera2D
-var backdrop: Node2D
-var terrain: Node2D
+var scenery: Node2D
+var decals: Node2D
 var actors: Node2D
+var glow: Node2D
+var scorches: Array[Dictionary] = []
 
 func _ready() -> void:
-	backdrop = Node2D.new()
-	terrain = Node2D.new()
+	scenery = Scenery.new()
+	decals = Node2D.new()
 	actors = Node2D.new()
+	glow = Node2D.new() # additive layer for light
 	camera = Camera2D.new()
-	for n in [backdrop, terrain, actors, camera]:
+	var additive := CanvasItemMaterial.new()
+	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = additive
+	for n in [scenery, decals, actors, glow, camera]:
 		add_child(n)
-	backdrop.draw.connect(_draw_backdrop)
-	terrain.draw.connect(_draw_terrain)
+	for n in [decals, actors, glow]:
+		n.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	decals.draw.connect(_draw_decals)
 	actors.draw.connect(_draw_actors)
+	glow.draw.connect(_draw_glow)
 	visible = false
 
 func is_authority() -> bool:
@@ -133,6 +142,7 @@ func start(cfg: Dictionary) -> void:
 	fx.clear()
 	feed.clear()
 	pickups.clear()
+	scorches.clear()
 	team_score = [0, 0]
 	time_left = 240.0
 	wave = 0
@@ -166,8 +176,8 @@ func start(cfg: Dictionary) -> void:
 	camera.limit_right = int(Data.WORLD.x)
 	camera.limit_bottom = int(Data.WORLD.y)
 	camera.reset_smoothing()
-	backdrop.queue_redraw()
-	terrain.queue_redraw()
+	scenery.build(map_index, camera)
+	decals.queue_redraw()
 	_say("SURVIVE" if mode == Data.SURVIVAL else Data.MODE_NAMES[mode] + "  •  FIRST TO %d" % kill_limit, 2.5)
 
 func stop() -> void:
@@ -233,8 +243,7 @@ func _process(delta: float) -> void:
 		_sync(delta)
 	_update_camera(delta)
 	actors.queue_redraw()
-	backdrop.position = camera.get_screen_center_position()
-	backdrop.queue_redraw()
+	glow.queue_redraw()
 
 func _tick_timers(s: Soldier, delta: float) -> void:
 	s.fire_cd = maxf(0.0, s.fire_cd - delta)
@@ -274,7 +283,7 @@ func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 		s.vel.y = maxf(s.vel.y - JET_ACCEL * delta, -JET_MAX)
 		s.fuel = maxf(0.0, s.fuel - 30.0 * delta)
 		if randf() < 0.5:
-			fx.append({"kind": "dot", "pos": s.pos + Vector2(-signf(s.aim.x) * 15, 24), "vel": Vector2(randf_range(-30, 30), randf_range(60, 130)), "life": 0.22, "max": 0.22, "color": Color("#ffb45e"), "size": 4.0})
+			_fx("smoke", s.pos + Vector2(-signf(s.aim.x) * 13, 30), Vector2(randf_range(-30, 30), randf_range(70, 140)), 0.45, Color(0.85, 0.85, 0.9, 0.5), 7.0)
 	else:
 		s.fuel = minf(100.0, s.fuel + (38.0 if s.grounded else 16.0) * delta)
 	s.vel.y = minf(s.vel.y, 900.0)
@@ -359,7 +368,10 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 	for i in range(data.pellets):
 		var d := dir.rotated(rng.randf_range(-data.spread, data.spread))
 		bullets.append({"pos": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN else 1.6})
-	fx.append({"kind": "flash", "pos": muzzle, "vel": Vector2.ZERO, "life": 0.07, "max": 0.07, "color": data.color, "size": 12.0 if w >= Data.SHOTGUN else 7.0})
+	_fx("flash", muzzle, dir, 0.08, data.color, 30.0 if w >= Data.SHOTGUN else 19.0)
+	_fx("smoke", muzzle, dir * 60.0, 0.3, Color(0.9, 0.9, 0.9, 0.35), 6.0)
+	if w != Data.ROCKET:
+		_fx("casing", origin + dir * 8.0, Vector2(-signf(dir.x) * randf_range(60, 130), randf_range(-220, -140)), 0.8, Color("#e8b84a"), 3.0)
 	_sound("shot%d" % w, origin)
 
 func start_reload(s: Soldier) -> void:
@@ -419,7 +431,7 @@ func _apply_power(s: Soldier) -> void:
 		3:
 			if is_authority():
 				s.hp = minf(s.max_hp, s.hp + 50.0)
-	fx.append({"kind": "ring", "pos": s.pos, "vel": Vector2.ZERO, "life": 0.35, "max": 0.35, "color": Data.HEROES[s.hero].color, "size": 60.0})
+	_fx("ring", s.pos, Vector2.ZERO, 0.35, Data.HEROES[s.hero].color, 60.0)
 
 # ---------------------------------------------------------------- projectiles
 
@@ -458,7 +470,7 @@ func _update_bullets(delta: float) -> void:
 				_spark(b.pos, Color("#e8d9a8"), 3)
 			bullets.remove_at(i)
 		elif b.weapon == Data.ROCKET:
-			fx.append({"kind": "dot", "pos": b.pos, "vel": Vector2(randf_range(-20, 20), randf_range(-20, 20)), "life": 0.3, "max": 0.3, "color": Color("#b9b2a4"), "size": 6.0})
+			_fx("smoke", b.pos - b.vel.normalized() * 14.0, Vector2(randf_range(-20, 20), randf_range(-20, 20)), 0.5, Color(0.8, 0.77, 0.72, 0.75), 9.0)
 
 func _update_grenades(delta: float) -> void:
 	for i in range(grenades.size() - 1, -1, -1):
@@ -481,9 +493,16 @@ func _update_grenades(delta: float) -> void:
 			grenades.remove_at(i)
 
 func _explode(at: Vector2, owner_id: int, damage: float, label: String) -> void:
-	fx.append({"kind": "ring", "pos": at, "vel": Vector2.ZERO, "life": 0.4, "max": 0.4, "color": Color("#ffd18a"), "size": BLAST_RADIUS})
-	fx.append({"kind": "dot", "pos": at, "vel": Vector2.ZERO, "life": 0.22, "max": 0.22, "color": Color("#fff0b0"), "size": 56.0})
-	_spark(at, Color("#ff9a4a"), 18)
+	_fx("ring", at, Vector2.ZERO, 0.3, Color("#ffe3a8"), BLAST_RADIUS)
+	_fx("flash", at, Vector2.ZERO, 0.16, Color("#fff0b0"), 130.0)
+	for i in range(16):
+		var out := Vector2.from_angle(randf() * TAU) * randf_range(20, 240)
+		_fx("fire", at + out * 0.12, out, randf_range(0.25, 0.55), Color("#ff9a2e"), randf_range(18, 38))
+		_fx("smoke", at + out * 0.2, out * 0.5 + Vector2(0, -40), randf_range(0.7, 1.3), Color(0.22, 0.2, 0.22, 0.65), randf_range(18, 34))
+	for i in range(12):
+		_fx("debris", at, Vector2.from_angle(randf_range(-PI, 0)) * randf_range(180, 520), randf_range(0.6, 1.1), Color("#3b2f28"), randf_range(3, 7))
+	_spark(at, Color("#ffd36b"), 18)
+	_scorch(at)
 	_sound("boom", at)
 	var mine := me()
 	if mine != null:
@@ -513,25 +532,26 @@ func damage_soldier(s: Soldier, amount: float, attacker: int, label: String) -> 
 		amount *= 0.2
 	s.hp -= amount
 	s.since_hit = 0.0
-	_hurt_feedback(s)
+	_hurt_feedback(s, amount)
 	if online:
-		net_hurt.rpc(s.id)
+		net_hurt.rpc(s.id, amount)
 	if s.hp <= 0.0:
 		if online:
 			net_died.rpc(s.id, attacker, label)
 		net_died(s.id, attacker, label)
 		_check_limits()
 
-func _hurt_feedback(s: Soldier) -> void:
+func _hurt_feedback(s: Soldier, amount: float) -> void:
 	s.hurt = 0.2
+	_fx("number", s.pos + Vector2(randf_range(-14, 14), -50), Vector2(randf_range(-25, 25), -110), 0.7, Color("#ff7a5c") if s.id == my_id else Color("#ffe66b"), maxf(1.0, roundf(amount)))
 	if s.id == my_id:
 		shake = maxf(shake, 5.0)
 		_sound("hit", s.pos)
 
 @rpc("authority", "call_remote", "unreliable")
-func net_hurt(id: int) -> void:
+func net_hurt(id: int, amount: float) -> void:
 	if soldiers.has(id):
-		_hurt_feedback(soldiers[id])
+		_hurt_feedback(soldiers[id], amount)
 
 @rpc("authority", "call_remote", "reliable")
 func net_died(victim_id: int, attacker_id: int, label: String) -> void:
@@ -552,7 +572,14 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 			_say("YOU GOT " + s.name.to_upper(), 1.2)
 	else:
 		_feed_line(s.name + " blew up")
-	_spark(s.pos, Color("#d8524a"), 16)
+	_spark(s.pos, Color("#ffcf5c"), 14)
+	var look := _look(s)
+	var parts := [Art.head(look[0], look[1], s.helmet), Art.torso(look[0], look[1]), Art.pack(), Art.boot(), Art.boot(), Art.gun_texture(s.weapon())]
+	for i in range(parts.size()):
+		_fx("part", s.pos + Vector2(0, -18 + i * 6), Vector2(randf_range(-190, 190), randf_range(-480, -200)), 1.4, Color.WHITE, randf_range(-11, 11))
+		fx[-1].tex = parts[i]
+	for i in range(8):
+		_fx("smoke", s.pos, Vector2.from_angle(randf() * TAU) * randf_range(30, 110), 0.6, Color(1, 1, 1, 0.6), 16.0)
 	_sound("die", s.pos)
 	if mode == Data.SURVIVAL:
 		if s.bot:
@@ -1029,18 +1056,44 @@ func _sound(key: String, at: Vector2) -> void:
 	var volume := 1.0 if mine == null else clampf(1.0 - mine.pos.distance_to(at) / 1100.0, 0.0, 1.0)
 	sfx.play(key, volume)
 
+func _fx(kind: String, pos: Vector2, vel: Vector2, life: float, color: Color, size: float) -> void:
+	if fx.size() < 700: # keep phones smooth during big fights
+		fx.append({"kind": kind, "pos": pos, "vel": vel, "life": life, "max": life, "color": color, "size": size, "rot": randf() * TAU})
+
 func _spark(at: Vector2, color: Color, count: int) -> void:
 	for i in range(count):
-		fx.append({"kind": "dot", "pos": at, "vel": Vector2.from_angle(randf() * TAU) * randf_range(50, 260), "life": 0.28, "max": 0.28, "color": color, "size": 3.5})
+		_fx("spark", at, Vector2.from_angle(randf() * TAU) * randf_range(80, 330), randf_range(0.18, 0.36), color, 3.0)
+
+## Leaves a burn mark on any ground close to a blast.
+func _scorch(at: Vector2) -> void:
+	for r: Rect2 in Data.MAPS[map_index].solids:
+		var near := at.clamp(r.position, r.end)
+		if near.distance_to(at) < 50.0:
+			scorches.append({"rect": r, "pos": near})
+	while scorches.size() > 24:
+		scorches.pop_front()
+	decals.queue_redraw()
 
 func _update_fx(delta: float) -> void:
 	for i in range(fx.size() - 1, -1, -1):
 		var e: Dictionary = fx[i]
 		e.life -= delta
-		e.pos += e.vel * delta
-		e.vel *= 0.92
 		if e.life <= 0.0:
 			fx.remove_at(i)
+			continue
+		match e.kind:
+			"debris", "casing", "part":
+				e.vel.y += GRAVITY * 0.8 * delta
+				e.rot += delta * (e.size if e.kind == "part" else 12.0)
+				if solid_at(e.pos + e.vel * delta):
+					e.vel *= -0.35
+				else:
+					e.pos += e.vel * delta
+			"flash":
+				pass
+			_:
+				e.pos += e.vel * delta
+				e.vel *= 0.92
 
 func _update_camera(delta: float) -> void:
 	var s := me()
@@ -1055,116 +1108,141 @@ func _update_camera(delta: float) -> void:
 
 # ---------------------------------------------------------------- drawing
 
-func _draw_backdrop() -> void:
-	if not running:
-		return
-	var map: Dictionary = Data.MAPS[map_index]
-	var view := get_viewport_rect().size / camera.zoom.x + Vector2(80, 80)
-	var half := view * 0.5
-	var top: Color = map.sky[0]
-	var low: Color = map.sky[1]
-	backdrop.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)]), PackedColorArray([top, top, low, low]))
-	backdrop.draw_circle(Vector2(half.x * 0.55, -half.y * 0.55), 52.0, Color("#fff3c8", 0.85))
-	var centre := camera.get_screen_center_position()
-	# two parallax ridge layers
-	for layer in range(2):
-		var depth := 0.12 + 0.18 * layer
-		var color: Color = map.ridge.lerp(low, 0.45 - 0.4 * layer)
-		var spacing := 330.0 - layer * 80.0
-		var offset := fposmod(-centre.x * depth, spacing)
-		var base := 90.0 + layer * 110.0 - (centre.y - 700.0) * depth * 0.5
-		for i in range(-5, 7):
-			var x := offset + i * spacing
-			var index := i - int(floor(-centre.x * depth / spacing))
-			var peak := 130.0 + 70.0 * absf(sin(index * 1.7 + layer * 2.0))
-			backdrop.draw_colored_polygon(PackedVector2Array([Vector2(x - spacing * 0.75, base), Vector2(x, base - peak), Vector2(x + spacing * 0.75, base)]), color)
-		if base < half.y:
-			backdrop.draw_rect(Rect2(-half.x, base - 1.0, view.x, half.y - base + 1.0), color)
+## [body colour, accent colour] for a soldier in the current mode.
+func _look(s: Soldier) -> Array:
+	var tint: Color = Data.HEROES[s.hero].color
+	if mode == Data.TEAM:
+		var team := Color("#3f8ff0") if s.team == 0 else Color("#e8493f")
+		return [team, team.lightened(0.35)]
+	if mode == Data.SURVIVAL and s.bot:
+		return [Color("#6f7d4a"), Color("#c2453c")]
+	return [tint, Color("#f2c94c") if s.id == my_id else Color("#e8e4d8")]
 
-func _draw_terrain() -> void:
-	var map: Dictionary = Data.MAPS[map_index]
-	var rock: Color = map.rock
-	for r: Rect2 in map.solids:
-		terrain.draw_rect(r.grow(3), Color("#1f2224"))
-		terrain.draw_rect(r, rock)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = int(r.position.x * 7 + r.position.y)
-		for i in range(int(r.get_area() / 2400.0)):
-			var p := r.position + Vector2(rng.randf() * maxf(1.0, r.size.x - 16), 12 + rng.randf() * maxf(1.0, r.size.y - 22))
-			terrain.draw_rect(Rect2(p, Vector2(rng.randf_range(7, 15), rng.randf_range(4, 8))), rock.darkened(0.18) if i % 2 == 0 else rock.lightened(0.12))
-		terrain.draw_rect(Rect2(r.position, Vector2(r.size.x, 9)), map.top)
-		for i in range(int(r.size.x / 18.0)):
-			var x := r.position.x + 8 + i * 18
-			if map_index == 1: # grass
-				terrain.draw_line(Vector2(x, r.position.y + 2), Vector2(x + (i % 3 - 1) * 4, r.position.y - 6 - i % 4), map.top, 2.5)
-			elif map_index == 0 and i % 2 == 0: # rivets
-				terrain.draw_circle(Vector2(x, r.position.y + 15), 2.2, rock.lightened(0.35))
-			elif map_index == 2 and i % 3 == 0: # cracks
-				terrain.draw_line(Vector2(x, r.position.y + 9), Vector2(x + 5, r.position.y + 19), rock.darkened(0.35), 2.0)
+func _draw_decals() -> void:
+	for d in scorches:
+		var area: Rect2 = Rect2(d.pos - Vector2(55, 30), Vector2(110, 60)).intersection(d.rect)
+		if area.has_area():
+			decals.draw_texture_rect(Art.puff(), area, false, Color(0.05, 0.03, 0.02, 0.7))
+
+func _sprite(c: CanvasItem, tex: Texture2D, at: Vector2, rot := 0.0, k := 1.0) -> void:
+	var size := tex.get_size() / Art.SS
+	c.draw_set_transform(at, rot, Vector2(k, k))
+	c.draw_texture_rect(tex, Rect2(-size * 0.5, size), false)
+	c.draw_set_transform(Vector2.ZERO)
+
+func _draw_puff(c: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	c.draw_texture_rect(Art.puff(), Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, color)
 
 func _draw_actors() -> void:
 	if not running:
 		return
 	var c := actors
 	var font := ThemeDB.fallback_font
+	for e in fx: # smoke goes behind the soldiers
+		if e.kind == "smoke":
+			var t: float = e.life / e.max
+			_draw_puff(c, e.pos, e.size * (1.9 - t), Color(e.color, e.color.a * t))
 	for p in pickups:
 		if p.timer > 0.0:
 			continue
-		var at: Vector2 = p.pos + Vector2(0, sin(clock * 3.0 + p.pos.x) * 3.0)
-		c.draw_circle(at, 22.0, Color(1, 1, 1, 0.16))
-		if p.kind is String and p.kind == "health":
-			c.draw_rect(Rect2(at - Vector2(13, 13), Vector2(26, 26)), Color("#f2f0e8"))
-			c.draw_rect(Rect2(at - Vector2(3, 9), Vector2(6, 18)), Color("#d8433c"))
-			c.draw_rect(Rect2(at - Vector2(9, 3), Vector2(18, 6)), Color("#d8433c"))
-		elif p.kind is String:
-			c.draw_circle(at, 10.0, Color("#3b4a38"))
-			c.draw_rect(Rect2(at + Vector2(-3, -15), Vector2(6, 6)), Color("#c9c39a"))
+		var at: Vector2 = p.pos + Vector2(0, sin(clock * 3.0 + p.pos.x) * 4.0)
+		_draw_puff(c, at, 34.0, Color(1.0, 0.95, 0.6, 0.35))
+		if p.kind is String:
+			_sprite(c, Art.medkit() if p.kind == "health" else Art.grenade_texture(), at, 0.0, 1.0 if p.kind == "health" else 1.25)
 		else:
-			c.draw_set_transform(at - Vector2(Data.WEAPONS[p.kind].len * 0.5 + 3, 0), -0.12, Vector2(1.1, 1.1))
-			Art.gun(c, p.kind)
-			c.draw_set_transform(Vector2.ZERO)
-			c.draw_string(font, at + Vector2(-40, -24), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color.WHITE)
+			_sprite(c, Art.gun_texture(p.kind), at, -0.14, 1.05)
+			c.draw_string_outline(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, Art.INK)
+			c.draw_string(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fff3b0"))
 	var mine := me()
 	for s: Soldier in soldiers.values():
 		if not s.alive:
 			continue
-		var tint: Color = Data.HEROES[s.hero].color
-		var band := tint
-		if mode == Data.TEAM:
-			band = Color("#4d9fff") if s.team == 0 else Color("#f05b55")
-			tint = band
-		elif mode == Data.SURVIVAL and s.bot:
-			tint = Color("#7c875b")
-			band = Color("#c2453c")
-		if s.hurt > 0.0:
-			tint = Color("#ff5a4a")
+		var look := _look(s)
 		var size := 1.35 if s.boss else 1.0
-		var stride := sin(clock * 16.0) * 6.0 if s.grounded and absf(s.vel.x) > 30.0 else 0.0
-		Art.soldier(c, s.pos, s.aim, tint, band, s.weapon(), s.helmet, stride, s.jetting, clock, size)
-		if s.protect > 0.0 or s.shield > 0.0:
-			c.draw_arc(s.pos + Vector2(0, -6), 44.0 * size, 0.0, TAU, 40, Color(0.4, 0.88, 1.0, 0.8), 3.0)
-		var top := s.pos + Vector2(0, -52 * size)
-		c.draw_rect(Rect2(top + Vector2(-24, 0), Vector2(48, 6)), Color("#1b1f1c"))
+		var walk := clock * 15.0 * signf(s.vel.x * s.aim.x + 0.001) if s.grounded and absf(s.vel.x) > 30.0 else 0.0
+		var recoil := clampf(s.fire_cd - Data.WEAPONS[s.weapon()].delay + 0.09, 0.0, 0.09)
+		var flash := Color(1.6, 0.6, 0.55) if s.hurt > 0.0 else Color.WHITE
+		if s.grounded:
+			_draw_puff(c, s.pos + Vector2(0, 29), 20.0 * size, Color(0, 0, 0, 0.3))
+		Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.helmet, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash)
+		var top := s.pos + Vector2(0, -56 * size)
 		var ally := s == mine or (mine != null and not enemies(mine, s))
-		c.draw_rect(Rect2(top + Vector2(-23, 1), Vector2(46.0 * clampf(s.hp / s.max_hp, 0.0, 1.0), 4)), Color("#7fd45c") if ally else Color("#ee6a55"))
+		c.draw_rect(Rect2(top + Vector2(-25, -1), Vector2(50, 8)), Art.INK)
+		var health := Color("#79e04a") if ally else Color("#ff5a47")
+		var width := 46.0 * clampf(s.hp / s.max_hp, 0.0, 1.0)
+		c.draw_rect(Rect2(top + Vector2(-23, 1), Vector2(width, 4)), health)
+		c.draw_rect(Rect2(top + Vector2(-23, 1), Vector2(width, 1.5)), health.lightened(0.45))
 		if s != mine:
-			c.draw_string(font, top + Vector2(-60, -5), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color("#fdf8e4"))
+			c.draw_string_outline(font, top + Vector2(-60, -6), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, 4, Art.INK)
+			c.draw_string(font, top + Vector2(-60, -6), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color("#fdf8e4"))
+		else:
+			var tip := top + Vector2(0, -8 + sin(clock * 5.0) * 2.0)
+			c.draw_colored_polygon(PackedVector2Array([tip + Vector2(-7, -8), tip + Vector2(7, -8), tip]), Color("#ffe14d"))
+	for b in bullets:
+		if b.weapon == Data.ROCKET:
+			var dir: Vector2 = b.vel.normalized()
+			c.draw_line(b.pos - dir * 20.0, b.pos, Art.INK, 11.0)
+			c.draw_line(b.pos - dir * 18.0, b.pos, Color("#7d9650"), 7.0)
+			c.draw_circle(b.pos, 5.5, Color("#e8613a"))
+	for g in grenades:
+		_sprite(c, Art.grenade_texture(), g.pos, g.pos.x * 0.05)
+		if fmod(g.fuse * 8.0, 2.0) < 1.0:
+			c.draw_circle(g.pos + Vector2(0, -9), 3.0, Color("#ff4a2e"))
+	for e in fx:
+		var t: float = e.life / e.max
+		match e.kind:
+			"debris":
+				c.draw_set_transform(e.pos, e.rot, Vector2.ONE)
+				c.draw_rect(Rect2(Vector2(-e.size, -e.size) * 0.5, Vector2(e.size, e.size)), Color(e.color, minf(1.0, t * 2.0)))
+				c.draw_set_transform(Vector2.ZERO)
+			"casing":
+				c.draw_set_transform(e.pos, e.rot, Vector2.ONE)
+				c.draw_rect(Rect2(-3.5, -1.8, 7, 3.6), Color(e.color, minf(1.0, t * 2.0)))
+				c.draw_set_transform(Vector2.ZERO)
+			"part":
+				var tex: Texture2D = e.tex
+				var size := tex.get_size() / Art.SS
+				c.draw_set_transform(e.pos, e.rot, Vector2.ONE)
+				c.draw_texture_rect(tex, Rect2(-size * 0.5, size), false, Color(1, 1, 1, minf(1.0, t * 2.5)))
+				c.draw_set_transform(Vector2.ZERO)
+			"number":
+				var text := str(int(e.size))
+				c.draw_string_outline(font, e.pos - Vector2(30, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, 6, Color(Art.INK, t))
+				c.draw_string(font, e.pos - Vector2(30, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, Color(e.color, minf(1.0, t * 2.0)))
+	for s: Soldier in soldiers.values():
+		if s.alive and (s.protect > 0.0 or s.shield > 0.0):
+			var centre := s.pos + Vector2(0, -8)
+			c.draw_circle(centre, 45.0, Color(0.45, 0.85, 1.0, 0.14))
+			c.draw_arc(centre, 45.0, 0.0, TAU, 40, Color(0.6, 0.93, 1.0, 0.85), 3.0, true)
+			c.draw_arc(centre, 38.0, clock * 3.0, clock * 3.0 + 1.4, 12, Color(1, 1, 1, 0.6), 3.0, true)
+
+func _draw_glow() -> void:
+	if not running:
+		return
+	var c := glow
+	for s: Soldier in soldiers.values():
+		if s.alive and s.jetting:
+			_draw_puff(c, s.pos + Vector2(-signf(s.aim.x) * 13, 22), 30.0, Color(1.0, 0.5, 0.15, 0.55))
 	for b in bullets:
 		var dir: Vector2 = b.vel.normalized()
+		var color: Color = Data.WEAPONS[b.weapon].color
 		if b.weapon == Data.ROCKET:
-			c.draw_line(b.pos - dir * 18.0, b.pos, Color("#33402e"), 8.0)
-			c.draw_circle(b.pos, 5.0, Color("#e0643c"))
-		else:
-			c.draw_line(b.pos - dir * (34.0 if b.weapon == Data.SNIPER else 16.0), b.pos, Data.WEAPONS[b.weapon].color, 3.0)
-			c.draw_circle(b.pos, 2.5, Color.WHITE)
-	for g in grenades:
-		c.draw_circle(g.pos, 8.0, Color("#26332a"))
-		c.draw_circle(g.pos + Vector2(2, -3), 3.0, Color("#ff7a3c") if fmod(g.fuse * 8.0, 2.0) < 1.0 else Color("#ffe08a"))
+			_draw_puff(c, b.pos - dir * 22.0, 22.0, Color(1.0, 0.55, 0.2, 0.85))
+			continue
+		var length := 60.0 if b.weapon == Data.SNIPER else 28.0
+		c.draw_polyline_colors(PackedVector2Array([b.pos - dir * length, b.pos]), PackedColorArray([Color(color, 0.0), color]), 4.5)
+		_draw_puff(c, b.pos, 9.0, Color(color, 0.8))
 	for e in fx:
-		var t := clampf(e.life / e.max, 0.0, 1.0)
-		var color: Color = e.color
-		color.a = t
-		if e.kind == "ring":
-			c.draw_arc(e.pos, e.size * (1.0 - t * 0.8), 0.0, TAU, 40, color, 2.0 + 5.0 * t)
-		else:
-			c.draw_circle(e.pos, e.size * (0.4 + 0.6 * t), color)
+		var t: float = clampf(e.life / e.max, 0.0, 1.0)
+		match e.kind:
+			"flash":
+				_draw_puff(c, e.pos, e.size * (0.7 + 0.5 * t), Color(e.color, t))
+				if e.vel != Vector2.ZERO: # muzzle star
+					var side: Vector2 = e.vel.orthogonal() * e.size * 0.22 * t
+					c.draw_colored_polygon(PackedVector2Array([e.pos + side, e.pos + e.vel * e.size * 1.15 * t, e.pos - side, e.pos - e.vel * 4.0]), Color(e.color, 0.95))
+			"fire":
+				_draw_puff(c, e.pos, e.size * (1.3 - 0.5 * t), Color(1.0, 0.25 + 0.6 * t, 0.08, t))
+			"spark":
+				c.draw_line(e.pos - e.vel * 0.035, e.pos, Color(e.color, t), 3.0)
+			"ring":
+				c.draw_arc(e.pos, e.size * (1.0 - t * 0.75), 0.0, TAU, 48, Color(e.color, t), 2.0 + 8.0 * t, true)

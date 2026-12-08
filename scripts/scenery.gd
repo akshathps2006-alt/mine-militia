@@ -1,0 +1,364 @@
+extends Node2D
+## Everything behind the soldiers: sky, parallax layers, weather and terrain.
+## Static layers are drawn once per match and only moved afterwards.
+
+const Data := preload("res://scripts/data.gd")
+const Art := preload("res://scripts/art.gd")
+const INK := Color("#14161c")
+const DEPTHS := [0.08, 0.2, 0.42]
+
+const THEMES := [
+	{"far": Color("#52647a"), "mid": Color("#3a4a5e"), "near": Color("#2a3646"), "rock": Color("#5a6472"), "top": Color("#f2c230"), "cloud": Color(0.75, 0.82, 0.92, 0.35), "mote": Color(0.85, 0.9, 1.0, 0.35), "fall": 8.0},
+	{"far": Color("#7fa6a0"), "mid": Color("#4f7f5c"), "near": Color("#2f5a3c"), "rock": Color("#8a5a36"), "top": Color("#6cbb3c"), "cloud": Color(1, 1, 1, 0.8), "mote": Color(0.55, 0.8, 0.25, 0.85), "fall": 38.0},
+	{"far": Color("#8d5f78"), "mid": Color("#60415f"), "near": Color("#3d2c45"), "rock": Color("#8b8070"), "top": Color("#7d9a4a"), "cloud": Color(1.0, 0.72, 0.62, 0.45), "mote": Color(1.0, 0.62, 0.25, 0.85), "fall": -30.0},
+]
+
+var map_index := 0
+var camera: Camera2D
+var _sky: Node2D
+var _clouds: Node2D
+var _layers: Array[Node2D] = []
+var _blocks: Node2D
+var _motes: Node2D
+var _mote_list: Array = []
+var _grain: Texture2D
+var _clock := 0.0
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+func build(index: int, cam: Camera2D) -> void:
+	map_index = index
+	camera = cam
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	_layers.clear()
+	_grain = _make_grain()
+	_sky = _node(_draw_sky)
+	_clouds = _node(_draw_clouds)
+	for i in range(3):
+		_layers.append(_node(_draw_layer.bind(i)))
+	_blocks = _node(_draw_blocks)
+	_blocks.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	_motes = _node(_draw_motes)
+	_mote_list.clear()
+	for i in range(46):
+		_mote_list.append(Vector3(randf() * 2400.0, randf() * 1200.0, randf()))
+
+func _node(painter: Callable) -> Node2D:
+	var n := Node2D.new()
+	n.draw.connect(painter.bind(n))
+	add_child(n)
+	return n
+
+func _process(delta: float) -> void:
+	if camera == null or not is_visible_in_tree() or _sky == null:
+		return
+	_clock += delta
+	var centre := camera.get_screen_center_position()
+	_sky.position = centre
+	_sky.scale = Vector2.ONE / camera.zoom
+	for i in range(3):
+		_layers[i].position = centre * (1.0 - DEPTHS[i])
+	_clouds.position = centre * 0.95 + Vector2(fposmod(_clock * 9.0, 700.0), 0)
+	_motes.position = centre
+	_motes.queue_redraw()
+
+func _draw_sky(n: Node2D) -> void:
+	var sky: Array = Data.MAPS[map_index].sky
+	var half := get_viewport_rect().size * 0.5 + Vector2(60, 60)
+	var mid: Color = sky[0].lerp(sky[1], 0.55)
+	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
+	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
+	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a")][map_index]
+	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
+	n.draw_circle(sun, 46.0, glow.lightened(0.4))
+	if map_index == 0:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		for i in range(70):
+			n.draw_circle(Vector2(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, 0)), rng.randf_range(0.7, 1.8), Color(1, 1, 1, rng.randf_range(0.25, 0.8)))
+		n.draw_circle(sun + Vector2(16, -10), 40.0, sky[0].lerp(sky[1], 0.2))
+
+func _draw_clouds(n: Node2D) -> void:
+	var color: Color = THEMES[map_index].cloud
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21 + map_index
+	for i in range(-3, 4):
+		var at := Vector2(i * 700.0 + rng.randf_range(-120, 120), rng.randf_range(-360, -130))
+		var k := rng.randf_range(0.7, 1.3)
+		for blob in [Vector3(0, 0, 90), Vector3(70, -26, 110), Vector3(150, 0, 85), Vector3(75, 8, 120), Vector3(-45, 12, 60), Vector3(200, 14, 55)]:
+			n.draw_texture_rect(Art.puff(), Rect2(at + Vector2(blob.x, blob.y) * k - Vector2.ONE * blob.z * k, Vector2.ONE * blob.z * 2.0 * k), false, color)
+
+func _poly(n: Node2D, points: Array, color: Color) -> void:
+	n.draw_colored_polygon(PackedVector2Array(points), color)
+
+func _draw_layer(n: Node2D, i: int) -> void:
+	var theme: Dictionary = THEMES[map_index]
+	var color: Color = [theme.far, theme.mid, theme.near][i]
+	var d: float = DEPTHS[i]
+	var base: float = 700.0 * d + [90.0, 200.0, 310.0][i]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 100 + map_index * 10 + i
+	var x := -1300.0
+	var end := Data.WORLD.x * d + 1300.0
+	n.draw_rect(Rect2(x, base, end - x + 400.0, 1100), color)
+	while x < end:
+		if i == 0: # mountains with lit faces
+			var h := rng.randf_range(200, 390)
+			var w := rng.randf_range(240, 380)
+			var peak := Vector2(x + rng.randf_range(-40, 40), base - h)
+			_poly(n, [Vector2(x - w, base + 2), peak, Vector2(x + w, base + 2)], color)
+			_poly(n, [peak, peak.lerp(Vector2(x + w, base), 0.55), Vector2(peak.x + 30, base)], color.lightened(0.09))
+			if map_index == 1:
+				_poly(n, [peak, peak.lerp(Vector2(x - w, base), 0.2), peak + Vector2(-8, h * 0.14), peak + Vector2(14, h * 0.2), peak.lerp(Vector2(x + w, base), 0.2)], color.lightened(0.45))
+			x += w * 1.05
+		elif map_index == 0: # industrial skyline
+			var w := rng.randf_range(90, 170)
+			var h := rng.randf_range(80, 260) * (1.0 + i * 0.1)
+			n.draw_rect(Rect2(x, base - h, w, h + 2), color)
+			n.draw_rect(Rect2(x, base - h, w, 7), color.lightened(0.12))
+			for wx in range(int(w / 28.0)):
+				for wy in range(int(h / 36.0)):
+					if rng.randf() < 0.3:
+						n.draw_rect(Rect2(x + 12 + wx * 28, base - h + 18 + wy * 36, 9, 13), Color("#ffd779", 0.35 + i * 0.12))
+			if rng.randf() < 0.35: # smoke stack with beacon
+				n.draw_rect(Rect2(x + w * 0.4, base - h - 90, 20, 90), color.darkened(0.1))
+				n.draw_circle(Vector2(x + w * 0.4 + 10, base - h - 94), 5, Color("#ff5f4d"))
+			x += w + rng.randf_range(4, 60)
+		elif map_index == 1: # jungle canopy and palms
+			var r := rng.randf_range(46, 82)
+			for blob in range(4):
+				var at := Vector2(x + rng.randf_range(-45, 45), base - rng.randf_range(0, 50))
+				n.draw_circle(at, r * rng.randf_range(0.6, 1.0), color)
+				n.draw_circle(at + Vector2(-9, -11), r * 0.4, color.lightened(0.07))
+			if rng.randf() < 0.45:
+				var top := Vector2(x + rng.randf_range(-20, 20), base - rng.randf_range(160, 250))
+				n.draw_polyline(PackedVector2Array([Vector2(x, base), Vector2(x - 14, (base + top.y) * 0.5), top]), color.darkened(0.12), 13.0, true)
+				for leaf in range(7):
+					var a := -PI + leaf * PI / 6.0
+					var tip := top + Vector2(cos(a) * 92.0, sin(a) * 48.0 + 34.0)
+					_poly(n, [top, top.lerp(tip, 0.5) + Vector2(0, -26), tip, top.lerp(tip, 0.5) + Vector2(0, -4)], color.lightened(0.04 * (leaf % 2)))
+			x += rng.randf_range(80, 140)
+		else: # temple ruins
+			var h := rng.randf_range(90, 250)
+			var w := rng.randf_range(26, 44)
+			_poly(n, [Vector2(x, base), Vector2(x + 3, base - h), Vector2(x + w * 0.4, base - h + 14), Vector2(x + w * 0.7, base - h - 9), Vector2(x + w, base - h + 6), Vector2(x + w + 3, base)], color)
+			n.draw_rect(Rect2(x + w * 0.62, base - h + 12, 5, h - 12), color.lightened(0.1))
+			if rng.randf() < 0.4:
+				n.draw_arc(Vector2(x + w + 55, base - h * 0.6), 58.0, PI, TAU, 20, color, 20.0, true)
+			n.draw_circle(Vector2(x + rng.randf_range(40, 100), base + 6), rng.randf_range(24, 52), color)
+			x += rng.randf_range(120, 230)
+
+func _draw_motes(n: Node2D) -> void:
+	var theme: Dictionary = THEMES[map_index]
+	var view := get_viewport_rect().size / camera.zoom.x
+	var centre := camera.get_screen_center_position()
+	for m: Vector3 in _mote_list:
+		var p := Vector2(
+			fposmod(m.x + sin(_clock * (0.6 + m.z) + m.x) * 40.0 + _clock * 18.0 * m.z - centre.x, view.x),
+			fposmod(m.y + _clock * theme.fall * (0.5 + m.z) - centre.y, view.y)) - view * 0.5
+		if map_index == 1: # tumbling leaves
+			var a := _clock * 2.0 + m.x
+			var u := Vector2(cos(a), sin(a)) * 7.0
+			n.draw_colored_polygon(PackedVector2Array([p - u, p + u.orthogonal() * 0.45, p + u, p - u.orthogonal() * 0.45]), theme.mote)
+		else:
+			n.draw_texture_rect(Art.puff(), Rect2(p, Vector2.ONE * (4.0 + m.z * 6.0)), false, theme.mote)
+
+func _make_grain() -> Texture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = 5 + map_index
+	noise.frequency = 0.05
+	var src := noise.get_seamless_image(128, 128)
+	var rock: Color = THEMES[map_index].rock
+	var img := Image.create(128, 128, false, Image.FORMAT_RGB8)
+	for x in range(128):
+		for y in range(128):
+			var v := src.get_pixel(x, y).r
+			# three flat tones give a hand-painted look
+			var tone := rock.darkened(0.16) if v < 0.42 else (rock.lightened(0.09) if v > 0.66 else rock)
+			img.set_pixel(x, y, tone)
+	return ImageTexture.create_from_image(img)
+
+func _outline(r: Rect2, rng: RandomNumberGenerator) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var rough := 0.0 if map_index == 0 else 1.0
+	pts.append(r.position + Vector2(6, 0))
+	pts.append(Vector2(r.end.x - 6, r.position.y))
+	pts.append(Vector2(r.end.x, r.position.y + 7))
+	var steps := int(r.size.y / 45.0)
+	for i in range(1, steps):
+		pts.append(Vector2(r.end.x + rng.randf_range(0, 5) * rough, r.position.y + i * r.size.y / steps))
+	pts.append(Vector2(r.end.x - 5, r.end.y))
+	steps = int(r.size.x / 38.0)
+	for i in range(1, steps):
+		pts.append(Vector2(r.end.x - i * r.size.x / steps, r.end.y + rng.randf_range(1, 15) * rough))
+	pts.append(Vector2(r.position.x + 5, r.end.y))
+	steps = int(r.size.y / 45.0)
+	for i in range(steps - 1, 0, -1):
+		pts.append(Vector2(r.position.x - rng.randf_range(0, 5) * rough, r.position.y + i * r.size.y / steps))
+	pts.append(Vector2(r.position.x, r.position.y + 7))
+	return pts
+
+func _draw_blocks(n: Node2D) -> void:
+	var solids: Array = Data.MAPS[map_index].solids
+	var theme: Dictionary = THEMES[map_index]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 900 + map_index
+	for r: Rect2 in solids: # props stand behind the terrain they sit on
+		_props(n, r, solids, rng)
+	for r: Rect2 in solids:
+		if r.end.y < Data.WORLD.y - 1.0:
+			_hanging(n, r, rng)
+	for r: Rect2 in solids:
+		var pts := _outline(r, rng)
+		var uvs := PackedVector2Array()
+		for p in pts:
+			uvs.append(p / 256.0)
+		n.draw_colored_polygon(pts, Color.WHITE, uvs, _grain)
+		# shaded underside
+		n.draw_rect(Rect2(r.position.x + 3, r.end.y - 12, r.size.x - 6, 12), Color(0, 0, 0, 0.22))
+		match map_index:
+			0: _metal(n, r)
+			1: _soil(n, r, rng)
+			2: _bricks(n, r, rng)
+		var closed := pts.duplicate()
+		closed.append(pts[0])
+		n.draw_polyline(closed, INK, 4.0, true)
+		_surface(n, r, theme.top, rng)
+
+func _metal(n: Node2D, r: Rect2) -> void:
+	for i in range(1, int(r.size.x / 90.0) + 1):
+		var x := r.position.x + i * 90.0
+		if x < r.end.x - 10:
+			n.draw_line(Vector2(x, r.position.y + 12), Vector2(x, r.end.y), Color(0, 0, 0, 0.4), 3.0)
+			n.draw_line(Vector2(x + 3, r.position.y + 12), Vector2(x + 3, r.end.y), Color(1, 1, 1, 0.14), 2.0)
+	for i in range(int(r.size.x / 45.0)):
+		for y in [r.position.y + 19.0, r.end.y - 8.0]:
+			n.draw_circle(Vector2(r.position.x + 14 + i * 45, y), 2.6, Color("#c3ccd6"))
+
+func _soil(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
+	for i in range(int(r.get_area() / 5200.0)):
+		var p := Vector2(rng.randf_range(r.position.x + 10, r.end.x - 10), rng.randf_range(r.position.y + 22, maxf(r.position.y + 23, r.end.y - 8)))
+		var s := rng.randf_range(4, 10)
+		_poly(n, [p + Vector2(-s, 0), p + Vector2(-s * 0.4, -s * 0.7), p + Vector2(s * 0.7, -s * 0.5), p + Vector2(s, s * 0.2), p + Vector2(0, s * 0.6)], Color("#b8967a"))
+		n.draw_line(p + Vector2(-s * 0.5, -s * 0.5), p + Vector2(s * 0.5, -s * 0.4), Color("#dcc4a6"), 2.0)
+
+func _bricks(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
+	var row := 0
+	var y := r.position.y + 12.0
+	while y < r.end.y - 4:
+		n.draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(0, 0, 0, 0.35), 2.5)
+		var x := r.position.x + (24.0 if row % 2 == 0 else 52.0)
+		while x < r.end.x - 4:
+			n.draw_line(Vector2(x, y), Vector2(x, minf(y + 22, r.end.y)), Color(0, 0, 0, 0.35), 2.5)
+			if rng.randf() < 0.18:
+				n.draw_polyline(PackedVector2Array([Vector2(x + 8, y + 3), Vector2(x + 17, y + 10), Vector2(x + 13, y + 19)]), Color(0, 0, 0, 0.4), 1.5)
+			x += 56.0
+		y += 22.0
+		row += 1
+
+func _surface(n: Node2D, r: Rect2, color: Color, rng: RandomNumberGenerator) -> void:
+	if map_index == 0: # painted hazard edge
+		n.draw_rect(Rect2(r.position + Vector2(2, 0), Vector2(r.size.x - 4, 10)), color)
+		var x := r.position.x + 6
+		while x < r.end.x - 22:
+			_poly(n, [Vector2(x, r.position.y), Vector2(x + 11, r.position.y), Vector2(x + 19, r.position.y + 10), Vector2(x + 8, r.position.y + 10)], INK)
+			x += 24.0
+		n.draw_line(r.position + Vector2(3, 11), Vector2(r.end.x - 3, r.position.y + 11), INK, 2.5)
+		return
+	var thickness := 11.0 if map_index == 1 else 7.0
+	var x := r.position.x + 4
+	while x < r.end.x - 4:
+		var drip := rng.randf_range(4, 10) if map_index == 1 else rng.randf_range(2, 6)
+		n.draw_circle(Vector2(x, r.position.y + thickness - 2), drip, color.darkened(0.28))
+		n.draw_circle(Vector2(x, r.position.y + thickness - 5), drip * 0.85, color)
+		x += rng.randf_range(9, 16) if map_index == 1 else rng.randf_range(14, 40)
+	n.draw_rect(Rect2(r.position + Vector2(1, -3), Vector2(r.size.x - 2, thickness)), color)
+	n.draw_line(r.position + Vector2(4, -1), Vector2(r.end.x - 4, r.position.y - 1), color.lightened(0.4), 2.5)
+	n.draw_line(r.position + Vector2(2, -4), Vector2(r.end.x - 2, r.position.y - 4), INK, 2.0)
+	x = r.position.x + 8
+	while x < r.end.x - 8:
+		var h := rng.randf_range(7, 15)
+		_poly(n, [Vector2(x - 4, r.position.y - 3), Vector2(x - 5, r.position.y - h * 0.8), Vector2(x, r.position.y - 6), Vector2(x + 2, r.position.y - h), Vector2(x + 5, r.position.y - 3)], color.darkened(rng.randf_range(0.0, 0.2)))
+		if map_index == 1 and rng.randf() < 0.07:
+			var bloom := Vector2(x + 7, r.position.y - 12)
+			n.draw_line(bloom, bloom + Vector2(0, 9), color.darkened(0.3), 2.0)
+			n.draw_circle(bloom, 4.0, [Color("#ff6b81"), Color("#ffe066"), Color("#ffffff")][rng.randi() % 3])
+			n.draw_circle(bloom, 1.6, Color("#b5651d"))
+		x += rng.randf_range(16, 34)
+
+func _hanging(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
+	var x := r.position.x + rng.randf_range(20, 70)
+	while x < r.end.x - 14:
+		var length := rng.randf_range(24, 82)
+		if map_index == 0: # chains and lamps
+			for link in range(int(length / 9.0)):
+				n.draw_arc(Vector2(x, r.end.y + 6 + link * 9), 4.0, 0, TAU, 10, Color("#8b95a3"), 2.0)
+			if rng.randf() < 0.5:
+				var lamp := Vector2(x, r.end.y + length + 8)
+				n.draw_texture_rect(Art.puff(), Rect2(lamp - Vector2(55, 40), Vector2(110, 110)), false, Color("#ffe39a", 0.3))
+				_poly(n, [lamp + Vector2(-13, 4), lamp + Vector2(-6, -8), lamp + Vector2(6, -8), lamp + Vector2(13, 4)], Color("#323a46"))
+				n.draw_circle(lamp + Vector2(0, 5), 5.0, Color("#fff2b8"))
+		else: # vines
+			var pts := PackedVector2Array()
+			var sway := rng.randf_range(-12, 12)
+			for i in range(6):
+				var t := i / 5.0
+				pts.append(Vector2(x + sin(t * PI * 1.6) * sway, r.end.y + t * length))
+			var green := Color("#3f7a2e") if map_index == 1 else Color("#5d7040")
+			n.draw_polyline(pts, green.darkened(0.3), 3.5, true)
+			for i in range(1, 6):
+				var side := 1.0 if i % 2 == 0 else -1.0
+				_poly(n, [pts[i], pts[i] + Vector2(side * 7, -5), pts[i] + Vector2(side * 12, 2), pts[i] + Vector2(side * 5, 4)], green.lightened(0.08 * (i % 3)))
+		x += rng.randf_range(60, 150)
+
+## True when a prop of this width and height fits on top of r at x.
+func _fits(x: float, y: float, w: float, h: float, solids: Array) -> bool:
+	var area := Rect2(x - w * 0.5, y - h, w, h - 1)
+	return not solids.any(func(s: Rect2): return s.intersects(area))
+
+func _props(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> void:
+	var x := r.position.x + rng.randf_range(40, 130)
+	var y := r.position.y
+	while x < r.end.x - 40:
+		var kind := rng.randi() % 3
+		if map_index == 0:
+			if kind == 0 and _fits(x, y, 50, 90, solids): # stacked crates
+				for box in [Rect2(x - 24, y - 36, 36, 36), Rect2(x + 13, y - 28, 28, 28), Rect2(x - 16, y - 64, 28, 28)]:
+					n.draw_rect(box, INK)
+					n.draw_rect(box.grow(-3), Color("#8d6a42"))
+					n.draw_line(box.position + Vector2(4, 4), box.end - Vector2(4, 4), Color("#5e4428"), 4.0)
+					n.draw_rect(box.grow(-5), Color("#b58b58"), false, 2.5)
+			elif kind == 1 and _fits(x, y, 30, 60, solids): # barrel
+				n.draw_rect(Rect2(x - 15, y - 42, 30, 42), INK)
+				n.draw_rect(Rect2(x - 12, y - 39, 24, 37), Color("#a8453a"))
+				for band_y in [y - 30, y - 12]:
+					n.draw_line(Vector2(x - 12, band_y), Vector2(x + 12, band_y), Color("#d9a08f"), 3.0)
+		elif map_index == 1:
+			if kind == 0 and _fits(x, y, 70, 150, solids): # young tree
+				n.draw_polyline(PackedVector2Array([Vector2(x, y), Vector2(x - 6, y - 50), Vector2(x + 2, y - 100)]), Color("#3b2a1c"), 14.0, true)
+				n.draw_polyline(PackedVector2Array([Vector2(x, y), Vector2(x - 6, y - 50), Vector2(x + 2, y - 100)]), Color("#7a5434"), 9.0, true)
+				for blob in [Vector3(-26, -102, 24), Vector3(27, -104, 25), Vector3(2, -128, 30), Vector3(2, -100, 26)]:
+					n.draw_circle(Vector2(x + blob.x, y + blob.y), blob.z + 2, Color("#1f4426"))
+					n.draw_circle(Vector2(x + blob.x, y + blob.y), blob.z, Color("#3f8a3a"))
+					n.draw_circle(Vector2(x + blob.x - 6, y + blob.y - 8), blob.z * 0.45, Color("#68b24a"))
+			elif kind == 1: # bush
+				for blob in [Vector3(-17, -9, 14), Vector3(2, -17, 18), Vector3(21, -8, 13)]:
+					n.draw_circle(Vector2(x + blob.x, y + blob.y), blob.z + 2, Color("#1f4426"))
+					n.draw_circle(Vector2(x + blob.x, y + blob.y), blob.z, Color("#4d9a3c"))
+		else:
+			var h := rng.randf_range(50, 105)
+			if kind == 0 and _fits(x, y, 40, h + 14, solids): # broken column
+				_poly(n, [Vector2(x - 14, y), Vector2(x - 14, y - h), Vector2(x - 3, y - h + 11), Vector2(x + 6, y - h - 8), Vector2(x + 14, y - h + 3), Vector2(x + 14, y)], Color("#6e6558"))
+				for flute in [-7.0, 1.0, 9.0]:
+					n.draw_line(Vector2(x + flute, y - 8), Vector2(x + flute, y - h + 14), Color("#9d9280"), 3.0)
+				n.draw_rect(Rect2(x - 19, y - 9, 38, 9), Color("#9d9280"))
+			elif kind == 1 and _fits(x, y, 20, 60, solids): # torch
+				n.draw_line(Vector2(x, y), Vector2(x, y - 40), Color("#3a2a20"), 6.0)
+				n.draw_texture_rect(Art.puff(), Rect2(x - 45, y - 92, 90, 90), false, Color("#ff9a3c", 0.42))
+				_poly(n, [Vector2(x - 7, y - 42), Vector2(x, y - 62), Vector2(x + 7, y - 42)], Color("#ffb03a"))
+				_poly(n, [Vector2(x - 3, y - 42), Vector2(x, y - 53), Vector2(x + 3, y - 42)], Color("#fff0a0"))
+		x += rng.randf_range(130, 280)

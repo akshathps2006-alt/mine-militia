@@ -7,10 +7,35 @@ const Game := preload("res://scripts/game.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 
-const VERSION := "4.0"
+const VERSION := "4.1"
 const PORT := 8910
 const MAX_PLAYERS := 8
 const SAVE_PATH := "user://profile.cfg"
+
+## Animated jungle scene behind the menus.
+class MenuArt extends Control:
+	var time := 0.0
+	func _process(delta: float) -> void:
+		time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), size, Vector2(0, h)]), PackedColorArray([Color("#16233f"), Color("#16233f"), Color("#c9734f"), Color("#c9734f")]))
+		draw_texture_rect(Art.puff(), Rect2(w * 0.62, h * 0.18, 420, 420), false, Color("#ffd08a", 0.5))
+		for i in range(5):
+			var x := fposmod(i * 330.0 + time * 14.0, w + 500.0) - 250.0
+			for blob in [Vector3(0, 0, 60), Vector3(55, -14, 75), Vector3(115, 4, 55)]:
+				draw_texture_rect(Art.puff(), Rect2(x + blob.x - blob.z, 90 + (i % 3) * 55 + blob.y - blob.z * 0.6, blob.z * 2, blob.z * 1.2), false, Color(1.0, 0.8, 0.72, 0.3))
+		for layer in range(3):
+			var base := h * (0.66 + layer * 0.11)
+			var color: Color = [Color("#5b4a68"), Color("#33485a"), Color("#1c3634")][layer]
+			var pts := PackedVector2Array([Vector2(0, h)])
+			for i in range(0, 25):
+				var x := w * i / 24.0
+				pts.append(Vector2(x, base - absf(sin(i * (1.3 + layer * 0.4) + layer * 2.0)) * (120.0 - layer * 35.0)))
+			pts.append(Vector2(w, h))
+			draw_colored_polygon(pts, color)
 
 class Portrait extends Control:
 	var accent := Color.WHITE
@@ -18,7 +43,10 @@ class Portrait extends Control:
 	var weapon := 1
 	var k := 3.0
 	func _draw() -> void:
-		Art.soldier(self, size * 0.5 + Vector2(0, 4 * k), Vector2.RIGHT, accent, accent, weapon, helmet, 3.0, false, 0.0, k)
+		draw_texture_rect(Art.puff(), Rect2(size * 0.5 + Vector2(-90, 28 * k - 12), Vector2(180, 30)), false, Color(0, 0, 0, 0.55))
+		Art.soldier(self, size * 0.5 + Vector2(-8, 4 * k), Vector2(1, -0.08).normalized(), accent, Color("#f2c94c"), weapon, helmet, 0.0, false, Time.get_ticks_msec() * 0.001, k)
+	func _process(_delta: float) -> void:
+		queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sound": true, "sensitivity": 1.0, "xp": 0, "best_wave": 0}
 var game: Node2D
@@ -103,7 +131,10 @@ func _style(fill: Color, border: Color) -> StyleBoxFlat:
 	s.border_color = border
 	s.set_border_width_all(2)
 	s.set_corner_radius_all(10)
+	s.border_width_bottom = 6
 	s.set_content_margin_all(12)
+	s.shadow_color = Color(0, 0, 0, 0.35)
+	s.shadow_size = 4
 	return s
 
 func _new_screen(id: String, dim := false) -> VBoxContainer:
@@ -116,7 +147,13 @@ func _new_screen(id: String, dim := false) -> VBoxContainer:
 	screen = ColorRect.new()
 	screen.color = Color(0.03, 0.05, 0.08, 0.72) if dim else Color("#0d131f")
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	ui.add_child(screen)
+	if not dim:
+		var art := MenuArt.new()
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.add_child(art)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
@@ -184,8 +221,10 @@ func _map_names() -> Array:
 
 func show_home() -> void:
 	var root := _new_screen("home")
-	_label(root, "MINE MILITIA", 46, Color("#ffd76a"))
-	_label(root, "v%s  •  %s  •  %d XP  •  BEST SURVIVAL WAVE %d" % [VERSION, _rank(), profile.xp, profile.best_wave], 15, Color("#93a7c4"))
+	var title := _label(root, "MINE MILITIA", 62, Color("#ffd23f"))
+	title.add_theme_color_override("font_outline_color", Color("#3a1d10"))
+	title.add_theme_constant_override("outline_size", 16)
+	_label(root, "v%s  •  %s  •  %d XP  •  BEST SURVIVAL WAVE %d" % [VERSION, _rank(), profile.xp, profile.best_wave], 15, Color("#e8eefb"))
 	var body := _row(root)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := _column(body)
@@ -248,7 +287,7 @@ func show_home() -> void:
 		_save_profile()
 	)
 	right.add_child(slider)
-	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, E, R, Q, F, Esc.", 13, Color("#7f90aa"))
+	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, E, R, Q, F, Esc.", 13, Color("#e8eefb"))
 
 # ---------------------------------------------------------------- starting matches
 

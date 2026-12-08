@@ -1,4 +1,4 @@
-# MINE MILITIA v4.0
+# MINE MILITIA v4.1
 
 Original 2D cartoon jetpack arena shooter, built with Godot 4.3. All art and sound are generated in code.
 
@@ -24,7 +24,7 @@ Three maps (Hangar, Outpost, Ruins), five weapons (pistol, assault, shotgun, sni
 | `scripts/game.gd` | Match simulation, bots, networking, world drawing |
 | `scripts/hud.gd` | HUD and touch / keyboard input |
 | `scripts/main.gd` | Menus, lobby, saved profile, results |
-| `scripts/art.gd`, `scripts/sfx.gd` | Procedural art and sound |
+| `scripts/art.gd`, `scripts/scenery.gd`, `scripts/sfx.gd` | Vector sprites, backgrounds and terrain, sound |
 
 ## Test
 ```
