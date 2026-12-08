@@ -68,7 +68,7 @@ jobs:
           p.write_text(s)
           q = Path("export_presets.cfg")
           preset = q.read_text()
-          preset = "\\n".join(line for line in preset.splitlines() if not line.startswith(("gradle_build/min_sdk=", "gradle_build/target_sdk="))) + "\\n"
+          preset = chr(10).join(line for line in preset.splitlines() if not line.startswith(("gradle_build/min_sdk=", "gradle_build/target_sdk="))) + chr(10)
           q.write_text(preset)
           PY
 
