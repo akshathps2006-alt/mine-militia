@@ -3,7 +3,7 @@ name: Build MINE MILITIA Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, v4-rebuild ]
 
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
   android-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source archive
+      - name: Check out source
         uses: actions/checkout@v4
 
       - name: Install Godot, Java and Android SDK
@@ -54,104 +54,21 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Extract Godot project
-        run: |
-          unzip -o MINE_MILITIA_Cloud_APK_Builder_v1.0.zip -d .
-          test -f Mine_Militia_Godot_Starter/project.godot
-          test -f Mine_Militia_Godot_Starter/export_presets.cfg
-
-      - name: Fix GDScript static types and Android preset
-        working-directory: Mine_Militia_Godot_Starter
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("scripts/main.gd")
-          s = p.read_text()
-          fixes = {
-              "var overlap_x := player.pos.x+18.0 > platform.position.x and player.pos.x-18.0 < platform.end.x": "var overlap_x: bool = player.pos.x+18.0 > float(platform.position.x) and player.pos.x-18.0 < float(platform.end.x)",
-              "var crossed_top := previous_pos.y <= platform.position.y-46.0 and player.pos.y >= platform.position.y-46.0": "var crossed_top: bool = previous_pos.y <= float(platform.position.y)-46.0 and player.pos.y >= float(platform.position.y)-46.0",
-              "var shot_dir := direction.rotated(spread_angle)": "var shot_dir: Vector2 = direction.rotated(spread_angle)",
-              "var shot_dir := (player.pos - bot.pos).normalized()": "var shot_dir: Vector2 = (player.pos - bot.pos).normalized()",
-              "var dist := player.pos.distance_to(grenade.pos)": "var dist: float = player.pos.distance_to(grenade.pos)",
-              "var dist := state.pos.distance_to(grenade.pos)": "var dist: float = (state.pos as Vector2).distance_to(grenade.pos)",
-              "var spawn_x := [900.0,1500.0,1950.0][index % 3]": "var spawn_x: float = [900.0,1500.0,1950.0][index % 3]",
-              "var delta_vec := (event.position - aim_origin) / 70.0": "var delta_vec: Vector2 = (event.position - aim_origin) / 70.0",
-          }
-          for old, new in fixes.items():
-              if old not in s:
-                  raise SystemExit("Expected source line not found: " + old)
-              s = s.replace(old, new)
-          p.write_text(s)
-          q = Path("export_presets.cfg")
-          preset = q.read_text()
-          preset = chr(10).join(line for line in preset.splitlines() if not line.startswith(("gradle_build/min_sdk=", "gradle_build/target_sdk="))) + chr(10)
-          q.write_text(preset)
-          PY
-
-      - name: Write a clean Android export preset
-        working-directory: Mine_Militia_Godot_Starter
-        run: |
-          cat > export_presets.cfg <<'EOF'
-          [preset.0]
-          name="Android"
-          platform="Android"
-          runnable=true
-          dedicated_server=false
-          custom_features=""
-          export_filter="all_resources"
-          include_filter=""
-          exclude_filter=""
-          export_path="build/MINE_MILITIA-debug.apk"
-          patches=PackedStringArray()
-          encryption_include_filters=""
-          encryption_exclude_filters=""
-          encrypt_pck=false
-          encrypt_directory=false
-
-          [preset.0.options]
-          custom_template/debug=""
-          custom_template/release=""
-          gradle_build/use_gradle_build=false
-          gradle_build/export_format=0
-          architectures/armeabi-v7a=false
-          architectures/arm64-v8a=true
-          architectures/x86=false
-          architectures/x86_64=false
-          package/unique_name="com.minemilitia.game"
-          package/name="MINE MILITIA"
-          package/signed=true
-          screen/immersive_mode=true
-          screen/orientation=1
-          EOF
-          cat -n export_presets.cfg
-
-      - name: Enable Android ETC2 texture import
-        working-directory: Mine_Militia_Godot_Starter
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("project.godot")
-          lines = p.read_text().splitlines()
-          key = "textures/vram_compression/import_etc2_astc=true"
-          lines = [line for line in lines if not line.startswith("textures/vram_compression/import_etc2_astc=")]
-          try:
-              section = lines.index("[rendering]")
-              lines.insert(section + 1, key)
-          except ValueError:
-              lines += ["", "[rendering]", key]
-          p.write_text(chr(10).join(lines) + chr(10))
-          print("Project rendering setting:", key)
-          PY
-
       - name: Import project assets
-        working-directory: Mine_Militia_Godot_Starter
         run: godot --headless --editor --path . --quit
 
+      - name: Gameplay and multiplayer tests
+        run: |
+          timeout 600 godot --headless --path . --script tests/smoke.gd
+          timeout 200 godot --headless --path . --script tests/net.gd -- host &
+          HOST=$!
+          timeout 200 godot --headless --path . --script tests/net.gd -- join
+          wait $HOST
+
       - name: Export Android debug APK
-        working-directory: Mine_Militia_Godot_Starter
         run: |
           mkdir -p build
-          godot --headless --verbose --path . --export-debug "Android" build/MINE_MILITIA-debug.apk
+          godot --headless --path . --export-debug "Android" build/MINE_MILITIA-debug.apk
           test -s build/MINE_MILITIA-debug.apk
           ls -lh build/MINE_MILITIA-debug.apk
 
@@ -159,6 +76,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MINE-MILITIA-Android-APK
-          path: Mine_Militia_Godot_Starter/build/MINE_MILITIA-debug.apk
+          path: build/MINE_MILITIA-debug.apk
           if-no-files-found: error
           retention-days: 14

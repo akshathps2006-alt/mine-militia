@@ -1,0 +1,214 @@
+extends Control
+## In-match HUD and controls. Touches are hit-tested here (not with Button nodes)
+## so that moving, aiming and pressing buttons work with several fingers at once.
+
+signal pause_pressed
+
+const Data := preload("res://scripts/data.gd")
+const STICK_RADIUS := 80.0
+
+var game: Node2D
+var use_touch := false
+var sensitivity := 1.0
+var _move_id := -1
+var _aim_id := -1
+var _move_origin := Vector2.ZERO
+var _aim_origin := Vector2.ZERO
+var _move := Vector2.ZERO
+var _aim := Vector2.ZERO
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	use_touch = DisplayServer.is_touchscreen_available()
+
+func reset() -> void:
+	_move_id = -1
+	_aim_id = -1
+	_move = Vector2.ZERO
+	_aim = Vector2.ZERO
+
+## name -> [centre, radius]
+func _buttons() -> Dictionary:
+	var w := size.x
+	var h := size.y
+	var list := {"pause": [Vector2(w - 48, 44), 30.0]}
+	if use_touch:
+		list["grenade"] = [Vector2(w - 70, h - 300), 46.0]
+		list["swap"] = [Vector2(w - 190, h - 330), 42.0]
+		list["reload"] = [Vector2(w - 300, h - 300), 38.0]
+		list["power"] = [Vector2(w - 60, h - 420), 44.0]
+		if game.swappable_pickup() >= 0:
+			list["take"] = [Vector2(w * 0.5, h - 90), 48.0]
+	return list
+
+func _active() -> bool:
+	return is_visible_in_tree() and game.running and not game.over
+
+func _input(event: InputEvent) -> void:
+	if not _active():
+		return
+	if event is InputEventScreenTouch:
+		use_touch = true
+		if event.pressed:
+			_press(event.index, event.position)
+		elif event.index == _move_id:
+			_move_id = -1
+			_move = Vector2.ZERO
+		elif event.index == _aim_id:
+			_aim_id = -1
+			_aim = Vector2.ZERO
+	elif event is InputEventScreenDrag:
+		if event.index == _move_id:
+			_move = ((event.position - _move_origin) / STICK_RADIUS).limit_length(1.0)
+		elif event.index == _aim_id:
+			_aim = ((event.position - _aim_origin) / STICK_RADIUS * sensitivity).limit_length(1.0)
+	elif event is InputEventMouseButton and event.pressed and not use_touch:
+		if event.button_index == MOUSE_BUTTON_LEFT and _hit(event.position) == "pause":
+			pause_pressed.emit()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_action("grenade")
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_ESCAPE: pause_pressed.emit()
+			KEY_G: _action("grenade")
+			KEY_E: _action("swap")
+			KEY_R: _action("reload")
+			KEY_Q: _action("power")
+			KEY_F: _action("take")
+
+func _hit(p: Vector2) -> String:
+	var list := _buttons()
+	for key in list:
+		if p.distance_to(list[key][0]) <= list[key][1] + 10.0:
+			return key
+	return ""
+
+func _press(index: int, p: Vector2) -> void:
+	var key := _hit(p)
+	if key != "":
+		_action(key)
+	elif p.x < size.x * 0.45 and _move_id == -1:
+		_move_id = index
+		_move_origin = p
+	elif p.x >= size.x * 0.45 and _aim_id == -1:
+		_aim_id = index
+		_aim_origin = p
+
+func _action(key: String) -> void:
+	if key == "pause":
+		pause_pressed.emit()
+		return
+	var s = game.me()
+	if s == null or not s.alive or game.paused:
+		return
+	match key:
+		"grenade": game.throw_grenade(s)
+		"swap": game.swap_weapon(s)
+		"reload": game.start_reload(s)
+		"power": game.use_power(s)
+		"take": game.request_swap_pickup()
+
+## mouse_aim is the world-space vector from the soldier to the cursor.
+func read_input(mouse_aim: Vector2) -> Dictionary:
+	if game.paused:
+		return {"move": 0.0, "jet": false, "aim": Vector2.ZERO, "fire": false}
+	if use_touch:
+		return {
+			"move": _move.x if absf(_move.x) > 0.15 else 0.0,
+			"jet": _move.y < -0.38,
+			"aim": _aim if _aim.length() > 0.12 else Vector2.ZERO,
+			"fire": _aim.length() > 0.55,
+		}
+	var move := 0.0
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		move -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		move += 1.0
+	return {
+		"move": move,
+		"jet": Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP),
+		"aim": mouse_aim,
+		"fire": Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _hit(get_viewport().get_mouse_position()) == "",
+	}
+
+func _process(_delta: float) -> void:
+	if is_visible_in_tree():
+		queue_redraw()
+
+func _text(p: Vector2, text: String, font_size: int, color := Color.WHITE, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var font := ThemeDB.fallback_font
+	draw_string_outline(font, p, text, align, width, font_size, 4, Color(0, 0, 0, 0.75))
+	draw_string(font, p, text, align, width, font_size, color)
+
+func _bar(p: Vector2, width: float, ratio: float, color: Color, label: String) -> void:
+	draw_rect(Rect2(p, Vector2(width, 16)), Color(0.05, 0.07, 0.09, 0.75))
+	draw_rect(Rect2(p + Vector2(2, 2), Vector2((width - 4) * clampf(ratio, 0.0, 1.0), 12)), color)
+	_text(p + Vector2(width + 8, 13), label, 14)
+
+func _draw() -> void:
+	if not game.running:
+		return
+	var s = game.me()
+	if s == null:
+		return
+	var w := size.x
+	var h := size.y
+	_bar(Vector2(20, 18), 230, s.hp / s.max_hp, Color("#7fd45c") if s.hp > 35 else Color("#ee6a55"), "%d HP" % int(ceil(maxf(0.0, s.hp))))
+	_bar(Vector2(20, 40), 190, s.fuel / 100.0, Color("#6cc4e8"), "JET")
+	var weapon: Dictionary = Data.WEAPONS[s.weapon()]
+	var other: String = Data.WEAPONS[s.slots[1 - s.slot]].name
+	var ammo := "RELOADING" if s.reload > 0.0 else "%d / %d" % [s.mags[s.weapon()], weapon.mag]
+	_text(Vector2(20, 86), "%s  %s" % [weapon.name, ammo], 22, Color("#ffe29a"))
+	_text(Vector2(20, 108), "next: %s     grenades: %d" % [other, s.grenades], 14, Color("#d5dde4"))
+	var hero: Dictionary = Data.HEROES[s.hero]
+	_text(Vector2(20, 128), "%s: %s" % [hero.ability, "READY" if s.power_cd <= 0.0 else "%ds" % int(ceil(s.power_cd))], 14, hero.color)
+
+	var head := ""
+	if game.mode == Data.SURVIVAL:
+		head = "WAVE %d    ENEMIES %d    LIVES %d    KILLS %d" % [maxi(1, game.wave), game.enemies_left, maxi(0, game.lives), s.kills]
+	else:
+		var t := int(ceil(game.time_left))
+		var score := "BLUE %d  -  %d RED" % [game.team_score[0], game.team_score[1]] if game.mode == Data.TEAM else "KILLS %d    DEATHS %d" % [s.kills, s.deaths]
+		head = "%d:%02d    %s" % [t / 60, t % 60, score]
+	_text(Vector2(0, 30), head, 20, Color.WHITE, w, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(game.feed.size()):
+		_text(Vector2(w - 430, 94 + i * 20), game.feed[i].text, 14, Color("#f2ead5"), 410, HORIZONTAL_ALIGNMENT_RIGHT)
+	if game.banner_time > 0.0:
+		_text(Vector2(0, h * 0.24), game.banner, 30, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
+	if not s.alive and not game.over:
+		var msg := "RESPAWNING IN %d" % int(ceil(maxf(0.0, s.respawn))) if game.is_authority() else "RESPAWNING..."
+		_text(Vector2(0, h * 0.45), msg, 34, Color("#ffb36d"), w, HORIZONTAL_ALIGNMENT_CENTER)
+	_minimap(Vector2(w * 0.5 - 90, 40))
+
+	var list := _buttons()
+	for key in list:
+		var c: Vector2 = list[key][0]
+		var r: float = list[key][1]
+		var enabled: bool = not (key == "grenade" and s.grenades <= 0) and not (key == "power" and s.power_cd > 0.0)
+		draw_circle(c, r, Color(0.06, 0.09, 0.13, 0.55))
+		draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.65 if enabled else 0.25), 3.0)
+		var label: String = {"pause": "II", "grenade": "NADE %d" % s.grenades, "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP"}[key]
+		_text(c + Vector2(-r, 6), label, 15, Color(1, 1, 1, 1.0 if enabled else 0.4), r * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
+	if use_touch:
+		_stick(_move_origin if _move_id != -1 else Vector2(170, h - 150), _move, Color("#bfe4ff"), "MOVE / UP = JET")
+		_stick(_aim_origin if _aim_id != -1 else Vector2(w - 190, h - 140), _aim, Color("#ffd9a8"), "AIM / PUSH = FIRE")
+	elif game.swappable_pickup() >= 0:
+		_text(Vector2(0, h - 60), "PRESS F TO PICK UP", 20, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
+
+func _stick(origin: Vector2, value: Vector2, color: Color, hint: String) -> void:
+	draw_circle(origin, STICK_RADIUS, Color(color, 0.12))
+	draw_arc(origin, STICK_RADIUS, 0.0, TAU, 48, Color(color, 0.5), 3.0)
+	draw_circle(origin + value * STICK_RADIUS * 0.75, 32.0, Color(color, 0.55))
+	_text(origin + Vector2(-100, STICK_RADIUS + 18), hint, 11, Color(1, 1, 1, 0.6), 200, HORIZONTAL_ALIGNMENT_CENTER)
+
+func _minimap(at: Vector2) -> void:
+	var k := 180.0 / Data.WORLD.x
+	draw_rect(Rect2(at, Data.WORLD * k), Color(0.02, 0.04, 0.06, 0.55))
+	for r: Rect2 in Data.MAPS[game.map_index].solids:
+		draw_rect(Rect2(at + r.position * k, r.size * k), Color(0.8, 0.84, 0.86, 0.55))
+	var mine = game.me()
+	for s in game.soldiers.values():
+		if s.alive:
+			var color := Color.WHITE if s == mine else (Color("#ee6a55") if game.enemies(mine, s) else Color("#5cc8ff"))
+			draw_circle(at + s.pos * k, 3.0, color)

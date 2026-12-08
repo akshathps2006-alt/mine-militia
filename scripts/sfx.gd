@@ -1,0 +1,54 @@
+extends Node
+## Tiny synthesised sound effects, so the project needs no audio assets.
+
+const RATE := 22050
+var enabled := true
+var _streams := {}
+var _players: Array[AudioStreamPlayer] = []
+var _next := 0
+
+func _ready() -> void:
+	for i in range(12):
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_players.append(p)
+	# name: [seconds, start Hz, end Hz, noise mix, volume]
+	var specs := {
+		"shot0": [0.09, 520.0, 160.0, 0.45, 0.45], "shot1": [0.07, 340.0, 110.0, 0.6, 0.4],
+		"shot2": [0.20, 190.0, 50.0, 0.85, 0.6], "shot3": [0.28, 900.0, 70.0, 0.5, 0.6],
+		"shot4": [0.30, 130.0, 300.0, 0.7, 0.5], "boom": [0.55, 110.0, 30.0, 0.8, 0.8],
+		"hit": [0.06, 240.0, 120.0, 0.3, 0.5], "pickup": [0.14, 520.0, 1040.0, 0.0, 0.35],
+		"reload": [0.10, 160.0, 240.0, 0.5, 0.3], "power": [0.30, 260.0, 780.0, 0.1, 0.4],
+		"die": [0.35, 300.0, 60.0, 0.35, 0.5], "wave": [0.45, 440.0, 660.0, 0.0, 0.4],
+	}
+	for key in specs:
+		_streams[key] = _make(specs[key])
+
+func _make(s: Array) -> AudioStreamWAV:
+	var count := int(float(s[0]) * RATE)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var phase := 0.0
+	var noise := 0.0
+	for i in range(count):
+		var t := float(i) / float(count)
+		phase += lerpf(float(s[1]), float(s[2]), t) / RATE
+		noise = lerpf(noise, randf_range(-1.0, 1.0), 0.55)
+		var tone := 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
+		var v := lerpf(tone * 0.6, noise, float(s[3])) * pow(1.0 - t, 2.0) * float(s[4])
+		bytes.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.data = bytes
+	return wav
+
+func play(key: String, volume := 1.0) -> void:
+	if not enabled or volume <= 0.03 or not _streams.has(key):
+		return
+	var p := _players[_next]
+	_next = (_next + 1) % _players.size()
+	p.stream = _streams[key]
+	p.volume_db = linear_to_db(clampf(volume, 0.0, 1.0))
+	p.pitch_scale = randf_range(0.94, 1.06)
+	p.play()
