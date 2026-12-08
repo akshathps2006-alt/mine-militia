@@ -131,15 +131,16 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p = Path("project.godot")
-          s = p.read_text()
-          key = "rendering/textures/vram_compression/import_etc2_astc=true"
-          if "rendering/textures/vram_compression/import_etc2_astc=" in s:
-              import re
-              s = re.sub(r"rendering/textures/vram_compression/import_etc2_astc=.*", key, s)
-          else:
-              s += "\\n[rendering]\ntextures/vram_compression/import_etc2_astc=true\\n"
-          p.write_text(s)
-          print("Enabled ETC2/ASTC Android texture compression setting")
+          lines = p.read_text().splitlines()
+          key = "textures/vram_compression/import_etc2_astc=true"
+          lines = [line for line in lines if not line.startswith("textures/vram_compression/import_etc2_astc=")]
+          try:
+              section = lines.index("[rendering]")
+              lines.insert(section + 1, key)
+          except ValueError:
+              lines += ["", "[rendering]", key]
+          p.write_text(chr(10).join(lines) + chr(10))
+          print("Project rendering setting:", key)
           PY
 
       - name: Import project assets
