@@ -33,6 +33,35 @@ jobs:
           test -f Mine_Militia_Godot_Starter/project.godot
           test -f Mine_Militia_Godot_Starter/export_presets.cfg
 
+      - name: Fix GDScript static types and Android preset
+        working-directory: Mine_Militia_Godot_Starter
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("scripts/main.gd")
+          s = p.read_text()
+          fixes = {
+              "var overlap_x := player.pos.x+18.0 > platform.position.x and player.pos.x-18.0 < platform.end.x": "var overlap_x: bool = player.pos.x+18.0 > float(platform.position.x) and player.pos.x-18.0 < float(platform.end.x)",
+              "var crossed_top := previous_pos.y <= platform.position.y-46.0 and player.pos.y >= platform.position.y-46.0": "var crossed_top: bool = previous_pos.y <= float(platform.position.y)-46.0 and player.pos.y >= float(platform.position.y)-46.0",
+              "var shot_dir := direction.rotated(spread_angle)": "var shot_dir: Vector2 = direction.rotated(spread_angle)",
+              "var shot_dir := (player.pos - bot.pos).normalized()": "var shot_dir: Vector2 = (player.pos - bot.pos).normalized()",
+              "var dist := player.pos.distance_to(grenade.pos)": "var dist: float = player.pos.distance_to(grenade.pos)",
+              "var dist := state.pos.distance_to(grenade.pos)": "var dist: float = (state.pos as Vector2).distance_to(grenade.pos)",
+              "var spawn_x := [900.0,1500.0,1950.0][index % 3]": "var spawn_x: float = [900.0,1500.0,1950.0][index % 3]",
+              "var delta_vec := (event.position - aim_origin) / 70.0": "var delta_vec: Vector2 = (event.position - aim_origin) / 70.0",
+          }
+          for old, new in fixes.items():
+              if old not in s:
+                  raise SystemExit("Expected source line not found: " + old)
+              s = s.replace(old, new)
+          p.write_text(s)
+          q = Path("export_presets.cfg")
+          preset = q.read_text()
+          preset = preset.replace('gradle_build/min_sdk=23\n', '')
+          preset = preset.replace('gradle_build/target_sdk=35\n', '')
+          q.write_text(preset)
+          PY
+
       - name: Import project assets
         working-directory: Mine_Militia_Godot_Starter
         run: godot --headless --editor --path . --quit
