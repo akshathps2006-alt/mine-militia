@@ -15,7 +15,7 @@ jobs:
       - name: Check out source archive
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.3 and Android export templates
+      - name: Install Godot, Java and Android SDK
         run: |
           sudo apt-get update
           sudo apt-get install -y wget unzip openjdk-17-jdk
@@ -26,6 +26,17 @@ jobs:
           mkdir -p ~/.local/share/godot/export_templates/4.3.stable
           unzip -q Godot_v4.3-stable_export_templates.tpz -d /tmp/godot-templates
           cp -a /tmp/godot-templates/templates/. ~/.local/share/godot/export_templates/4.3.stable/
+
+          # Install the Android command-line SDK and the packages required by Godot 4.3.
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          mkdir -p /opt/android-sdk/cmdline-tools/latest
+          unzip -q commandlinetools-linux-11076708_latest.zip -d /tmp/android-cli
+          cp -a /tmp/android-cli/cmdline-tools/. /opt/android-sdk/cmdline-tools/latest/
+          yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/opt/android-sdk --licenses >/dev/null || true
+          /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/opt/android-sdk "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;23.2.8568313"
+          echo "ANDROID_HOME=/opt/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/opt/android-sdk" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java))))" >> "$GITHUB_ENV"
 
       - name: Extract Godot project
         run: |
@@ -57,8 +68,8 @@ jobs:
           p.write_text(s)
           q = Path("export_presets.cfg")
           preset = q.read_text()
-          preset = preset.replace('gradle_build/min_sdk=23\n', '')
-          preset = preset.replace('gradle_build/target_sdk=35\n', '')
+          preset = preset.replace('gradle_build/min_sdk=23\\n', '')
+          preset = preset.replace('gradle_build/target_sdk=35\\n', '')
           q.write_text(preset)
           PY
 
