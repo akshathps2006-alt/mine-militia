@@ -1,0 +1,44 @@
+name: Build MINE MILITIA Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3.0
+    steps:
+      - name: Check out source archive
+        uses: actions/checkout@v4
+
+      - name: Extract Godot project
+        run: |
+          unzip -o MINE_MILITIA_Cloud_APK_Builder_v1.0.zip -d .
+          test -f Mine_Militia_Godot_Starter/project.godot
+          test -f Mine_Militia_Godot_Starter/export_presets.cfg
+
+      - name: Import project assets
+        working-directory: Mine_Militia_Godot_Starter
+        run: godot --headless --editor --path . --quit
+
+      - name: Export Android debug APK
+        working-directory: Mine_Militia_Godot_Starter
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/MINE_MILITIA-debug.apk
+          test -s build/MINE_MILITIA-debug.apk
+          ls -lh build/MINE_MILITIA-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MINE-MILITIA-Android-APK
+          path: Mine_Militia_Godot_Starter/build/MINE_MILITIA-debug.apk
+          if-no-files-found: error
+          retention-days: 14
