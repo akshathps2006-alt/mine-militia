@@ -125,6 +125,23 @@ jobs:
           EOF
           cat -n export_presets.cfg
 
+      - name: Enable Android ETC2 texture import
+        working-directory: Mine_Militia_Godot_Starter
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("project.godot")
+          s = p.read_text()
+          key = "rendering/textures/vram_compression/import_etc2_astc=true"
+          if "rendering/textures/vram_compression/import_etc2_astc=" in s:
+              import re
+              s = re.sub(r"rendering/textures/vram_compression/import_etc2_astc=.*", key, s)
+          else:
+              s += "\\n[rendering]\ntextures/vram_compression/import_etc2_astc=true\\n"
+          p.write_text(s)
+          print("Enabled ETC2/ASTC Android texture compression setting")
+          PY
+
       - name: Import project assets
         working-directory: Mine_Militia_Godot_Starter
         run: godot --headless --editor --path . --quit
