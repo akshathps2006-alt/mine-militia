@@ -1,6 +1,6 @@
-# MINE MILITIA v4.2
+# MINE MILITIA v4.3
 
-Original 2D cartoon jetpack arena shooter, built with Godot 4.3. All art and sound are generated in code.
+Original 2D cartoon jetpack arena shooter, built with Godot 4.3. Art and sound effects are generated in code; the two music loops are original and rendered by `tools/make_music.py`.
 
 ## Play
 - **Quick Play**: Deathmatch or Team Deathmatch against 5 bots (Easy / Normal / Hard).
@@ -14,8 +14,16 @@ Matches end at 25 kills or after 4 minutes.
 | Move / fly | Left stick, push up for jetpack | A / D, W or Space |
 | Aim / fire | Right stick, push far to fire | Mouse, left click |
 | Grenade, grenade type, swap, reload, power, pick up | On-screen buttons | G or right click, T or 1-3, E, R, Q, F |
+| Scope | Crosshair button, top left | C |
+| Punch (25 HP) | Fist button, appears next to an enemy | V |
 
-Four maps (Hangar, Outpost, Ruins, Frostpeak), five weapons (pistol, assault, shotgun, sniper, rocket).
+Five maps (Hangar, Outpost, Ruins, Frostpeak, Skyfall Keep), five weapons (pistol, assault, shotgun, sniper, rocket).
+
+- **Hiding grass** on every map looks the same as Wu's disguise. Inside it, enemies and bots cannot see you; attacking gives you away for a second.
+- **Skyfall Keep** is a large bottomless fortress: drop out of the bottom and you come back in at the top.
+- **Scope** steps up one level per tap. Maximum: pistol 3x, assault and shotgun 4x, rocket 6x, sniper 7x.
+- **Avatar**: hats, hair, beards, glasses, masks, dresses, colours, pants, shoes and skin tones.
+- **Settings**: music, FX sounds, graphics (low / medium / high), custom HUD, aim sensitivity.
 
 ## Heroes
 | Hero | Ability | Cooldown |
@@ -46,13 +54,16 @@ Tune these numbers in `scripts/data.gd`.
 | `scripts/game.gd` | Match simulation, bots, networking, world drawing |
 | `scripts/hud.gd` | HUD and touch / keyboard input |
 | `scripts/main.gd` | Menus, lobby, saved profile, results |
-| `scripts/art.gd`, `scripts/scenery.gd`, `scripts/sfx.gd` | Vector sprites, backgrounds and terrain, sound |
+| `scripts/screens.gd` | Settings, HUD editor, avatar wardrobe |
+| `scripts/wardrobe.gd` | Every wearable item. Add new clothes here. |
+| `scripts/art.gd`, `scripts/scenery.gd`, `scripts/sfx.gd` | Vector sprites, backgrounds and terrain, sound and music |
 
 ## Test
 ```
 godot --headless --editor --path . --quit
 godot --headless --path . --script tests/smoke.gd
 godot --headless --path . --script tests/abilities.gd
+godot --headless --path . --script tests/features.gd
 godot --headless --path . --script tests/net.gd -- host &
 godot --headless --path . --script tests/net.gd -- join
 ```

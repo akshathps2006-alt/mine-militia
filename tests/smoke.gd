@@ -46,7 +46,7 @@ func _run() -> void:
 						game.use_power(s)
 				game._process(1.0 / 60.0)
 				for o in game.soldiers.values():
-					check(o.pos.is_finite() and o.pos.x >= 0 and o.pos.x <= 2600 and o.pos.y >= 0 and o.pos.y <= 1400, "soldier left the world")
+					check(o.pos.is_finite() and o.pos.x >= 0 and o.pos.x <= game.world.x and o.pos.y >= 0 and o.pos.y <= game.world.y, "soldier left the world")
 			for o in game.soldiers.values():
 				kills += o.kills
 				deaths += o.deaths

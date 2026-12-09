@@ -1,0 +1,243 @@
+extends RefCounted
+## The settings, HUD editor and avatar wardrobe screens. Each function takes the
+## app shell (main.gd) and a Callable that returns to wherever it was opened.
+
+const Data := preload("res://scripts/data.gd")
+const Art := preload("res://scripts/art.gd")
+const Hud := preload("res://scripts/hud.gd")
+const Wardrobe := preload("res://scripts/wardrobe.gd")
+
+const GOLD := Color("#c79a3c")
+const GRAPHICS := ["LOW", "MEDIUM", "HIGH"]
+
+# ---------------------------------------------------------------- settings
+
+static func settings(app: Node, back: Callable) -> void:
+	var root: VBoxContainer = app._new_screen("settings", app.game.running)
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
+	app._label(root, "SETTINGS", 34, Color("#ffd23f"))
+	var profile: Dictionary = app.profile
+	var sound := app._row(root) as HBoxContainer
+	_toggle(app, sound, "MUSIC", "music")
+	_toggle(app, sound, "FX SOUNDS", "fx")
+	var video := app._row(root) as HBoxContainer
+	var graphics: Button = app._button(video, "GRAPHICS: " + GRAPHICS[profile.graphics], func(): pass, 60)
+	graphics.pressed.connect(func():
+		profile.graphics = (profile.graphics + 1) % 3
+		graphics.text = "GRAPHICS: " + GRAPHICS[profile.graphics]
+		app._save_profile()
+		app.apply_settings()
+	)
+	app._button(video, "CUSTOM HUD", func(): hud_editor(app, settings.bind(app, back)), 60, GOLD)
+	_slider(app, root, "TOUCH AIM SENSITIVITY", "sensitivity", 0.6, 2.0)
+	app._button(root, "BACK", back, 56)
+	app.back_action = back
+
+static func _toggle(app: Node, parent: Node, title: String, key: String) -> void:
+	var text := func(): return "%s: %s" % [title, "ON" if app.profile[key] else "OFF"]
+	var button: Button = app._button(parent, text.call(), func(): pass, 60)
+	button.pressed.connect(func():
+		app.profile[key] = not app.profile[key]
+		button.text = text.call()
+		app._save_profile()
+		app.sfx.enabled = app.profile.fx
+		app.sfx.music_enabled = app.profile.music
+	)
+
+static func _slider(app: Node, parent: Node, title: String, key: String, low: float, high: float, changed := Callable()) -> void:
+	var label: Label = app._label(parent, "%s  %.1fx" % [title, app.profile[key]], 15)
+	var slider := HSlider.new()
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = 0.1
+	slider.value = app.profile[key]
+	slider.custom_minimum_size = Vector2(0, 34)
+	slider.value_changed.connect(func(v: float):
+		app.profile[key] = v
+		label.text = "%s  %.1fx" % [title, v]
+		app._save_profile()
+		app.apply_settings()
+		if changed.is_valid():
+			changed.call()
+	)
+	parent.add_child(slider)
+
+# ---------------------------------------------------------------- custom HUD
+
+## A full-screen picture of the controls that can be dragged around.
+class HudCanvas extends Control:
+	var app: Node
+	var held := ""
+
+	func controls() -> Dictionary:
+		return Hud.custom_layout(size, app.profile.hud, app.profile.hud_scale)
+
+	func _draw() -> void:
+		var list := controls()
+		for key in list:
+			var at: Vector2 = list[key][0]
+			var r: float = list[key][1]
+			if key == "move":
+				Hud.draw_stick(self, at, Vector2.ZERO, Color("#bfe4ff"), "MOVE STICK", app.profile.hud_alpha)
+			elif key == "aim":
+				Hud.draw_stick(self, at, Vector2.ZERO, Color("#ffd9a8"), "AIM STICK", app.profile.hud_alpha)
+			else:
+				Hud.draw_button(self, key, at, r, app.profile.hud_alpha, true, {"hero": Data.HEROES[app.profile.hero]})
+			if key == held:
+				draw_arc(at, r + 9.0, 0.0, TAU, 40, Color("#ffe14d"), 3.0, true)
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			held = ""
+			if event.pressed:
+				var list := controls()
+				var best := INF
+				for key in list:
+					var dist: float = event.position.distance_to(list[key][0])
+					if dist < list[key][1] + 12.0 and dist < best:
+						best = dist
+						held = key
+			else:
+				app._save_profile()
+			queue_redraw()
+		elif event is InputEventMouseMotion and held != "":
+			var margin := Vector2(36, 36)
+			app.profile.hud[held] = event.position.clamp(margin, size - margin) / size
+			queue_redraw()
+
+static func hud_editor(app: Node, back: Callable) -> void:
+	var root: VBoxContainer = app._new_screen("hud", true)
+	var canvas := HudCanvas.new()
+	canvas.app = app
+	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	app.screen.add_child(canvas)
+	app.screen.move_child(canvas, 0)
+	app.screen.color = Color(0.04, 0.07, 0.11, 0.97)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.get_parent().mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel := VBoxContainer.new()
+	panel.custom_minimum_size = Vector2(460, 0)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	root.add_child(panel)
+	app._label(panel, "CUSTOM HUD  •  drag any control", 20, Color("#ffd23f"))
+	_slider(app, panel, "BUTTON SIZE", "hud_scale", 0.7, 1.5, canvas.queue_redraw)
+	_slider(app, panel, "BUTTON OPACITY", "hud_alpha", 0.3, 1.0, canvas.queue_redraw)
+	var row := app._row(panel) as HBoxContainer
+	app._button(row, "RESET", func():
+		app.profile.hud = {}
+		app.profile.hud_scale = 1.0
+		app.profile.hud_alpha = 1.0
+		app._save_profile()
+		app.apply_settings()
+		hud_editor(app, back)
+	, 52, Color("#a8484a"))
+	var done := func():
+		app._save_profile()
+		app.apply_settings()
+		back.call()
+	app._button(row, "DONE", done, 52, GOLD)
+	app.back_action = done
+
+# ---------------------------------------------------------------- wardrobe
+
+static func wardrobe(app: Node, back: Callable, category := 0) -> void:
+	var root: VBoxContainer = app._new_screen("avatar")
+	var profile: Dictionary = app.profile
+	var key: String = Wardrobe.CATEGORIES[category][0]
+	var head_only: bool = Wardrobe.CATEGORIES[category][2] == "head"
+	var accent: Color = Data.HEROES[profile.hero].color
+	var body := app._row(root) as HBoxContainer
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+	var tabs := VBoxContainer.new()
+	tabs.custom_minimum_size = Vector2(190, 0)
+	tabs.add_theme_constant_override("separation", 4)
+	body.add_child(tabs)
+	for i in range(Wardrobe.CATEGORIES.size()):
+		var tab: Button = app._button(tabs, Wardrobe.CATEGORIES[i][1], func(): wardrobe(app, back, i), 0, GOLD if i == category else Color("#3a5172"))
+		tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tab.add_theme_font_size_override("font_size", 15)
+		_compact(tab)
+
+	var preview := VBoxContainer.new()
+	preview.custom_minimum_size = Vector2(250, 0)
+	body.add_child(preview)
+	var model: Control = app.Portrait.new()
+	model.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	model.accent = accent
+	model.look = profile.look
+	model.k = 3.6
+	model.weapon = -1
+	preview.add_child(model)
+	app._button(preview, "RANDOM", func():
+		profile.look = Wardrobe.random_look()
+		app._save_profile()
+		wardrobe(app, back, category)
+	, 48)
+	app._button(preview, "DONE", back, 56, GOLD)
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	body.add_child(grid)
+	var names: Array = Wardrobe.NAMES[key]
+	for i in range(names.size()):
+		var chosen: bool = profile.look[key] == i
+		var card: Button = app._button(grid, "", func():
+			profile.look = profile.look.duplicate()
+			profile.look[key] = i
+			app._save_profile()
+			wardrobe(app, back, category)
+		, 0, Color("#ffd23f") if chosen else Color("#3a5172"))
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.clip_contents = true
+		_compact(card)
+		var thumb: Control = app.Portrait.new()
+		thumb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		thumb.offset_bottom = -22
+		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		thumb.clip_contents = true
+		thumb.accent = accent
+		var trial: Dictionary = profile.look.duplicate()
+		trial[key] = i
+		if key == "outfit": # a long beard would hide the dress
+			trial.beard = 0
+			trial.mask = 0
+		thumb.look = trial
+		thumb.head_only = head_only
+		thumb.k = 2.0 if head_only else 1.55
+		thumb.weapon = -1
+		if key == "outfit": # close up on the chest
+			thumb.k = 2.7
+			thumb.focus = -2.0
+		elif key == "shoes":
+			thumb.k = 2.7
+			thumb.focus = 17.0
+		card.add_child(thumb)
+		var label := Label.new()
+		label.text = names[i]
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 13)
+		label.add_theme_color_override("font_color", Color("#ffd23f") if chosen else Color("#dbe4f2"))
+		label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		label.offset_top = -24
+		label.offset_bottom = -6
+		card.add_child(label)
+	# Keep every card the same size even in short categories.
+	for i in range(maxi(0, 16 - names.size())):
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		grid.add_child(gap)
+	app.back_action = back
+
+## Tighter padding so many buttons fit on a phone screen.
+static func _compact(button: Button) -> void:
+	for state in ["normal", "hover", "pressed"]:
+		var box: StyleBoxFlat = button.get_theme_stylebox(state).duplicate()
+		box.set_content_margin_all(2)
+		box.border_width_bottom = 4
+		box.shadow_size = 0
+		button.add_theme_stylebox_override(state, box)

@@ -6,8 +6,10 @@ const Art := preload("res://scripts/art.gd")
 const Game := preload("res://scripts/game.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Sfx := preload("res://scripts/sfx.gd")
+const Wardrobe := preload("res://scripts/wardrobe.gd")
+const Screens := preload("res://scripts/screens.gd")
 
-const VERSION := "4.2"
+const VERSION := "4.3"
 const PORT := 8910
 const MAX_PLAYERS := 8
 const SAVE_PATH := "user://profile.cfg"
@@ -39,22 +41,32 @@ class MenuArt extends Control:
 
 class Portrait extends Control:
 	var accent := Color.WHITE
-	var helmet := 0
+	var look := {}
 	var weapon := 1
 	var k := 3.0
+	var head_only := false # zoom in for wardrobe thumbnails
+	var focus := 0.0 # shift the view down the body, in soldier pixels
 	func _draw() -> void:
-		draw_texture_rect(Art.puff(), Rect2(size * 0.5 + Vector2(-90, 28 * k - 12), Vector2(180, 30)), false, Color(0, 0, 0, 0.55))
-		Art.soldier(self, size * 0.5 + Vector2(-8, 4 * k), Vector2(1, -0.08).normalized(), accent, Color("#f2c94c"), weapon, helmet, 0.0, false, Time.get_ticks_msec() * 0.001, k)
+		var tint: Color = Wardrobe.COLORS[look.color] if look.color > 0 else accent
+		var at := size * 0.5 + (Vector2(-2.0 * k, 25.0 * k) if head_only else Vector2(-8, 4 * k))
+		if focus != 0.0:
+			at = size * 0.5 + Vector2(0, -focus * k)
+		if not head_only and focus == 0.0:
+			draw_texture_rect(Art.puff(), Rect2(size * 0.5 + Vector2(-30 * k, 28 * k - 4), Vector2(60 * k, 10 * k)), false, Color(0, 0, 0, 0.55))
+		Art.soldier(self, at, Vector2(1, -0.08).normalized(), tint, Color("#f2c94c"), weapon, look, 0.0, false, 0.0 if head_only else Time.get_ticks_msec() * 0.001, k)
 	func _process(_delta: float) -> void:
-		queue_redraw()
+		if not head_only:
+			queue_redraw()
 
-var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sound": true, "sensitivity": 1.0, "xp": 0, "best_wave": 0}
+var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
+	"look": {}, "music": true, "fx": true, "graphics": 2, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
 var game: Node2D
 var hud: Control
 var sfx: Node
 var ui: CanvasLayer
 var screen: Control
 var screen_name := ""
+var back_action := Callable() # what the Android back button does on this screen
 var lobby := {} # peer id -> {name, team, ready, hero, helmet}
 var online := false
 var hosting := false
@@ -70,7 +82,6 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	sfx.name = "Sfx"
 	add_child(sfx)
-	sfx.enabled = profile.sound
 	game = Game.new()
 	game.name = "Game"
 	game.sfx = sfx
@@ -79,7 +90,6 @@ func _ready() -> void:
 	add_child(hud_layer)
 	hud = Hud.new()
 	hud.game = game
-	hud.sensitivity = profile.sensitivity
 	hud.visible = false
 	hud_layer.add_child(hud)
 	game.hud = hud
@@ -88,6 +98,7 @@ func _ready() -> void:
 	ui = CanvasLayer.new()
 	ui.layer = 10
 	add_child(ui)
+	apply_settings()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
@@ -100,7 +111,9 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and game != null:
-		if game.running and not game.over:
+		if back_action.is_valid():
+			back_action.call()
+		elif game.running and not game.over:
 			_toggle_pause()
 		elif screen_name != "home":
 			_back_to_home()
@@ -117,12 +130,33 @@ func _load_profile() -> void:
 			var value: Variant = cfg.get_value("profile", key, profile[key])
 			if typeof(value) == typeof(profile[key]):
 				profile[key] = value
+	# Saves from before 4.3 had one sound switch and only a choice of headgear.
+	profile.fx = cfg.get_value("profile", "fx", cfg.get_value("profile", "sound", true))
+	profile.music = cfg.get_value("profile", "music", true)
+	if profile.look.is_empty():
+		profile.look = {"hat": profile.helmet}
+	profile.look = Wardrobe.clean(profile.look)
 
 func _save_profile() -> void:
 	var cfg := ConfigFile.new()
 	for key in profile:
 		cfg.set_value("profile", key, profile[key])
 	cfg.save(SAVE_PATH)
+
+## Pushes the saved settings into the sound, HUD and game objects.
+func apply_settings() -> void:
+	sfx.enabled = profile.fx
+	sfx.music_enabled = profile.music
+	var quality: int = clampi(profile.graphics, 0, 2)
+	hud.sensitivity = profile.sensitivity
+	hud.layout = profile.hud
+	hud.button_scale = profile.hud_scale
+	hud.button_alpha = profile.hud_alpha
+	hud.quality = quality
+	game.quality = quality
+	if game.running:
+		game.scenery.quality = quality
+		game.scenery.build(game.map_index, game.camera)
 
 func _rank() -> String:
 	var ranks := ["RECRUIT", "PRIVATE", "CORPORAL", "SERGEANT", "CAPTAIN", "MAJOR", "COMMANDER"]
@@ -147,6 +181,9 @@ func _new_screen(id: String, dim := false) -> VBoxContainer:
 		ui.remove_child(screen)
 		screen.queue_free()
 	screen_name = id
+	back_action = Callable()
+	if sfx != null and not game.running:
+		sfx.play_music("menu")
 	_roster_box = null
 	_status_label = null
 	screen = ColorRect.new()
@@ -297,7 +334,7 @@ func show_heroes(back: Callable) -> void:
 		portrait.custom_minimum_size = Vector2(100, 0)
 		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		portrait.accent = hero.color
-		portrait.helmet = profile.helmet
+		portrait.look = profile.look
 		portrait.k = 1.5
 		row.add_child(portrait)
 		var text := _column(row)
@@ -307,6 +344,7 @@ func show_heroes(back: Callable) -> void:
 		var info := _label(text, "%s\nCooldown %ds" % [hero.desc, int(hero.cooldown)], 13, Color("#dbe4f2"), false)
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_button(root, "BACK", back, 48)
+	back_action = back
 
 # ---------------------------------------------------------------- home
 
@@ -323,7 +361,7 @@ func show_home() -> void:
 	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	portrait.custom_minimum_size = Vector2(0, 190)
 	portrait.accent = Data.HEROES[profile.hero].color
-	portrait.helmet = profile.helmet
+	portrait.look = profile.look
 	left.add_child(portrait)
 	_label(left, "YOUR NAME", 13, Color("#ffd23f"))
 	_name_field(left, func(): pass)
@@ -331,10 +369,7 @@ func show_home() -> void:
 	hero_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var look := _row(left)
 	_button(look, "HERO: " + Data.HEROES[profile.hero].name, show_heroes.bind(show_home), 52, Data.HEROES[profile.hero].color)
-	_cycle(look, "HEAD", "helmet", ["HELMET", "CAP", "BANDANA"], func():
-		portrait.helmet = profile.helmet
-		portrait.queue_redraw()
-	)
+	_button(look, "AVATAR", Screens.wardrobe.bind(self, show_home), 52, Color("#b06ad9"))
 	var right := _column(body)
 	var gold := Color("#c79a3c")
 	_button(right, "QUICK PLAY", func(): start_solo(profile.mode), 68, gold)
@@ -345,33 +380,13 @@ func show_home() -> void:
 	_cycle(opts, "MAP", "map", _map_names())
 	var opts2 := _row(right)
 	_cycle(opts2, "BOTS", "difficulty", Data.DIFFICULTY.map(func(d): return d.name))
-	var sound := _button(opts2, "SOUND: " + ("ON" if profile.sound else "OFF"), func(): pass)
-	sound.pressed.connect(func():
-		profile.sound = not profile.sound
-		sfx.enabled = profile.sound
-		sound.text = "SOUND: " + ("ON" if profile.sound else "OFF")
-		_save_profile()
-	)
-	var aim_label := _label(right, "TOUCH AIM SENSITIVITY  %.1fx" % profile.sensitivity, 14)
-	var slider := HSlider.new()
-	slider.min_value = 0.6
-	slider.max_value = 2.0
-	slider.step = 0.1
-	slider.value = profile.sensitivity
-	slider.custom_minimum_size = Vector2(0, 28)
-	slider.value_changed.connect(func(v: float):
-		profile.sensitivity = v
-		hud.sensitivity = v
-		aim_label.text = "TOUCH AIM SENSITIVITY  %.1fx" % v
-		_save_profile()
-	)
-	right.add_child(slider)
-	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, 1-3 or T, E, R, Q, F, Esc.", 13, Color("#e8eefb"))
+	_button(opts2, "SETTINGS", Screens.settings.bind(self, show_home))
+	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, 1-3 or T, E, R, Q, F, V punch, C scope, Esc.", 13, Color("#e8eefb"))
 
 # ---------------------------------------------------------------- starting matches
 
 func _entry(id: int, info: Dictionary, team: int) -> Dictionary:
-	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "helmet": info.helmet, "bot": false}
+	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": info.look, "bot": false}
 
 ## Adds bots until there are `total` soldiers, balancing the two teams.
 func _add_bots(roster: Array, total: int) -> void:
@@ -381,7 +396,7 @@ func _add_bots(roster: Array, total: int) -> void:
 	var id := -1
 	while roster.size() < total:
 		var blue := roster.filter(func(e): return e.team == 0).size()
-		roster.append({"id": id, "name": names[(-id - 1) % names.size()], "team": 0 if blue * 2 <= roster.size() else 1, "hero": randi() % Data.HEROES.size(), "helmet": randi() % 3, "bot": true})
+		roster.append({"id": id, "name": names[(-id - 1) % names.size()], "team": 0 if blue * 2 <= roster.size() else 1, "hero": randi() % Data.HEROES.size(), "look": Wardrobe.random_look(), "bot": true})
 		id -= 1
 
 func start_solo(mode: int) -> void:
@@ -397,8 +412,10 @@ func _begin(cfg: Dictionary) -> void:
 		screen.queue_free()
 		screen = null
 	screen_name = ""
+	back_action = Callable()
 	hud.reset()
 	hud.visible = true
+	sfx.play_music("battle")
 	game.start(cfg)
 
 func _end_game() -> void:
@@ -420,11 +437,16 @@ func _toggle_pause() -> void:
 		screen.queue_free()
 		screen = null
 		screen_name = ""
+		back_action = Callable()
 		return
+	_show_pause()
+
+func _show_pause() -> void:
 	var root := _new_screen("pause", true)
 	root.alignment = BoxContainer.ALIGNMENT_CENTER
 	_label(root, "PAUSED" if not online else "MENU  (the match keeps running)", 36)
 	_button(root, "RESUME", _toggle_pause, 64)
+	_button(root, "SETTINGS", Screens.settings.bind(self, _show_pause), 64)
 	_button(root, "LEAVE MATCH", _back_to_home, 64, Color("#a8484a"))
 
 func _on_match_ended(result: Dictionary) -> void:
@@ -485,6 +507,11 @@ func show_lobby() -> void:
 		show_lobby()
 		_change_me("hero", profile.hero)
 	), 50, Data.HEROES[profile.hero].color)
+	var back := func():
+		show_lobby()
+		_change_me("look", profile.look)
+	_button(me_row, "AVATAR", Screens.wardrobe.bind(self, back), 50, Color("#b06ad9"))
+	_button(me_row, "SETTINGS", Screens.settings.bind(self, show_lobby), 50)
 	_roster_box = _row(root)
 	_roster_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var controls := _row(root)
@@ -531,7 +558,7 @@ func _set_status(text: String) -> void:
 		_status_label.text = text
 
 func _my_info() -> Dictionary:
-	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "helmet": profile.helmet}
+	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look}
 
 func local_addresses() -> String:
 	var found: Array = Array(IP.get_local_addresses()).filter(func(a: String): return a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."))
@@ -612,7 +639,7 @@ func net_hello(info: Dictionary, version: String) -> void:
 		"team": 0 if blue * 2 <= lobby.size() else 1,
 		"ready": false,
 		"hero": clampi(int(info.get("hero", 0)), 0, Data.HEROES.size() - 1),
-		"helmet": clampi(int(info.get("helmet", 0)), 0, 2),
+		"look": Wardrobe.clean(info.get("look")),
 	}
 	_push_lobby()
 
@@ -637,6 +664,7 @@ func _apply_change(id: int, field: String, value: Variant) -> void:
 		"team": lobby[id].team = 1 - lobby[id].team
 		"name": lobby[id].name = unique_name(str(value), id)
 		"hero": lobby[id].hero = clampi(int(value), 0, Data.HEROES.size() - 1)
+		"look": lobby[id].look = Wardrobe.clean(value)
 	_push_lobby()
 
 func _push_lobby() -> void:

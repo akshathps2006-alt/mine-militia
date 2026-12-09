@@ -1,13 +1,25 @@
 extends Node
-## Tiny synthesised sound effects, so the project needs no audio assets.
+## Sound effects (synthesised at start-up) and the two music loops
+## rendered by tools/make_music.py.
 
 const RATE := 22050
+const TRACKS := {"menu": preload("res://assets/music/menu.ogg"), "battle": preload("res://assets/music/battle.ogg")}
+
 var enabled := true
+var music_enabled := true:
+	set(value):
+		music_enabled = value
+		_update_music()
+var track := ""
+var _music: AudioStreamPlayer
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 
 func _ready() -> void:
+	_music = AudioStreamPlayer.new()
+	_music.volume_db = -9.0
+	add_child(_music)
 	for i in range(12):
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -20,6 +32,7 @@ func _ready() -> void:
 		"hit": [0.06, 240.0, 120.0, 0.3, 0.5], "pickup": [0.14, 520.0, 1040.0, 0.0, 0.35],
 		"reload": [0.10, 160.0, 240.0, 0.5, 0.3], "power": [0.30, 260.0, 780.0, 0.1, 0.4],
 		"die": [0.35, 300.0, 60.0, 0.35, 0.5], "wave": [0.45, 440.0, 660.0, 0.0, 0.4],
+		"swing": [0.11, 90.0, 260.0, 0.9, 0.3], "punch": [0.13, 150.0, 45.0, 0.45, 0.8],
 	}
 	for key in specs:
 		_streams[key] = _make(specs[key])
@@ -42,6 +55,23 @@ func _make(s: Array) -> AudioStreamWAV:
 	wav.mix_rate = RATE
 	wav.data = bytes
 	return wav
+
+func play_music(name: String) -> void:
+	if name != track:
+		track = name
+		_update_music()
+
+func _update_music() -> void:
+	if _music == null:
+		return
+	if not music_enabled or not TRACKS.has(track):
+		_music.stop()
+		return
+	var stream: AudioStreamOggVorbis = TRACKS[track]
+	stream.loop = true
+	if _music.stream != stream or not _music.playing:
+		_music.stream = stream
+		_music.play()
 
 func play(key: String, volume := 1.0) -> void:
 	if not enabled or volume <= 0.03 or not _streams.has(key):

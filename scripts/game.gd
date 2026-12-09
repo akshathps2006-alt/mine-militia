@@ -8,6 +8,7 @@ signal match_ended(result: Dictionary)
 
 const Data := preload("res://scripts/data.gd")
 const Art := preload("res://scripts/art.gd")
+const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Scenery := preload("res://scripts/scenery.gd")
 
 const HALF := Vector2(13, 28)
@@ -22,7 +23,7 @@ class Soldier:
 	var name := ""
 	var team := 0
 	var hero := 0
-	var helmet := 0
+	var look := {}
 	var bot := false
 	var boss := false
 	var pos := Vector2.ZERO
@@ -60,6 +61,12 @@ class Soldier:
 	var kills := 0
 	var deaths := 0
 	var life := 0
+	var punch_cd := 0.0
+	var punch := 0.0 # swing animation
+	var punch_dir := Vector2.RIGHT
+	var in_bush := false
+	var reveal := 0.0 # attacking gives a hiding place away
+	var roam := Vector2.ZERO
 	# bot brain
 	var think := 0.0
 	var target := 0
@@ -75,7 +82,7 @@ class Soldier:
 
 	## Enemies cannot see or target a hidden soldier.
 	func hidden() -> bool:
-		return grass > 0.0 or vanish > 0.0
+		return grass > 0.0 or vanish > 0.0 or (in_bush and reveal <= 0.0)
 
 	func nade_count(type: int) -> int:
 		return [grenades, smokes, holes][type]
@@ -89,12 +96,21 @@ class Soldier:
 		boost = 0.0
 		shield = 0.0
 		dot = 0.0
+		reveal = 0.0
+		punch = 0.0
+		in_bush = false
 
 var running := false
 var paused := false
 var over := false
 var mode := 0
 var map_index := 0
+var world := Vector2(2600, 1400)
+var solids: Array = []
+var bushes: Array = []
+var falls := false # no floor: leaving the bottom wraps to the top
+var scope := 1
+var quality := 2 # 0 low, 1 medium, 2 high
 var difficulty := 1
 var time_left := 240.0
 var kill_limit := 25
@@ -122,6 +138,11 @@ var _send_timer := 0.0
 var _next_bot_id := -1
 var _nav := AStarGrid2D.new()
 const CELL := 40.0
+# Survival enemies pick from a few outfits so their art stays cached.
+const ENEMY_LOOKS := [
+	{"hat": 0, "outfit": 10, "pants": 4}, {"hat": 1, "mask": 1, "outfit": 0}, {"hat": 4, "glasses": 1, "outfit": 10, "beard": 3},
+	{"hat": 3, "hair": 7, "mask": 7, "outfit": 6, "pants": 2}, {"hat": 8, "mask": 4, "outfit": 7, "shoes": 1}, {"hat": 7, "mask": 3, "outfit": 14, "pants": 2},
+]
 
 var sfx: Node
 var hud: Control
@@ -158,7 +179,7 @@ func me() -> Soldier:
 
 # ---------------------------------------------------------------- setup
 
-## cfg: {mode, map, difficulty, online, my_id, roster:[{id,name,team,hero,helmet,bot}]}
+## cfg: {mode, map, difficulty, online, my_id, roster:[{id,name,team,hero,look,bot}]}
 func start(cfg: Dictionary) -> void:
 	mode = cfg.mode
 	map_index = cfg.map
@@ -184,7 +205,13 @@ func start(cfg: Dictionary) -> void:
 	over = false
 	paused = false
 	_next_bot_id = -1
-	for p in Data.MAPS[map_index].pickups:
+	var map: Dictionary = Data.MAPS[map_index]
+	world = map.size
+	solids = map.solids
+	bushes = map.grass.duplicate()
+	falls = map.get("fall", false)
+	scope = 1
+	for p in map.pickups:
 		var special: bool = p.kind is String and p.kind == "special"
 		pickups.append({"pos": p.pos, "kind": "smoke" if special else p.kind, "timer": 6.0 if special else 0.0, "special": special})
 	var index := 0
@@ -203,11 +230,9 @@ func start(cfg: Dictionary) -> void:
 	camera.make_current()
 	camera.position = me().pos
 	camera.zoom = Vector2.ONE * 0.9
-	camera.limit_left = 0
-	camera.limit_top = 0
-	camera.limit_right = int(Data.WORLD.x)
-	camera.limit_bottom = int(Data.WORLD.y)
+	_fit_camera()
 	camera.reset_smoothing()
+	scenery.quality = quality
 	scenery.build(map_index, camera)
 	decals.queue_redraw()
 	_say("SURVIVE" if mode == Data.SURVIVAL else Data.MODE_NAMES[mode] + "  •  FIRST TO %d" % kill_limit, 2.5)
@@ -224,7 +249,7 @@ func _add_soldier(entry: Dictionary) -> Soldier:
 	s.name = entry.name
 	s.team = entry.get("team", 0)
 	s.hero = entry.get("hero", 0)
-	s.helmet = entry.get("helmet", 0)
+	s.look = Wardrobe.clean(entry.get("look"))
 	s.bot = entry.get("bot", false)
 	if s.bot:
 		s.power_cd = randf_range(6.0, 20.0)
@@ -260,12 +285,15 @@ func _process(delta: float) -> void:
 			feed.remove_at(i)
 	for s: Soldier in soldiers.values():
 		_tick_timers(s, delta)
+		s.in_bush = s.alive and _bush_at(s.pos)
 		if s.id == my_id:
 			if s.alive and not over:
 				_control_player(s, delta)
 		elif s.bot and is_authority():
 			if s.alive and not over:
 				_control_bot(s, delta)
+		elif s.pos.distance_to(s.net_pos) > 600.0:
+			s.pos = s.net_pos # wrapped around or teleported
 		else:
 			s.pos = s.pos.lerp(s.net_pos, minf(1.0, delta * 18.0))
 	_update_bullets(delta)
@@ -292,6 +320,9 @@ func _tick_timers(s: Soldier, delta: float) -> void:
 	s.protect = maxf(0.0, s.protect - delta)
 	s.hurt = maxf(0.0, s.hurt - delta)
 	s.since_hit += delta
+	s.punch_cd = maxf(0.0, s.punch_cd - delta)
+	s.punch = maxf(0.0, s.punch - delta)
+	s.reveal = maxf(0.0, s.reveal - delta)
 	s.grass = maxf(0.0, s.grass - delta)
 	s.flame = maxf(0.0, s.flame - delta)
 	s.ring = maxf(0.0, s.ring - delta)
@@ -333,8 +364,9 @@ func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 		if randf() < 0.5 and not s.hidden():
 			_fx("smoke", s.pos + Vector2(-signf(s.aim.x) * 13, 30), Vector2(randf_range(-30, 30), randf_range(70, 140)), 0.45, Color(0.85, 0.85, 0.9, 0.5), 7.0)
 	else:
-		s.fuel = minf(100.0, s.fuel + (38.0 if s.grounded else 16.0) * delta)
-	s.vel.y = minf(s.vel.y, 900.0)
+		# on a bottomless map the jetpack refills faster in mid-air
+		s.fuel = minf(100.0, s.fuel + (38.0 if s.grounded else (28.0 if falls else 16.0)) * delta)
+	s.vel.y = minf(s.vel.y, 700.0 if falls else 900.0)
 	if pull != Vector2.ZERO:
 		s.vel.y *= 0.9
 	_collide(s, delta)
@@ -343,8 +375,7 @@ func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 
 ## Axis-separated box collision against the map's solid blocks.
 func _collide(s: Soldier, delta: float) -> void:
-	var solids: Array = Data.MAPS[map_index].solids
-	s.pos.x = clampf(s.pos.x + s.vel.x * delta, HALF.x, Data.WORLD.x - HALF.x)
+	s.pos.x = clampf(s.pos.x + s.vel.x * delta, HALF.x, world.x - HALF.x)
 	for r: Rect2 in solids:
 		if _box(s.pos).intersects(r):
 			s.pos.x = r.position.x - HALF.x if s.vel.x > 0.0 else r.end.x + HALF.x
@@ -362,6 +393,14 @@ func _collide(s: Soldier, delta: float) -> void:
 	if s.pos.y < HALF.y + 12.0:
 		s.pos.y = HALF.y + 12.0
 		s.vel.y = maxf(0.0, s.vel.y)
+	elif falls and s.pos.y > world.y - HALF.y:
+		s.pos.y = HALF.y + 13.0
+
+func _bush_at(p: Vector2) -> bool:
+	for b: Vector2 in bushes:
+		if absf(p.x - b.x) < 30.0 and absf(p.y + HALF.y - b.y) < 22.0:
+			return true
+	return false
 
 ## Velocity added by nearby black holes.
 func _pull_at(p: Vector2) -> Vector2:
@@ -378,16 +417,16 @@ func _pull_at(p: Vector2) -> Vector2:
 func _push(s: Soldier, offset: Vector2) -> void:
 	for axis in [Vector2(offset.x, 0), Vector2(0, offset.y)]:
 		var next: Vector2 = s.pos + axis
-		if next.x < HALF.x or next.x > Data.WORLD.x - HALF.x or next.y < HALF.y + 12.0:
+		if next.x < HALF.x or next.x > world.x - HALF.x or next.y < HALF.y + 12.0 or next.y > world.y - HALF.y:
 			continue
-		if not Data.MAPS[map_index].solids.any(func(r: Rect2): return _box(next).intersects(r)):
+		if not solids.any(func(r: Rect2): return _box(next).intersects(r)):
 			s.pos = next
 
 func _box(p: Vector2) -> Rect2:
 	return Rect2(p - HALF, HALF * 2.0)
 
 func solid_at(p: Vector2) -> bool:
-	for r: Rect2 in Data.MAPS[map_index].solids:
+	for r: Rect2 in solids:
 		if r.has_point(p):
 			return true
 	return false
@@ -439,6 +478,7 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 	var muzzle: Vector2 = origin + dir * (data.len + 8.0)
 	if soldiers.has(owner_id):
 		soldiers[owner_id].grass = 0.0 # attacking ends the disguise
+		soldiers[owner_id].reveal = Data.REVEAL_TIME
 	for i in range(data.pellets):
 		var d := dir.rotated(rng.randf_range(-data.spread, data.spread))
 		bullets.append({"pos": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN else 1.6})
@@ -500,7 +540,101 @@ func select_nade(s: Soldier, type: int) -> void:
 func _spawn_grenade(owner_id: int, origin: Vector2, vel: Vector2, type: int) -> void:
 	if soldiers.has(owner_id):
 		soldiers[owner_id].grass = 0.0
+		soldiers[owner_id].reveal = Data.REVEAL_TIME
 	grenades.append({"pos": origin, "vel": vel, "owner": owner_id, "fuse": 1.7 if type == Data.FRAG else 1.3, "type": type})
+
+## Nearest enemy close enough to hit by hand, or null.
+func punch_target(s: Soldier, reach := Data.PUNCH_RANGE) -> Soldier:
+	var best: Soldier = null
+	var best_dist := reach
+	for other: Soldier in soldiers.values():
+		if other.alive and enemies(s, other) and not other.hidden():
+			var dist := s.pos.distance_to(other.pos)
+			if dist <= best_dist and line_clear(s.pos, other.pos):
+				best = other
+				best_dist = dist
+	return best
+
+func try_punch(s: Soldier) -> void:
+	if s == null or not s.alive or over or s.punch_cd > 0.0 or s.flame > 0.0:
+		return
+	var target := punch_target(s)
+	var dir: Vector2 = (target.pos - s.pos).normalized() if target != null and target.pos != s.pos else s.aim
+	_swing(s, dir)
+	if is_authority():
+		_resolve_punch(s, dir, Data.PUNCH_RANGE)
+		if online:
+			net_punched.rpc(s.id, dir)
+	else:
+		net_punch.rpc_id(1, dir)
+
+func _swing(s: Soldier, dir: Vector2) -> void:
+	s.punch_cd = Data.PUNCH_DELAY
+	s.punch = Data.PUNCH_TIME
+	s.punch_dir = dir
+	s.grass = 0.0
+	s.reveal = Data.REVEAL_TIME
+	s.protect = 0.0
+	_sound("swing", s.pos)
+
+## Host only: the fist lands on the closest enemy in front of the puncher.
+func _resolve_punch(s: Soldier, dir: Vector2, reach: float) -> void:
+	var best: Soldier = null
+	var best_dist := reach
+	for other: Soldier in soldiers.values():
+		if not other.alive or not enemies(s, other):
+			continue
+		var to: Vector2 = other.pos - s.pos
+		if to.length() <= best_dist and to.normalized().dot(dir) > 0.2 and line_clear(s.pos, other.pos):
+			best = other
+			best_dist = to.length()
+	if best == null:
+		return
+	var damage := Data.PUNCH_DAMAGE
+	if s.bot:
+		damage *= Data.DIFFICULTY[difficulty].damage_scale
+	var at: Vector2 = best.pos + Vector2(0, -8)
+	_spark(at, Color("#fff3b0"), 10)
+	_sound("punch", at)
+	if online:
+		net_smack.rpc(at)
+	damage_soldier(best, damage, s.id, "PUNCH")
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_punch(dir: Vector2) -> void:
+	var s := _sender()
+	if s == null or not s.alive or over or s.punch_cd > 0.2 or s.flame > 0.5 or not dir.is_finite():
+		return
+	dir = dir.normalized()
+	_swing(s, dir)
+	_resolve_punch(s, dir, Data.PUNCH_RANGE + 40.0) # allow for network delay
+	for peer in multiplayer.get_peers():
+		if peer != s.id:
+			net_punched.rpc_id(peer, s.id, dir)
+
+@rpc("authority", "call_remote", "reliable")
+func net_punched(id: int, dir: Vector2) -> void:
+	if running and soldiers.has(id):
+		_swing(soldiers[id], dir)
+
+@rpc("authority", "call_remote", "reliable")
+func net_smack(at: Vector2) -> void:
+	if running:
+		_spark(at, Color("#fff3b0"), 10)
+		_sound("punch", at)
+
+# ---------------------------------------------------------------- scope
+
+## Tapping the scope steps 1x, 2x ... up to the limit of the weapon in hand.
+func cycle_scope() -> void:
+	var s := me()
+	if s == null or not s.alive:
+		return
+	scope = scope % int(Data.SCOPE_MAX[s.weapon()]) + 1
+	_sound("reload", s.pos)
+
+func scope_zoom(level: int) -> float:
+	return 0.9 / (1.0 + (level - 1) * 0.2)
 
 func use_power(s: Soldier) -> void:
 	if not s.alive or over or s.power_cd > 0.0:
@@ -508,8 +642,8 @@ func use_power(s: Soldier) -> void:
 	if s.hero == Data.PHANTOM: # dash: step along the aim and stop before walls
 		for i in range(22):
 			var next := s.pos + s.aim * 11.0
-			var blocked := next.x < HALF.x or next.x > Data.WORLD.x - HALF.x or next.y < HALF.y
-			for r: Rect2 in Data.MAPS[map_index].solids:
+			var blocked := next.x < HALF.x or next.x > world.x - HALF.x or next.y < HALF.y or (not falls and next.y > world.y)
+			for r: Rect2 in solids:
 				blocked = blocked or _box(next).intersects(r)
 			if blocked:
 				break
@@ -664,7 +798,7 @@ func _update_bullets(delta: float) -> void:
 			if dead:
 				break
 			b.pos += step / parts
-			if solid_at(b.pos) or b.pos.x < 0 or b.pos.x > Data.WORLD.x or b.pos.y < 0 or b.pos.y > Data.WORLD.y:
+			if solid_at(b.pos) or b.pos.x < 0 or b.pos.x > world.x or b.pos.y < 0 or b.pos.y > world.y:
 				dead = true
 				break
 			for s: Soldier in soldiers.values():
@@ -695,7 +829,7 @@ func _update_grenades(delta: float) -> void:
 		g.fuse -= delta
 		g.vel.y += GRAVITY * 0.75 * delta
 		var next: Vector2 = g.pos + Vector2(g.vel.x * delta, 0)
-		if solid_at(next) or next.x < 0 or next.x > Data.WORLD.x:
+		if solid_at(next) or next.x < 0 or next.x > world.x:
 			g.vel.x *= -0.55
 		else:
 			g.pos = next
@@ -705,6 +839,8 @@ func _update_grenades(delta: float) -> void:
 			g.vel.x *= 0.82
 		else:
 			g.pos = next
+		if falls and g.pos.y > world.y:
+			g.pos.y = 1.0
 		if g.fuse <= 0.0:
 			if g.type == Data.FRAG:
 				_explode(g.pos, g.owner, 95.0, "GRENADE")
@@ -797,7 +933,8 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 		_feed_line(s.name + " blew up")
 	_spark(s.pos, Color("#ffcf5c"), 14)
 	var look := _look(s)
-	var parts := [Art.head(look[0], look[1], s.helmet), Art.torso(look[0], look[1]), Art.pack(), Art.boot(), Art.boot(), Art.gun_texture(s.weapon())]
+	var shoe := Art.boot(s.look.shoes, s.look.skin)
+	var parts := [Art.head(look[0], look[1], s.look), Art.torso(look[0], look[1], s.look.outfit, s.look.skin), Art.pack(), shoe, shoe, Art.gun_texture(s.weapon())]
 	for i in range(parts.size()):
 		_fx("part", s.pos + Vector2(0, -18 + i * 6), Vector2(randf_range(-190, 190), randf_range(-480, -200)), 1.4, Color.WHITE, randf_range(-11, 11))
 		fx[-1].tex = parts[i]
@@ -809,11 +946,21 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 			enemies_left -= 1
 			s.respawn = 0.0
 			if randf() < 0.22:
-				pickups.append({"pos": s.pos, "kind": "health", "timer": 0.0, "once": true})
+				pickups.append({"pos": _drop_spot(s.pos), "kind": "health", "timer": 0.0, "once": true})
 			elif randf() < 0.16:
-				pickups.append({"pos": s.pos, "kind": _roll_special(), "timer": 0.0, "once": true})
+				pickups.append({"pos": _drop_spot(s.pos), "kind": _roll_special(), "timer": 0.0, "once": true})
 		else:
 			lives -= 1
+
+## Where a dropped item comes to rest: on bottomless maps, the ledge below.
+func _drop_spot(at: Vector2) -> Vector2:
+	if not falls:
+		return at
+	var best := Vector2(-1, INF)
+	for r: Rect2 in solids:
+		if at.x >= r.position.x and at.x <= r.end.x and r.position.y >= at.y and r.position.y < best.y:
+			best = Vector2(at.x, r.position.y)
+	return best - Vector2(0, 30) if best.x >= 0.0 else Data.MAPS[map_index].pickups[0].pos
 
 func _check_limits() -> void:
 	var winner := ""
@@ -924,6 +1071,8 @@ func net_spawn(id: int, at: Vector2, life: int) -> void:
 	s.smokes = 0
 	s.holes = 0
 	s.nade = Data.FRAG
+	if id == my_id:
+		scope = 1
 	s.slots = [Data.ASSAULT, Data.PISTOL]
 	s.slot = 0
 	for w in range(Data.WEAPONS.size()):
@@ -959,7 +1108,7 @@ func _update_survival(delta: float) -> void:
 		wave_to_spawn -= 1
 
 func _spawn_enemy(boss: bool) -> void:
-	var s := _add_soldier({"id": _next_bot_id, "name": "HEAVY" if boss else Data.BOT_NAMES.pick_random(), "team": 1, "hero": randi() % Data.HEROES.size(), "helmet": randi() % 3, "bot": true})
+	var s := _add_soldier({"id": _next_bot_id, "name": "HEAVY" if boss else Data.BOT_NAMES.pick_random(), "team": 1, "hero": randi() % Data.HEROES.size(), "look": ENEMY_LOOKS.pick_random(), "bot": true})
 	_next_bot_id -= 1
 	s.boss = boss
 	s.max_hp = 260.0 + wave * 15.0 if boss else 40.0 + wave * 6.0
@@ -1078,7 +1227,7 @@ func request_swap_pickup() -> void:
 ## Bots can fly, so navigation is a grid of every cell a soldier fits into.
 func _build_nav() -> void:
 	_nav = AStarGrid2D.new()
-	_nav.region = Rect2i(0, 0, int(Data.WORLD.x / CELL), int(Data.WORLD.y / CELL))
+	_nav.region = Rect2i(0, 0, int(world.x / CELL), int(world.y / CELL))
 	_nav.cell_size = Vector2(CELL, CELL)
 	_nav.offset = Vector2(CELL, CELL) * 0.5
 	_nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -1086,7 +1235,7 @@ func _build_nav() -> void:
 	for x in range(_nav.region.size.x):
 		for y in range(_nav.region.size.y):
 			var box := _box(Vector2(x, y) * CELL + _nav.offset)
-			for r: Rect2 in Data.MAPS[map_index].solids:
+			for r: Rect2 in solids:
 				if box.intersects(r):
 					_nav.set_point_solid(Vector2i(x, y))
 					break
@@ -1140,7 +1289,7 @@ func _control_bot(s: Soldier, delta: float) -> void:
 					break
 	var target: Soldier = soldiers.get(s.target)
 	if target == null or not target.alive or target.hidden():
-		_move(s, 0.0, false, delta)
+		_bot_roam(s, delta)
 		return
 	var visible_now := s.pos.distance_to(target.pos) < 800.0 and line_clear(s.pos, target.pos)
 	s.seen = s.seen + delta if visible_now else 0.0
@@ -1161,7 +1310,11 @@ func _control_bot(s: Soldier, delta: float) -> void:
 	if s.refuel and s.grounded:
 		move = 0.0
 	var jet := not s.refuel and (to_next.y < -12.0 or (not s.grounded and to_next.y < 8.0 and s.vel.y > 120.0))
+	if falls and not s.grounded and s.vel.y > 520.0 and s.fuel > 25.0 and to_next.y < 120.0:
+		jet = true
 	_move(s, move, jet, delta)
+	if s.punch_cd <= 0.0 and s.pos.distance_to(target.pos) < Data.PUNCH_RANGE - 10.0 and s.seen > diff.react:
+		try_punch(s)
 	_bot_power(s, target, visible_now)
 	var lead: Vector2 = target.pos + target.vel * (s.pos.distance_to(target.pos) / Data.WEAPONS[s.weapon()].speed) * 0.5
 	var desired: Vector2 = (lead - s.pos).normalized()
@@ -1171,6 +1324,17 @@ func _control_bot(s: Soldier, delta: float) -> void:
 		s.aim = clean.rotated(randf_range(-diff.aim_error, diff.aim_error))
 		try_fire(s)
 		s.aim = clean
+
+## With nobody in sight, stroll between spawn points.
+func _bot_roam(s: Soldier, delta: float) -> void:
+	var spawns: Array = Data.MAPS[map_index].spawns
+	if s.roam == Vector2.ZERO or s.pos.distance_to(s.roam) < 90.0 or randf() < delta * 0.1:
+		s.roam = spawns.pick_random()
+		s.next_point = Vector2.ZERO
+	if s.next_point == Vector2.ZERO or s.pos.distance_to(s.next_point) < 24.0 or randf() < delta * 3.0:
+		s.next_point = _waypoint(s.pos, s.roam)
+	var to_next: Vector2 = s.next_point - s.pos
+	_move(s, signf(to_next.x) * 0.6 if absf(to_next.x) > 10.0 else 0.0, to_next.y < -12.0 and s.fuel > 25.0, delta)
 
 func _pick_target(s: Soldier) -> int:
 	var best := 0
@@ -1227,7 +1391,7 @@ func net_state(pos: Vector2, vel: Vector2, aim: Vector2, weapon: int, jetting: b
 	var s := _sender()
 	if s == null or life != s.life or not pos.is_finite() or not aim.is_finite():
 		return
-	s.net_pos = pos.clamp(Vector2.ZERO, Data.WORLD)
+	s.net_pos = pos.clamp(Vector2.ZERO, world)
 	s.vel = vel
 	s.aim = aim.normalized()
 	if s.slots.has(weapon):
@@ -1321,7 +1485,7 @@ func _sound(key: String, at: Vector2) -> void:
 	sfx.play(key, volume)
 
 func _fx(kind: String, pos: Vector2, vel: Vector2, life: float, color: Color, size: float) -> void:
-	if fx.size() < 700: # keep phones smooth during big fights
+	if fx.size() < [220, 450, 700][quality]: # keep phones smooth during big fights
 		fx.append({"kind": kind, "pos": pos, "vel": vel, "life": life, "max": life, "color": color, "size": size, "rot": randf() * TAU})
 
 func _spark(at: Vector2, color: Color, count: int) -> void:
@@ -1330,7 +1494,7 @@ func _spark(at: Vector2, color: Color, count: int) -> void:
 
 ## Leaves a burn mark on any ground close to a blast.
 func _scorch(at: Vector2) -> void:
-	for r: Rect2 in Data.MAPS[map_index].solids:
+	for r: Rect2 in solids:
 		var near := at.clamp(r.position, r.end)
 		if near.distance_to(at) < 50.0:
 			scorches.append({"rect": r, "pos": near})
@@ -1363,18 +1527,36 @@ func _update_camera(delta: float) -> void:
 	var s := me()
 	if s == null:
 		return
-	var sniping := s.alive and s.weapon() == Data.SNIPER
-	var zoom := 0.68 if sniping else 0.9
-	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom, minf(1.0, delta * 5.0))
-	var look := s.aim * (230.0 if sniping else 90.0) if s.alive else Vector2.ZERO
-	camera.position = camera.position.lerp(s.pos + look, minf(1.0, delta * 7.0))
+	if s.alive:
+		scope = mini(scope, Data.SCOPE_MAX[s.weapon()]) # a pistol cannot see 7x
+	var level := scope if s.alive else 1
+	camera.zoom = camera.zoom.lerp(Vector2.ONE * scope_zoom(level), minf(1.0, delta * 6.0))
+	_fit_camera()
+	var look := s.aim * (90.0 + (level - 1) * 80.0) if s.alive else Vector2.ZERO
+	var goal := s.pos + look
+	if camera.position.distance_to(goal) > 900.0:
+		camera.position = goal # follow instantly through a wrap or respawn
+	else:
+		camera.position = camera.position.lerp(goal, minf(1.0, delta * 7.0))
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
+
+## Keeps the view inside the map, or centres the map when the scope sees wider.
+func _fit_camera() -> void:
+	var view := get_viewport_rect().size / camera.zoom
+	var left := minf(0.0, (world.x - view.x) * 0.5)
+	camera.limit_left = int(left)
+	camera.limit_right = int(ceil(maxf(world.x, left + view.x)))
+	var top := minf(0.0, world.y - view.y) * (0.5 if falls else 1.0)
+	camera.limit_top = int(top)
+	camera.limit_bottom = int(ceil(maxf(world.y, top + view.y)))
 
 # ---------------------------------------------------------------- drawing
 
 ## [body colour, accent colour] for a soldier in the current mode.
 func _look(s: Soldier) -> Array:
 	var tint: Color = Data.HEROES[s.hero].color
+	if s.look.get("color", 0) > 0:
+		tint = Wardrobe.COLORS[s.look.color]
 	if mode == Data.TEAM:
 		var team := Color("#3f8ff0") if s.team == 0 else Color("#e8493f")
 		return [team, team.lightened(0.35)]
@@ -1424,6 +1606,8 @@ func _draw_actors() -> void:
 			c.draw_string_outline(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, Art.INK)
 			c.draw_string(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fff3b0"))
 	var mine := me()
+	for b: Vector2 in bushes:
+		_draw_bush(c, b, _bush_shake(b))
 	for s: Soldier in soldiers.values():
 		if not s.alive:
 			continue
@@ -1431,8 +1615,9 @@ func _draw_actors() -> void:
 		if s.vanish > 0.0:
 			if not friendly:
 				continue
-		if s.grass > 0.0:
-			_draw_grass(c, s)
+		if s.grass > 0.0 or (s.in_bush and s.reveal <= 0.0 and s.vanish <= 0.0):
+			if s.grass > 0.0: # WU's disguise is the very same bush
+				_draw_bush(c, s.pos + Vector2(0, HALF.y), _shake_of(s))
 			if friendly:
 				c.draw_string(font, s.pos + Vector2(-60, -50), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color(1, 1, 1, 0.7))
 			continue
@@ -1448,7 +1633,7 @@ func _draw_actors() -> void:
 		if s.grounded:
 			_draw_puff(c, s.pos + Vector2(0, 29), 20.0 * size, Color(0, 0, 0, 0.3))
 		if s.flame <= 0.0: # while on fire ORI is only the burning circle
-			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.helmet, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash)
+			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir)
 		if s.shock > 0.0:
 			_draw_arcs(c, s.pos + Vector2(0, -8), 34.0 * size, Color("#fff36b"))
 		var top := s.pos + Vector2(0, -56 * size)
@@ -1513,9 +1698,18 @@ func _draw_actors() -> void:
 			c.draw_arc(centre, 45.0, 0.0, TAU, 40, Color(0.6, 0.93, 1.0, 0.85), 3.0, true)
 			c.draw_arc(centre, 38.0, clock * 3.0, clock * 3.0 + 1.4, 12, Color(1, 1, 1, 0.6), 3.0, true)
 
-func _draw_grass(c: CanvasItem, s: Soldier) -> void:
-	var base := s.pos + Vector2(0, 28)
-	var sway := sin(clock * 2.0) * 1.5 + (sin(clock * 14.0) * 3.0 if absf(s.vel.x) > 30.0 else 0.0)
+func _shake_of(s: Soldier) -> float:
+	return sin(clock * 14.0) * 3.0 if absf(s.vel.x) > 30.0 else 0.0
+
+## Hiding grass rustles exactly like WU's when someone walks inside it.
+func _bush_shake(base: Vector2) -> float:
+	for s: Soldier in soldiers.values():
+		if s.alive and s.in_bush and s.grass <= 0.0 and absf(s.pos.x - base.x) < 30.0 and absf(s.pos.y + HALF.y - base.y) < 22.0:
+			return _shake_of(s)
+	return 0.0
+
+func _draw_bush(c: CanvasItem, base: Vector2, shake_x: float) -> void:
+	var sway := sin(clock * 2.0) * 1.5 + shake_x
 	for blob in [Vector3(-17, -14, 17), Vector3(17, -14, 17), Vector3(0, -30, 21), Vector3(-8, -12, 18), Vector3(10, -10, 16)]:
 		c.draw_circle(base + Vector2(blob.x + sway, blob.y), blob.z + 2.0, Color("#1f4426"))
 		c.draw_circle(base + Vector2(blob.x + sway, blob.y), blob.z, Color("#4d9a3c"))
@@ -1593,7 +1787,7 @@ func _draw_glow() -> void:
 				var plus := centre + Vector2(sin(i * 2.6) * Data.RING_RADIUS * 0.6, 40.0 - t * 90.0)
 				c.draw_line(plus - Vector2(6, 0), plus + Vector2(6, 0), Color(0.6, 1.0, 0.6, 1.0 - t), 3.0)
 				c.draw_line(plus - Vector2(0, 6), plus + Vector2(0, 6), Color(0.6, 1.0, 0.6, 1.0 - t), 3.0)
-		if s.jetting:
+		if s.jetting and quality > 0:
 			_draw_puff(c, s.pos + Vector2(-signf(s.aim.x) * 13, 22), 30.0, Color(1.0, 0.5, 0.15, 0.55))
 	for o in orbs:
 		_draw_puff(c, o.pos, 38.0, Color(1.0, 0.9, 0.2, 0.8))

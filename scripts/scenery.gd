@@ -12,9 +12,13 @@ const THEMES := [
 	{"far": Color("#7fa6a0"), "mid": Color("#4f7f5c"), "near": Color("#2f5a3c"), "rock": Color("#8a5a36"), "top": Color("#6cbb3c"), "cloud": Color(1, 1, 1, 0.8), "mote": Color(0.55, 0.8, 0.25, 0.85), "fall": 38.0},
 	{"far": Color("#8d5f78"), "mid": Color("#60415f"), "near": Color("#3d2c45"), "rock": Color("#8b8070"), "top": Color("#7d9a4a"), "cloud": Color(1.0, 0.72, 0.62, 0.45), "mote": Color(1.0, 0.62, 0.25, 0.85), "fall": -30.0},
 	{"far": Color("#7f9cc4"), "mid": Color("#557aa6"), "near": Color("#2f5078"), "rock": Color("#5f86ad"), "top": Color("#f4faff"), "cloud": Color(0.85, 0.93, 1.0, 0.4), "mote": Color(1, 1, 1, 0.9), "fall": 60.0},
+	{"far": Color("#33244f"), "mid": Color("#241a3c"), "near": Color("#160f28"), "rock": Color("#55536e"), "top": Color("#d9a441"), "cloud": Color(0.62, 0.42, 0.75, 0.22), "mote": Color(0.9, 0.85, 1.0, 0.35), "fall": -260.0},
 ]
+const KEEP := 4 # SKYFALL KEEP, the bottomless fortress
 
 var map_index := 0
+var quality := 2
+var world := Vector2(2600, 1400)
 var camera: Camera2D
 var _sky: Node2D
 var _clouds: Node2D
@@ -30,6 +34,7 @@ func _ready() -> void:
 
 func build(index: int, cam: Camera2D) -> void:
 	map_index = index
+	world = Data.MAPS[index].size
 	camera = cam
 	for child in get_children():
 		remove_child(child)
@@ -38,13 +43,14 @@ func build(index: int, cam: Camera2D) -> void:
 	_grain = _make_grain()
 	_sky = _node(_draw_sky)
 	_clouds = _node(_draw_clouds)
+	_clouds.visible = quality > 0
 	for i in range(3):
 		_layers.append(_node(_draw_layer.bind(i)))
 	_blocks = _node(_draw_blocks)
 	_blocks.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_motes = _node(_draw_motes)
 	_mote_list.clear()
-	for i in range(46):
+	for i in range([0, 22, 46][quality]):
 		_mote_list.append(Vector3(randf() * 2400.0, randf() * 1200.0, randf()))
 
 func _node(painter: Callable) -> Node2D:
@@ -73,7 +79,7 @@ func _draw_sky(n: Node2D) -> void:
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
 	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
-	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff")][map_index]
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff")][map_index]
 	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
 	n.draw_circle(sun, 46.0, glow.lightened(0.4))
 	if map_index == 0:
@@ -94,7 +100,7 @@ func _draw_clouds(n: Node2D) -> void:
 	var color: Color = THEMES[map_index].cloud
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21 + map_index
-	for i in range(-3, 4):
+	for i in range(-4, 5):
 		var at := Vector2(i * 700.0 + rng.randf_range(-120, 120), rng.randf_range(-360, -130))
 		var k := rng.randf_range(0.7, 1.3)
 		for blob in [Vector3(0, 0, 90), Vector3(70, -26, 110), Vector3(150, 0, 85), Vector3(75, 8, 120), Vector3(-45, 12, 60), Vector3(200, 14, 55)]:
@@ -110,9 +116,12 @@ func _draw_layer(n: Node2D, i: int) -> void:
 	var base: float = 700.0 * d + [90.0, 200.0, 310.0][i]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 100 + map_index * 10 + i
-	var x := -1300.0
-	var end := Data.WORLD.x * d + 1300.0
-	n.draw_rect(Rect2(x, base, end - x + 400.0, 1100), color)
+	var x := -2300.0
+	var end := world.x * d + 2300.0
+	if map_index == KEEP:
+		_draw_keep_layer(n, i, color, x, end)
+		return
+	n.draw_rect(Rect2(x, base, end - x + 400.0, 1900), color)
 	while x < end:
 		if i == 0: # mountains with lit faces
 			var h := rng.randf_range(200, 390)
@@ -169,6 +178,67 @@ func _draw_layer(n: Node2D, i: int) -> void:
 			n.draw_circle(Vector2(x + rng.randf_range(40, 100), base + 6), rng.randf_range(24, 52), color)
 			x += rng.randf_range(120, 230)
 
+## The fortress has no ground. Each layer repeats every `period` pixels so that
+## falling out of the bottom and back in at the top is seamless.
+func _draw_keep_layer(n: Node2D, i: int, color: Color, start: float, end: float) -> void:
+	var period: float = world.y * DEPTHS[i]
+	var first := -int(ceil(1400.0 / period)) - 1
+	var last := int(ceil(1400.0 / period)) + 2
+	var top := first * period
+	var height := (last - first) * period
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 400 + i
+	var x := start
+	while x < end:
+		if i == 0: # distant towers with lit slit windows
+			var w := rng.randf_range(70, 150)
+			n.draw_rect(Rect2(x, top, w, height), color)
+			n.draw_rect(Rect2(x, top, 6, height), color.lightened(0.1))
+			var lit := rng.randf_range(0, period)
+			for k in range(first, last):
+				var y := k * period + lit
+				for column in range(int(w / 44.0)):
+					var at := Vector2(x + 22 + column * 44, y)
+					n.draw_rect(Rect2(at + Vector2(-5, 0), Vector2(10, 22)), Color("#ffca6e", 0.4))
+					n.draw_circle(at, 5.0, Color("#ffca6e", 0.4))
+			x += w + rng.randf_range(90, 220)
+		elif i == 1: # stone bridges on pointed arches
+			var w := rng.randf_range(260, 420)
+			var offset := rng.randf_range(0, period)
+			for k in range(first, last):
+				var y := k * period + offset
+				n.draw_rect(Rect2(x, y, w, 24), color)
+				n.draw_rect(Rect2(x, y, w, 5), color.lightened(0.16))
+				for post in range(int(w / 20.0)):
+					n.draw_rect(Rect2(x + post * 20 + 4, y - 18, 5, 18), color)
+				n.draw_rect(Rect2(x, y - 22, w, 5), color)
+				for arch in range(int(w / 100.0)):
+					var ax := x + arch * 100.0
+					_poly(n, [Vector2(ax, y + 22), Vector2(ax + 16, y + 22), Vector2(ax + 16, y + 56), Vector2(ax, y + 96)], color)
+					_poly(n, [Vector2(ax + 16, y + 22), Vector2(ax + 50, y + 24), Vector2(ax + 16, y + 56)], color)
+					_poly(n, [Vector2(ax + 100, y + 22), Vector2(ax + 84, y + 22), Vector2(ax + 84, y + 56), Vector2(ax + 100, y + 96)], color)
+					_poly(n, [Vector2(ax + 84, y + 22), Vector2(ax + 50, y + 24), Vector2(ax + 84, y + 56)], color)
+			x += w + rng.randf_range(160, 340)
+		else: # giant clockwork and hanging chains
+			var r := rng.randf_range(80, 150)
+			var offset := rng.randf_range(0, period)
+			var chain := rng.randf_range(160, 300)
+			for k in range(first, last):
+				var at := Vector2(x, k * period + offset)
+				for tooth in range(14):
+					var out := Vector2.from_angle(TAU * tooth / 14.0)
+					var side := out.orthogonal() * r * 0.11
+					_poly(n, [at + out * r * 0.9 + side, at + out * r * 1.16 + side * 0.6, at + out * r * 1.16 - side * 0.6, at + out * r * 0.9 - side], color)
+				n.draw_arc(at, r * 0.82, 0.0, TAU, 40, color, r * 0.26, true)
+				for spoke in range(3):
+					var out := Vector2.from_angle(PI * spoke / 3.0 + 0.3)
+					n.draw_line(at - out * r * 0.8, at + out * r * 0.8, color, r * 0.14)
+				n.draw_circle(at, r * 0.22, color)
+				n.draw_circle(at, r * 0.08, Color("#d9a441", 0.5))
+			for link in range(int(height / 22.0)):
+				n.draw_arc(Vector2(x + chain, top + link * 22.0), 9.0, 0.0, TAU, 12, color, 5.0)
+			x += rng.randf_range(520, 820)
+
 func _draw_motes(n: Node2D) -> void:
 	var theme: Dictionary = THEMES[map_index]
 	var view := get_viewport_rect().size / camera.zoom.x
@@ -181,6 +251,8 @@ func _draw_motes(n: Node2D) -> void:
 			var a := _clock * 2.0 + m.x
 			var u := Vector2(cos(a), sin(a)) * 7.0
 			n.draw_colored_polygon(PackedVector2Array([p - u, p + u.orthogonal() * 0.45, p + u, p - u.orthogonal() * 0.45]), theme.mote)
+		elif map_index == KEEP: # air rushing past as you fall
+			n.draw_line(p, p + Vector2(0, 16.0 + m.z * 34.0), Color(theme.mote, 0.12 + m.z * 0.2), 2.0)
 		else:
 			n.draw_texture_rect(Art.puff(), Rect2(p, Vector2.ONE * (4.0 + m.z * 6.0)), false, theme.mote)
 
@@ -227,7 +299,7 @@ func _draw_blocks(n: Node2D) -> void:
 	for r: Rect2 in solids: # props stand behind the terrain they sit on
 		_props(n, r, solids, rng)
 	for r: Rect2 in solids:
-		if r.end.y < Data.WORLD.y - 1.0:
+		if r.end.y < world.y - 1.0:
 			_hanging(n, r, rng)
 	for r: Rect2 in solids:
 		var pts := _outline(r, rng)
@@ -242,6 +314,7 @@ func _draw_blocks(n: Node2D) -> void:
 			1: _soil(n, r, rng)
 			2: _bricks(n, r, rng)
 			3: _ice(n, r, rng)
+			KEEP: _slate(n, r, rng)
 		var closed := pts.duplicate()
 		closed.append(pts[0])
 		n.draw_polyline(closed, INK, 4.0, true)
@@ -285,7 +358,28 @@ func _ice(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
 		n.draw_line(p, p + Vector2(length, -length * 0.6), Color(1, 1, 1, 0.45), 2.5)
 		n.draw_line(p + Vector2(6, 3), p + Vector2(6 + length * 0.5, 3 - length * 0.3), Color(1, 1, 1, 0.25), 1.5)
 
+func _slate(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
+	var y := r.position.y + 22.0
+	var row := 0
+	while y < r.end.y - 6:
+		n.draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(0, 0, 0, 0.4), 2.5)
+		y += 24.0
+		row += 1
+	var x := r.position.x + 40.0
+	while x < r.end.x - 12:
+		n.draw_line(Vector2(x, r.position.y + 12), Vector2(x, r.end.y - 4), Color(0, 0, 0, 0.32), 2.5)
+		x += rng.randf_range(46, 78)
+
 func _surface(n: Node2D, r: Rect2, color: Color, rng: RandomNumberGenerator) -> void:
+	if map_index == KEEP: # brass walkway edge with studs
+		n.draw_rect(Rect2(r.position + Vector2(-3, -2), Vector2(r.size.x + 6, 12)), color)
+		n.draw_rect(Rect2(r.position + Vector2(-3, -2), Vector2(r.size.x + 6, 4)), color.lightened(0.4))
+		n.draw_rect(Rect2(r.position + Vector2(-3, -2), Vector2(r.size.x + 6, 12)), INK, false, 2.5)
+		var sx := r.position.x + 12.0
+		while sx < r.end.x - 8:
+			n.draw_circle(Vector2(sx, r.position.y + 5), 2.4, Color("#6b4a14"))
+			sx += 26.0
+		return
 	if map_index == 0: # painted hazard edge
 		n.draw_rect(Rect2(r.position + Vector2(2, 0), Vector2(r.size.x - 4, 10)), color)
 		var x := r.position.x + 6
@@ -329,7 +423,18 @@ func _hanging(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
 	var x := r.position.x + rng.randf_range(20, 70)
 	while x < r.end.x - 14:
 		var length := rng.randf_range(24, 82)
-		if map_index == 0: # chains and lamps
+		if map_index == KEEP: # lanterns on chains and torn banners
+			if rng.randf() < 0.5:
+				for link in range(int(length / 9.0)):
+					n.draw_arc(Vector2(x, r.end.y + 6 + link * 9), 4.0, 0, TAU, 10, Color("#8a7a4a"), 2.0)
+				var lamp := Vector2(x, r.end.y + length + 10)
+				n.draw_texture_rect(Art.puff(), Rect2(lamp - Vector2(60, 60), Vector2(120, 120)), false, Color("#ffb347", 0.34))
+				_poly(n, [lamp + Vector2(-10, -9), lamp + Vector2(10, -9), lamp + Vector2(7, 11), lamp + Vector2(-7, 11)], INK)
+				_poly(n, [lamp + Vector2(-6, -6), lamp + Vector2(6, -6), lamp + Vector2(4, 8), lamp + Vector2(-4, 8)], Color("#ffd98a"))
+			elif x < r.end.x - 34:
+				_poly(n, [Vector2(x, r.end.y - 2), Vector2(x + 28, r.end.y - 2), Vector2(x + 28, r.end.y + length), Vector2(x + 14, r.end.y + length - 14), Vector2(x, r.end.y + length)], Color("#6e2742"))
+				n.draw_circle(Vector2(x + 14, r.end.y + length * 0.4), 6.0, Color("#d9a441"))
+		elif map_index == 0: # chains and lamps
 			for link in range(int(length / 9.0)):
 				n.draw_arc(Vector2(x, r.end.y + 6 + link * 9), 4.0, 0, TAU, 10, Color("#8b95a3"), 2.0)
 			if rng.randf() < 0.5:
@@ -368,7 +473,14 @@ func _props(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> v
 	var y := r.position.y
 	while x < r.end.x - 40:
 		var kind := rng.randi() % 3
-		if map_index == 0:
+		if map_index == KEEP:
+			if kind == 0 and _fits(x, y, 24, 60, solids): # brazier
+				n.draw_line(Vector2(x, y), Vector2(x, y - 30), Color("#8a6a24"), 6.0)
+				_poly(n, [Vector2(x - 12, y - 40), Vector2(x + 12, y - 40), Vector2(x + 6, y - 28), Vector2(x - 6, y - 28)], Color("#d9a441"))
+				n.draw_texture_rect(Art.puff(), Rect2(x - 45, y - 90, 90, 90), false, Color("#8f7aff", 0.4))
+				_poly(n, [Vector2(x - 9, y - 40), Vector2(x, y - 62), Vector2(x + 9, y - 40)], Color("#9d86ff"))
+				_poly(n, [Vector2(x - 4, y - 40), Vector2(x, y - 51), Vector2(x + 4, y - 40)], Color("#eae4ff"))
+		elif map_index == 0:
 			if kind == 0 and _fits(x, y, 50, 90, solids): # stacked crates
 				for box in [Rect2(x - 24, y - 36, 36, 36), Rect2(x + 13, y - 28, 28, 28), Rect2(x - 16, y - 64, 28, 28)]:
 					n.draw_rect(box, INK)

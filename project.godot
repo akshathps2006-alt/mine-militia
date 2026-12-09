@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="MINE MILITIA"
 run/main_scene="res://scenes/Main.tscn"
-config/version="4.2"
+config/version="4.3"
 config/icon="res://icon.svg"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.3", "GL Compatibility")

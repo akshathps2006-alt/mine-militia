@@ -37,6 +37,8 @@ func _run() -> void:
 	main.profile.map = 0
 	main.profile.name = "Same" # both pick one name
 	main.profile.hero = 8 if role == "host" else 5 # G-ON and ORI
+	main.profile.look = {"hat": 10 if role == "host" else 6, "glasses": 1, "outfit": 3}
+	main.profile.look = load("res://scripts/wardrobe.gd").clean(main.profile.look)
 	if role == "host":
 		main.host_game(PORT)
 		await wait_for(func(): return main.lobby.size() == 2, "client appears in the lobby")
@@ -48,6 +50,7 @@ func _run() -> void:
 		var them = game.soldiers[other]
 		var me = game.me()
 		# stand both on open floor so the client has a clear shot
+		check(them.look.hat == 6 and them.look.outfit == 3, "client's avatar arrives on the host")
 		await pause(2.0)
 		await wait_for(func(): return me.deaths >= 1, "client's bullets kill the host", 40.0)
 		check(them.kills >= 1, "client is credited with the kill")
@@ -65,6 +68,7 @@ func _run() -> void:
 			game.use_power(me)
 			await pause(0.5)
 		check(them.shock > 0.0, "host's shock hits the client")
+		await wait_for(func(): return me.punch > 0.0 or me.hp < me.max_hp - 1.0 or them.punch > 0.0, "client's punch reaches the host")
 		game.net_zone.rpc(2, them.pos, 1)
 		await pause(1.0)
 		game.kill_limit = 1
@@ -83,6 +87,7 @@ func _run() -> void:
 		await wait_for(func(): return game.running, "match starts on the client")
 		var me = game.me()
 		var host = game.soldiers[1]
+		check(host.look.hat == 10, "host's avatar arrives on the client")
 		await pause(1.5)
 		var fired := 0
 		var end := Time.get_ticks_msec() + 40000
@@ -102,6 +107,12 @@ func _run() -> void:
 		me.power_cd = 0.0
 		game.use_power(me)
 		await wait_for(func(): return me.shock > 0.0, "client receives the shock")
+		var punched := Time.get_ticks_msec() + 3000
+		while Time.get_ticks_msec() < punched and game.zones.is_empty():
+			me.pos = host.pos + Vector2(45, 0)
+			me.vel = Vector2.ZERO
+			game.try_punch(me)
+			await process_frame
 		await wait_for(func(): return not game.zones.is_empty(), "client receives the black hole")
 		await wait_for(func(): return game.over, "client gets the results")
 		await wait_for(func(): return not game.running and main.screen_name == "lobby", "client returns to the lobby")

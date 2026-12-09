@@ -3,6 +3,7 @@ extends RefCounted
 ## so the project stays free of binary image assets.
 
 const Data := preload("res://scripts/data.gd")
+const Wardrobe := preload("res://scripts/wardrobe.gd")
 const INK := Color("#1a1d24")
 const SS := 3.0 # supersampling factor
 
@@ -23,24 +24,29 @@ static func puff() -> Texture2D:
 static func _paint(body: String, tint: Color, band: Color) -> String:
 	return body.replace("{c}", "#" + tint.to_html(false)).replace("{d}", "#" + tint.darkened(0.38).to_html(false)).replace("{l}", "#" + tint.lightened(0.35).to_html(false)).replace("{b}", "#" + band.to_html(false))
 
-static func head(tint: Color, band: Color, helmet: int) -> Texture2D:
-	var face := '<path d="M9 24 Q8 12 22 12 Q37 12 36 26 Q35 39 22 39 Q10 39 9 24Z" fill="#e8b48a" stroke="#1a1d24" stroke-width="2.4"/><path d="M10 28 Q13 38 24 38 Q17 36 15 27Z" fill="#c98f68"/><ellipse cx="25" cy="25" rx="4" ry="4.6" fill="#fff" stroke="#1a1d24" stroke-width="1.2"/><ellipse cx="33" cy="25" rx="2.8" ry="4" fill="#fff" stroke="#1a1d24" stroke-width="1.2"/><circle cx="26.4" cy="25.6" r="2" fill="#1a1d24"/><circle cx="33.6" cy="25.6" r="1.6" fill="#1a1d24"/><path d="M20 19.5 L29 21.5 M31.5 21.5 L36 20" stroke="#4a2c1c" stroke-width="2.2" stroke-linecap="round"/><path d="M25 33 Q29 34.5 33 32" fill="none" stroke="#7a3d2c" stroke-width="1.8" stroke-linecap="round"/><circle cx="13" cy="27" r="3" fill="#d89f78" stroke="#1a1d24" stroke-width="1.2"/>'
-	var hats := [
-		'<path d="M5 22 Q4 3 22 3 Q39 3 40 20 L41 22 Q24 16 5 24Z" fill="{c}" stroke="#1a1d24" stroke-width="2.4" stroke-linejoin="round"/><path d="M10 14 Q13 6 24 6 Q17 9 15 16Z" fill="{l}"/><path d="M6 19 Q22 12 39 18" fill="none" stroke="{b}" stroke-width="3.4"/><rect x="25" y="9" width="11" height="7" rx="3.5" fill="#8fe3ff" stroke="#1a1d24" stroke-width="1.8"/><path d="M27 11 l4 0" stroke="#fff" stroke-width="1.5"/>',
-		'<path d="M8 19 Q9 5 23 5 Q36 5 36 18Z" fill="{b}" stroke="#1a1d24" stroke-width="2.4" stroke-linejoin="round"/><path d="M22 17 Q36 12 44 19 Q34 20 22 20Z" fill="{d}" stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"/><circle cx="23" cy="11" r="3.4" fill="#ffe27a" stroke="#1a1d24" stroke-width="1.2"/><path d="M11 13 Q14 8 20 7" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="2"/>',
-		'<path d="M10 17 L8 8 L15 11 L17 2 L23 9 L28 3 L30 11 L37 9 L35 18Z" fill="#5a3825" stroke="#1a1d24" stroke-width="2.2" stroke-linejoin="round"/><path d="M8 16 Q22 11 37 17 L36 21.5 Q22 16 9 22Z" fill="{b}" stroke="#1a1d24" stroke-width="1.8"/><path d="M8 18 L1 15 L4 21 L0 26 L9 22Z" fill="{b}" stroke="#1a1d24" stroke-width="1.6"/><path d="M12 22 Q11 14 17 12" fill="none" stroke="#2b2f38" stroke-width="2.6"/><circle cx="13" cy="26" r="4" fill="#3b414d" stroke="#1a1d24" stroke-width="1.6"/>',
-	]
-	var h := helmet % 3
-	return svg("head%d%s%s" % [h, tint.to_html(false), band.to_html(false)], 44, 42, _paint(face + hats[h], tint, band))
+## The head is a 56x56 canvas with the neck anchor at (28, 37).
+static func head(tint: Color, band: Color, look: Dictionary) -> Texture2D:
+	var key := "head%d.%d.%d.%d.%d.%d.%d%s%s" % [look.hat, look.hair, look.hair_color, look.beard, look.glasses, look.mask, look.skin, tint.to_html(false), band.to_html(false)]
+	if _cache.has(key):
+		return _cache[key]
+	var body := _paint('<g transform="translate(6 10)">' + Wardrobe.head_svg(look) + "</g>", tint, band)
+	return svg(key, 56, 56, body.replace("{h}", "#" + Wardrobe.HAIR_COLORS[look.hair_color].to_html(false)).replace("{s}", "#" + Wardrobe.SKINS[look.skin].to_html(false)))
 
-static func torso(tint: Color, band: Color) -> Texture2D:
-	return svg("torso" + tint.to_html(false) + band.to_html(false), 30, 28, _paint('<path d="M5 4 Q15 0 25 4 L27 21 Q15 27 3 21Z" fill="{c}" stroke="#1a1d24" stroke-width="2.4" stroke-linejoin="round"/><path d="M5 5 Q8 3 11 3 L9 22 L4 20Z" fill="{d}"/><path d="M10 3 L14 12 L21 3" fill="none" stroke="{d}" stroke-width="3"/><path d="M8 6 L22 20" stroke="#3a2c20" stroke-width="3.6"/><rect x="16" y="10" width="7" height="6" rx="1" fill="{b}" stroke="#1a1d24" stroke-width="1.2"/><rect x="3.5" y="18" width="23" height="5" fill="#33271c" stroke="#1a1d24" stroke-width="1.4"/><rect x="13" y="17.5" width="5" height="6" fill="#f2c94c" stroke="#1a1d24" stroke-width="1"/><rect x="5" y="20" width="6" height="6" rx="1.5" fill="#5d6b45" stroke="#1a1d24" stroke-width="1.2"/><path d="M18 5 Q23 6 24 10" fill="none" stroke="{l}" stroke-width="2"/>', tint, band))
+static func torso(tint: Color, band: Color, outfit := 0, skin := 1) -> Texture2D:
+	var key := "torso%d.%d%s%s" % [outfit, skin, tint.to_html(false), band.to_html(false)]
+	if _cache.has(key):
+		return _cache[key]
+	return svg(key, 30, 28, _paint(Wardrobe.torso_svg(outfit), tint, band).replace("{s}", "#" + Wardrobe.SKINS[skin].to_html(false)))
 
 static func pack() -> Texture2D:
 	return svg("pack", 20, 34, '<defs><linearGradient id="m" x1="0" x2="1"><stop offset="0" stop-color="#5b6672"/><stop offset="0.4" stop-color="#d5dee6"/><stop offset="1" stop-color="#4a535e"/></linearGradient></defs><rect x="2" y="3" width="9" height="24" rx="4.5" fill="url(#m)" stroke="#1a1d24" stroke-width="2"/><rect x="9" y="5" width="9" height="22" rx="4.5" fill="url(#m)" stroke="#1a1d24" stroke-width="2"/><rect x="2" y="12" width="16" height="4" fill="#d9573f" stroke="#1a1d24" stroke-width="1.2"/><path d="M4 27 L3 32 L10 32 L9 27Z M11 27 L10 32 L17 32 L16 27Z" fill="#39404a" stroke="#1a1d24" stroke-width="1.4"/>')
 
-static func boot() -> Texture2D:
-	return svg("boot", 18, 12, '<path d="M2 2 L10 2 L11 5 Q17 5 16.5 10 L2 10Z" fill="#4a3526" stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"/><path d="M2 9 L16 9" stroke="#1a1d24" stroke-width="2.6"/><path d="M4 4 L9 4" stroke="#8a6a4c" stroke-width="1.4"/>')
+static func boot(style := 0, skin := 1) -> Texture2D:
+	return svg("boot%d.%d" % [style, skin], 18, 13, Wardrobe.boot_svg(style).replace("{s}", "#" + Wardrobe.SKINS[skin].to_html(false)))
+
+## Bare fist drawn pointing right, used by the punch button.
+static func fist_icon() -> Texture2D:
+	return svg("fist", 48, 48, '<g fill="#f4f6f8" stroke="#1a1d24" stroke-width="2.6" stroke-linejoin="round"><path d="M10 12 Q10 6 15 7 L19 8 L22 6 Q28 5 29 10 L33 11 Q38 13 37 20 L42 31 L30 42 L21 31 Q12 30 11 24Z"/><path d="M11 14 L24 17 M12 19 L23 22 M19 8 L24 12" fill="none"/></g>')
 
 ## Guns are 60x26 with the grip at (14, 13), pointing right.
 static func gun_texture(w: int) -> Texture2D:
@@ -80,11 +86,14 @@ static func _limb(c: CanvasItem, a: Vector2, knee: Vector2, b: Vector2, color: C
 	c.draw_circle(knee, width * 0.5, color)
 
 ## pos is the centre of the soldier's collision box (feet at pos.y + 28).
-static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band: Color, weapon: int, helmet: int, walk: float, jet: bool, clock: float, size := 1.0, lean := 0.0, airborne := false, recoil := 0.0, flash := Color.WHITE) -> void:
+## A weapon of -1 leaves the hands empty, so the wardrobe can show clothes.
+static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band: Color, weapon: int, look: Dictionary, walk: float, jet: bool, clock: float, size := 1.0, lean := 0.0, airborne := false, recoil := 0.0, flash := Color.WHITE, punch := 0.0, punch_dir := Vector2.RIGHT) -> void:
 	var f := 1.0 if aim.x >= 0.0 else -1.0
 	var base := Transform2D(0.0, Vector2(size, size), 0.0, pos)
 	var bob := absf(sin(walk)) * -2.0 if walk != 0.0 else sin(clock * 2.6 + pos.x * 0.02) * 0.9
-	var trousers := tint.darkened(0.45).lerp(Color("#4b5236"), 0.5) * flash
+	var style := Wardrobe.pants_style(look.pants, tint)
+	var trousers: Color = style[0] * flash
+	var skin: Color = Wardrobe.SKINS[look.skin] * flash
 	var sleeve := tint * flash
 	if jet:
 		c.draw_set_transform_matrix(base)
@@ -104,11 +113,29 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 			foot = Vector2(sin(phase) * 10.0, 23 - maxf(0.0, cos(phase)) * 6.0)
 		var knee := (hip + foot) * 0.5 + Vector2(f * 3.5, 0)
 		c.draw_set_transform_matrix(base)
-		_limb(c, hip, knee, foot, trousers.darkened(0.15 * (1 - i)), 6.0)
-		_part(c, base, foot, 0.0, f, boot(), Vector2(7, 6), flash)
-	_part(c, base, Vector2(0, -1 + bob), lean, f, torso(tint, band), Vector2(15, 14), flash)
-	_part(c, base, Vector2(f * 1.5 + lean * 10.0, -21 + bob), clampf(aim.y * 0.22, -0.25, 0.25) * f, f, head(tint, band, helmet), Vector2(22, 27), flash)
+		var leg := trousers.darkened(0.15 * (1 - i))
+		_limb(c, hip, knee, foot, leg, 6.0)
+		if style[1]: # shorts: bare shin
+			c.draw_line(knee, foot, skin.darkened(0.12 * (1 - i)), 5.0, true)
+		if style[2].a > 0.0:
+			c.draw_polyline(PackedVector2Array([hip, knee, foot]), style[2] * flash, 1.6, true)
+		if style[3]:
+			c.draw_circle(hip.lerp(knee, 0.6), 2.0, Color("#33401f") * flash)
+			c.draw_circle(knee.lerp(foot, 0.45), 1.8, Color("#a89a66") * flash)
+		_part(c, base, foot, 0.0, f, boot(look.shoes, look.skin), Vector2(7, 6), flash)
+	_part(c, base, Vector2(0, -1 + bob), lean, f, torso(tint, band, look.outfit, look.skin), Vector2(15, 14), flash)
+	_part(c, base, Vector2(f * 1.5 + lean * 10.0, -21 + bob), clampf(aim.y * 0.22, -0.25, 0.25) * f, f, head(tint, band, look), Vector2(28, 37), flash)
 	# gun and arms follow the aim
+	if weapon < 0:
+		c.draw_set_transform_matrix(base)
+		for side in [-1.0, 1.0]:
+			var top := Vector2(side * 10, -7 + bob)
+			var hand := Vector2(side * 19, 7 + bob)
+			_limb(c, top, Vector2(side * 16, -1 + bob), hand, sleeve.darkened(0.12), 5.5)
+			c.draw_circle(hand, 4.8, INK)
+			c.draw_circle(hand, 3.4, skin)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		return
 	var shoulder := Vector2(-f * 3, -7 + bob)
 	var hold := shoulder + aim * (11.0 - recoil * 60.0) + Vector2(0, 3)
 	var front := hold + aim * (6.0 if weapon == Data.PISTOL else 19.0)
@@ -117,8 +144,21 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 	c.draw_set_transform_matrix(base * Transform2D(aim.angle(), Vector2(1, f), 0.0, hold))
 	c.draw_texture_rect(gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash)
 	c.draw_set_transform_matrix(base)
-	_limb(c, shoulder + Vector2(-f * 4, 0), shoulder + Vector2(-f * 3, 11), hold, sleeve, 5.5)
-	for hand in [hold, front]:
+	var near_hand := hold
+	var shoulder_back := shoulder + Vector2(-f * 4, 0)
+	var elbow := shoulder + Vector2(-f * 3, 11)
+	if punch > 0.0: # the near arm swings out and back
+		var reach := sin((1.0 - punch) * PI)
+		near_hand = Vector2(0, -6 + bob) + punch_dir * (12.0 + 30.0 * reach)
+		elbow = shoulder_back.lerp(near_hand, 0.5) + Vector2(0, 5.0 * (1.0 - reach))
+	_limb(c, shoulder_back, elbow, near_hand, sleeve, 5.5)
+	for hand in [near_hand, front]:
 		c.draw_circle(hand, 4.8, INK)
 		c.draw_circle(hand, 3.4, Color("#7a5538") * flash)
+	if punch > 0.0:
+		c.draw_circle(near_hand, 8.0, INK)
+		c.draw_circle(near_hand, 6.3, skin)
+		for k in range(3):
+			var side := punch_dir.orthogonal() * (k - 1) * 3.4
+			c.draw_line(near_hand + side, near_hand + side + punch_dir * 5.5, INK, 1.4)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)

@@ -1,8 +1,6 @@
 extends RefCounted
 ## Static game data: weapons, heroes, difficulty levels and maps.
 
-const WORLD := Vector2(2600.0, 1400.0)
-
 enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET }
 enum { DEATHMATCH, TEAM, SURVIVAL }
 enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON }
@@ -26,6 +24,13 @@ const HOLE_TIME := 3.0
 const HOLE_RADIUS := 330.0
 const SPECIAL_HOLE_CHANCE := 0.28 # otherwise the special crate holds a smoke grenade
 const SPECIAL_RESPAWN := 20.0
+const PUNCH_DAMAGE := 25.0
+const PUNCH_RANGE := 64.0
+const PUNCH_DELAY := 0.55
+const PUNCH_TIME := 0.22
+const REVEAL_TIME := 1.0 # how long attacking gives away your hiding place
+# Highest scope step for each weapon (pistol, assault, shotgun, sniper, rocket).
+const SCOPE_MAX := [3, 4, 4, 7, 6]
 
 const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL"]
 
@@ -58,10 +63,14 @@ const DIFFICULTY := [
 const BOT_NAMES := ["Rusty", "Boomer", "Hawk", "Pepper", "Tank", "Ziggy", "Maverick", "Biscuit", "Nova", "Grit"]
 
 # "solids" are fully solid blocks (walls, floors and ceilings).
+# "grass" lists hiding bushes by the point where they touch the ground.
+# "fall" maps have no floor: dropping out of the bottom brings you back at the top.
 # Pickup "kind": a weapon index, "health", "grenade", or "special" (smoke or black hole).
 const MAPS := [
 	{
 		"name": "HANGAR",
+		"size": Vector2(2600, 1400),
+		"grass": [Vector2(190, 1300), Vector2(940, 1300), Vector2(1660, 1300), Vector2(2410, 1300), Vector2(1300, 640), Vector2(560, 560)],
 		"sky": [Color("#25324a"), Color("#8aa6b8")], "ridge": Color("#4a6072"),
 		"rock": Color("#56606b"), "top": Color("#aab6bd"),
 		"solids": [
@@ -86,6 +95,8 @@ const MAPS := [
 	},
 	{
 		"name": "OUTPOST",
+		"size": Vector2(2600, 1400),
+		"grass": [Vector2(200, 1300), Vector2(980, 1360), Vector2(1620, 1360), Vector2(2400, 1300), Vector2(1300, 960), Vector2(780, 780), Vector2(1820, 780)],
 		"sky": [Color("#5c86a8"), Color("#e8c99a")], "ridge": Color("#7d8f6a"),
 		"rock": Color("#6e5a41"), "top": Color("#6f9a45"),
 		"solids": [
@@ -110,6 +121,8 @@ const MAPS := [
 	},
 	{
 		"name": "RUINS",
+		"size": Vector2(2600, 1400),
+		"grass": [Vector2(150, 1300), Vector2(980, 1300), Vector2(1620, 1300), Vector2(2450, 1300), Vector2(1110, 1020), Vector2(1490, 1020), Vector2(220, 520), Vector2(2380, 520)],
 		"sky": [Color("#3b2f4f"), Color("#d98a6c")], "ridge": Color("#6a5266"),
 		"rock": Color("#7a7260"), "top": Color("#b3a685"),
 		"solids": [
@@ -135,6 +148,8 @@ const MAPS := [
 	},
 	{
 		"name": "FROSTPEAK",
+		"size": Vector2(2600, 1400),
+		"grass": [Vector2(420, 1300), Vector2(900, 1300), Vector2(1700, 1300), Vector2(2180, 1300), Vector2(1180, 900), Vector2(1420, 900), Vector2(150, 620), Vector2(2450, 620)],
 		"sky": [Color("#0f1f45"), Color("#86bfd8")], "ridge": Color("#6d8bb0"),
 		"rock": Color("#5f86ad"), "top": Color("#f4faff"),
 		"solids": [
@@ -156,6 +171,38 @@ const MAPS := [
 			{"pos": Vector2(730, 1065), "kind": "health"}, {"pos": Vector2(1870, 1065), "kind": "health"},
 			{"pos": Vector2(870, 665), "kind": "grenade"}, {"pos": Vector2(1730, 665), "kind": "grenade"},
 			{"pos": Vector2(1100, 1265), "kind": "special"}, {"pos": Vector2(1500, 1265), "kind": "special"},
+		],
+	},
+	{
+		"name": "SKYFALL KEEP",
+		"size": Vector2(4000, 2800),
+		"fall": true,
+		"grass": [Vector2(200, 420), Vector2(3800, 420), Vector2(1860, 440), Vector2(2140, 440), Vector2(970, 960), Vector2(3030, 960), Vector2(1840, 1480), Vector2(2160, 1480), Vector2(1000, 2080), Vector2(3000, 2080), Vector2(1820, 2580), Vector2(2180, 2580), Vector2(520, 1820), Vector2(3480, 1820)],
+		"sky": [Color("#120c26"), Color("#8a3b4e")], "ridge": Color("#2c2048"),
+		"rock": Color("#4a4866"), "top": Color("#d9a441"),
+		"solids": [
+			Rect2(120, 420, 320, 44), Rect2(3560, 420, 320, 44), Rect2(880, 380, 260, 44), Rect2(2860, 380, 260, 44),
+			Rect2(1810, 440, 380, 44), Rect2(520, 700, 300, 44), Rect2(3180, 700, 300, 44), Rect2(1340, 660, 280, 44),
+			Rect2(2380, 660, 280, 44), Rect2(0, 980, 260, 44), Rect2(3740, 980, 260, 44), Rect2(920, 960, 340, 44),
+			Rect2(2740, 960, 340, 44), Rect2(1840, 920, 320, 44), Rect2(440, 1260, 360, 44), Rect2(3200, 1260, 360, 44),
+			Rect2(1430, 1220, 300, 44), Rect2(2270, 1220, 300, 44), Rect2(80, 1560, 300, 44), Rect2(3620, 1560, 300, 44),
+			Rect2(960, 1520, 260, 44), Rect2(2780, 1520, 260, 44), Rect2(1780, 1480, 440, 44), Rect2(520, 1820, 320, 44),
+			Rect2(3160, 1820, 320, 44), Rect2(1380, 1780, 280, 44), Rect2(2340, 1780, 280, 44), Rect2(0, 2100, 280, 44),
+			Rect2(3720, 2100, 280, 44), Rect2(900, 2080, 380, 44), Rect2(2720, 2080, 380, 44), Rect2(1850, 2040, 300, 44),
+			Rect2(420, 2380, 340, 44), Rect2(3240, 2380, 340, 44), Rect2(1400, 2320, 320, 44), Rect2(2280, 2320, 320, 44),
+			Rect2(80, 2640, 300, 44), Rect2(3620, 2640, 300, 44), Rect2(1000, 2620, 260, 44), Rect2(2740, 2620, 260, 44),
+			Rect2(1760, 2580, 480, 44), Rect2(1975, 1090, 50, 230), Rect2(1975, 1680, 50, 200), Rect2(660, 1380, 44, 180),
+			Rect2(3296, 1380, 44, 180), Rect2(660, 2140, 44, 180), Rect2(3296, 2140, 44, 180),
+		],
+		"spawns": [Vector2(280, 250), Vector2(3720, 250), Vector2(1010, 210), Vector2(2990, 210), Vector2(660, 530), Vector2(3340, 530), Vector2(130, 810), Vector2(3870, 810), Vector2(230, 1390), Vector2(3770, 1390), Vector2(1480, 490), Vector2(2520, 490)],
+		"pickups": [
+			{"pos": Vector2(2000, 885), "kind": ROCKET}, {"pos": Vector2(2000, 405), "kind": SNIPER},
+			{"pos": Vector2(1090, 925), "kind": SHOTGUN}, {"pos": Vector2(2910, 925), "kind": ASSAULT},
+			{"pos": Vector2(620, 1225), "kind": "health"}, {"pos": Vector2(3380, 1225), "kind": "health"},
+			{"pos": Vector2(2000, 2005), "kind": "health"}, {"pos": Vector2(1520, 1745), "kind": "grenade"},
+			{"pos": Vector2(2480, 1745), "kind": "grenade"}, {"pos": Vector2(2000, 1445), "kind": "special"},
+			{"pos": Vector2(570, 2345), "kind": "special"}, {"pos": Vector2(3430, 2345), "kind": "special"},
+			{"pos": Vector2(1090, 2585), "kind": SNIPER}, {"pos": Vector2(2910, 2585), "kind": SHOTGUN},
 		],
 	},
 ]

@@ -20,6 +20,7 @@ func _initialize() -> void:
 func setup(hero: int) -> Array:
 	main.start_solo(0)
 	game.set_process(false)
+	game.bushes.clear() # no accidental hiding places
 	var me = game.me()
 	var other = null
 	for id in game.soldiers.keys():

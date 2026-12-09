@@ -9,6 +9,10 @@ const Art := preload("res://scripts/art.gd")
 const STICK_RADIUS := 80.0
 
 var game: Node2D
+var layout := {} # name -> Vector2 position as a fraction of the screen
+var button_scale := 1.0
+var button_alpha := 1.0
+var quality := 2
 var use_touch := false
 var sensitivity := 1.0
 var _move_id := -1
@@ -30,19 +34,50 @@ func reset() -> void:
 	_move = Vector2.ZERO
 	_aim = Vector2.ZERO
 
-## name -> [centre, radius]
+## Default place and size of every touch control, for a screen of size `area`.
+static func default_layout(area: Vector2) -> Dictionary:
+	var w := area.x
+	var h := area.y
+	return {
+		"scope": [Vector2(62, 258), 44.0],
+		"punch": [Vector2(w * 0.64, h * 0.5), 54.0],
+		"grenade": [Vector2(w - 70, h - 300), 46.0],
+		"type": [Vector2(w - 56, h - 208), 32.0],
+		"swap": [Vector2(w - 190, h - 330), 42.0],
+		"reload": [Vector2(w - 300, h - 300), 38.0],
+		"power": [Vector2(w - 60, h - 420), 44.0],
+		"take": [Vector2(w * 0.5, h - 90), 48.0],
+		"move": [Vector2(170, h - 150), STICK_RADIUS],
+		"aim": [Vector2(w - 190, h - 140), STICK_RADIUS],
+	}
+
+## Default layout with the player's custom positions and size applied.
+static func custom_layout(area: Vector2, custom: Dictionary, scale_by: float) -> Dictionary:
+	var list := default_layout(area)
+	for key in list:
+		var saved: Variant = custom.get(key)
+		if saved is Vector2:
+			list[key][0] = saved.clamp(Vector2.ZERO, Vector2.ONE) * area
+		if key != "move" and key != "aim":
+			list[key][1] *= scale_by
+	return list
+
+func _all_controls() -> Dictionary:
+	return custom_layout(size, layout, button_scale)
+
+## name -> [centre, radius] for the buttons that are usable right now
 func _buttons() -> Dictionary:
-	var w := size.x
-	var h := size.y
-	var list := {"pause": [Vector2(w - 48, 44), 30.0]}
+	var all := _all_controls()
+	var list := {"pause": [Vector2(size.x - 48, 44), 30.0]}
+	var s = game.me()
+	list["scope"] = all.scope
+	if s != null and s.alive and game.punch_target(s) != null:
+		list["punch"] = all.punch
 	if use_touch:
-		list["grenade"] = [Vector2(w - 70, h - 300), 46.0]
-		list["type"] = [Vector2(w - 56, h - 208), 32.0]
-		list["swap"] = [Vector2(w - 190, h - 330), 42.0]
-		list["reload"] = [Vector2(w - 300, h - 300), 38.0]
-		list["power"] = [Vector2(w - 60, h - 420), 44.0]
+		for key in ["grenade", "type", "swap", "reload", "power"]:
+			list[key] = all[key]
 		if game.swappable_pickup() >= 0:
-			list["take"] = [Vector2(w * 0.5, h - 90), 48.0]
+			list["take"] = all.take
 	return list
 
 func _active() -> bool:
@@ -83,6 +118,8 @@ func _input(event: InputEvent) -> void:
 			KEY_R: _action("reload")
 			KEY_Q: _action("power")
 			KEY_F: _action("take")
+			KEY_V: _action("punch")
+			KEY_C: _action("scope")
 
 func _hit(p: Vector2) -> String:
 	var list := _buttons()
@@ -95,10 +132,21 @@ func _press(index: int, p: Vector2) -> void:
 	var key := _hit(p)
 	if key != "":
 		_action(key)
-	elif p.x < size.x * 0.45 and _move_id == -1:
+		return
+	# Touching a stick's home uses that stick; elsewhere the screen is split,
+	# mirrored for players who have swapped the sticks.
+	var all := _all_controls()
+	var move_home: Vector2 = all.move[0]
+	var aim_home: Vector2 = all.aim[0]
+	var on_move := p.x < size.x * 0.45 if move_home.x <= aim_home.x else p.x > size.x * 0.55
+	if p.distance_to(move_home) < STICK_RADIUS * 1.5:
+		on_move = true
+	elif p.distance_to(aim_home) < STICK_RADIUS * 1.5:
+		on_move = false
+	if on_move and _move_id == -1:
 		_move_id = index
 		_move_origin = p
-	elif p.x >= size.x * 0.45 and _aim_id == -1:
+	elif not on_move and _aim_id == -1:
 		_aim_id = index
 		_aim_origin = p
 
@@ -119,6 +167,8 @@ func _action(key: String) -> void:
 		"reload": game.start_reload(s)
 		"power": game.use_power(s)
 		"take": game.request_swap_pickup()
+		"punch": game.try_punch(s)
+		"scope": game.cycle_scope()
 
 ## mouse_aim is the world-space vector from the soldier to the cursor.
 func read_input(mouse_aim: Vector2) -> Dictionary:
@@ -188,7 +238,8 @@ func _draw() -> void:
 		return
 	var w := size.x
 	var h := size.y
-	_vignette(0.28, Color.BLACK)
+	if quality > 0:
+		_vignette(0.28, Color.BLACK)
 	if s.alive and s.hp < 40.0:
 		_vignette(0.35 + 0.2 * sin(game.clock * 7.0), Color("#d4241a"))
 	_panel(Rect2(10, 8, 318, 160))
@@ -208,6 +259,8 @@ func _draw() -> void:
 		draw_texture_rect(Art.nade_texture(type), Rect2(at + Vector2(0, -16), Vector2(18, 24)), false, faded)
 		_text(at + Vector2(22, 3), str(s.nade_count(type)), 15, faded)
 	var effects: Array = []
+	if s.in_bush and s.reveal <= 0.0:
+		effects.append("HIDDEN IN GRASS")
 	for item in [["INVISIBLE", s.vanish], ["GRASS", s.grass], ["BLUE FLAME", s.flame], ["HEAL RING", s.ring], ["SHOCKED - NO JET", s.shock]]:
 		if item[1] > 0.0:
 			effects.append("%s %.1fs" % item)
@@ -238,16 +291,13 @@ func _draw() -> void:
 	for key in list:
 		var c: Vector2 = list[key][0]
 		var r: float = list[key][1]
-		var enabled: bool = not (key == "grenade" and s.nade_count(s.nade) <= 0) and not (key == "power" and s.power_cd > 0.0)
-		var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff")][s.nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d")}[key]
-		draw_circle(c, r, Color(0.06, 0.09, 0.13, 0.55))
-		draw_circle(c, r * 0.82, Color(accent, 0.28 if enabled else 0.08))
-		draw_arc(c, r, 0.0, TAU, 40, Color(accent, 0.9 if enabled else 0.3), 4.0, true)
-		var label: String = {"pause": "II", "grenade": "%s %d" % [["NADE", "SMOKE", "HOLE"][s.nade], s.nade_count(s.nade)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP"}[key]
-		_text(c + Vector2(-r, 6), label, 15, Color(1, 1, 1, 1.0 if enabled else 0.4), r * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
+		var enabled: bool = not (key == "grenade" and s.nade_count(s.nade) <= 0) and not (key == "power" and s.power_cd > 0.0) and not (key == "punch" and s.punch_cd > 0.0)
+		var alpha := 1.0 if key == "pause" else button_alpha
+		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "scope": game.scope})
 	if use_touch:
-		_stick(_move_origin if _move_id != -1 else Vector2(170, h - 150), _move, Color("#bfe4ff"), "MOVE / UP = JET")
-		_stick(_aim_origin if _aim_id != -1 else Vector2(w - 190, h - 140), _aim, Color("#ffd9a8"), "AIM / PUSH = FIRE")
+		var all := _all_controls()
+		draw_stick(self, _move_origin if _move_id != -1 else all.move[0], _move, Color("#bfe4ff"), "MOVE / UP = JET", button_alpha)
+		draw_stick(self, _aim_origin if _aim_id != -1 else all.aim[0], _aim, Color("#ffd9a8"), "AIM / PUSH = FIRE", button_alpha)
 	else:
 		var m := get_viewport().get_mouse_position()
 		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -256,16 +306,45 @@ func _draw() -> void:
 	if not use_touch and game.swappable_pickup() >= 0:
 		_text(Vector2(0, h - 60), "PRESS F TO PICK UP", 20, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
 
-func _stick(origin: Vector2, value: Vector2, color: Color, hint: String) -> void:
-	draw_circle(origin, STICK_RADIUS, Color(color, 0.12))
-	draw_arc(origin, STICK_RADIUS, 0.0, TAU, 48, Color(color, 0.5), 3.0)
-	draw_circle(origin + value * STICK_RADIUS * 0.75, 32.0, Color(color, 0.55))
-	_text(origin + Vector2(-100, STICK_RADIUS + 18), hint, 11, Color(1, 1, 1, 0.6), 200, HORIZONTAL_ALIGNMENT_CENTER)
+static func _label_on(c: CanvasItem, p: Vector2, text: String, font_size: int, color: Color, width: float) -> void:
+	var font := ThemeDB.fallback_font
+	c.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, Color(0, 0, 0, 0.75 * color.a))
+	c.draw_string(font, p, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
+
+## One round control. Also used by the HUD editor.
+static func draw_button(c: CanvasItem, key: String, at: Vector2, r: float, alpha: float, enabled: bool, info: Dictionary) -> void:
+	var nade: int = info.get("nade", 0)
+	var hero: Dictionary = info.get("hero", Data.HEROES[0])
+	if key == "scope" or key == "punch": # pale discs with a white rim
+		var rim := Color(0.97, 0.98, 1.0, (0.9 if enabled else 0.45) * alpha)
+		c.draw_circle(at, r, Color(0.42, 0.48, 0.52, 0.55 * alpha))
+		c.draw_arc(at, r - 3.0, 0.0, TAU, 48, rim, 5.0, true)
+		if key == "scope":
+			c.draw_arc(at, r * 0.5, 0.0, TAU, 40, rim, 4.0, true)
+			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				c.draw_line(at + d * r * 0.4, at + d * r * 0.74, rim, 4.0, true)
+			_label_on(c, at + Vector2(-r, 7), "%dx" % info.get("scope", 1), int(r * 0.45), Color(1, 1, 1, alpha), r * 2.0)
+		else:
+			c.draw_texture_rect(Art.fist_icon(), Rect2(at - Vector2(r, r) * 0.66, Vector2(r, r) * 1.32), false, rim)
+		return
+	var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d")}[key]
+	c.draw_circle(at, r, Color(0.06, 0.09, 0.13, 0.55 * alpha))
+	c.draw_circle(at, r * 0.82, Color(accent, (0.28 if enabled else 0.08) * alpha))
+	c.draw_arc(at, r, 0.0, TAU, 40, Color(accent, (0.9 if enabled else 0.3) * alpha), 4.0, true)
+	var label: String = {"pause": "II", "grenade": "%s %d" % [["NADE", "SMOKE", "HOLE"][nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP"}[key]
+	_label_on(c, at + Vector2(-r, 6), label, 15, Color(1, 1, 1, (1.0 if enabled else 0.4) * alpha), r * 2.0)
+
+static func draw_stick(c: CanvasItem, origin: Vector2, value: Vector2, color: Color, hint: String, alpha := 1.0) -> void:
+	c.draw_circle(origin, STICK_RADIUS, Color(color, 0.12 * alpha))
+	c.draw_arc(origin, STICK_RADIUS, 0.0, TAU, 48, Color(color, 0.5 * alpha), 3.0)
+	c.draw_circle(origin + value * STICK_RADIUS * 0.75, 32.0, Color(color, 0.55 * alpha))
+	_label_on(c, origin + Vector2(-100, STICK_RADIUS + 18), hint, 11, Color(1, 1, 1, 0.6 * alpha), 200.0)
 
 func _minimap(at: Vector2) -> void:
-	var k := 180.0 / Data.WORLD.x
-	draw_rect(Rect2(at, Data.WORLD * k), Color(0.02, 0.04, 0.06, 0.55))
-	for r: Rect2 in Data.MAPS[game.map_index].solids:
+	var k := minf(180.0 / game.world.x, 118.0 / game.world.y)
+	at.x += (180.0 - game.world.x * k) * 0.5
+	draw_rect(Rect2(at, game.world * k), Color(0.02, 0.04, 0.06, 0.55))
+	for r: Rect2 in game.solids:
 		draw_rect(Rect2(at + r.position * k, r.size * k), Color(0.8, 0.84, 0.86, 0.55))
 	var mine = game.me()
 	for s in game.soldiers.values():
