@@ -32,6 +32,10 @@ static func head(tint: Color, band: Color, look: Dictionary) -> Texture2D:
 	var body := _paint('<g transform="translate(6 10)">' + Wardrobe.head_svg(look) + "</g>", tint, band)
 	return svg(key, 56, 56, body.replace("{h}", "#" + Wardrobe.HAIR_COLORS[look.hair_color].to_html(false)).replace("{s}", "#" + Wardrobe.SKINS[look.skin].to_html(false)))
 
+## Ava's head: an orange tabby with a pale ninja headband and a calm, half-lidded stare.
+static func cat_head() -> Texture2D:
+	return svg("cathead", 56, 56, '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M10 19 L11 2 L25 10Z" fill="#f08a24"/><path d="M13 15 L13.5 6.5 L21 11Z" fill="#f7b6a0" stroke="none"/><path d="M46 19 L45 2 L31 10Z" fill="#f08a24"/><path d="M43 15 L42.5 6.5 L35 11Z" fill="#f7b6a0" stroke="none"/><ellipse cx="28" cy="25" rx="19" ry="15" fill="#f08a24"/><ellipse cx="28" cy="32" rx="9" ry="6" fill="#fff1dc" stroke="none"/><path d="M23 10 L24 15 M28 9 L28 14.5 M33 10 L32 15" stroke="#c0601a" stroke-width="2" fill="none"/><path d="M9 18 L47 18 L47 24 L9 24Z" fill="#f4f0e6"/><path d="M9 19.5 L1 25 L4 28 L10 23" fill="#f4f0e6"/><ellipse cx="20" cy="28" rx="4.2" ry="3.2" fill="#ffd54a" stroke-width="1.4"/><ellipse cx="36" cy="28" rx="4.2" ry="3.2" fill="#ffd54a" stroke-width="1.4"/><rect x="19.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><rect x="35.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><path d="M14.5 25.8 L25 26.4 M31 26.4 L41.5 25.8" stroke-width="2.2" fill="none"/><path d="M26 32 L30 32 L28 34.2Z" fill="#ef8e8e" stroke-width="1.2"/><path d="M28 34.2 L28 36 M28 36 Q24.5 39 21.5 36 M28 36 Q31.5 39 34.5 36" fill="none" stroke-width="1.5"/></g><g stroke="#fff4dc" stroke-width="1.3" fill="none"><path d="M13 32 L1 30 M13 34 L2 36 M43 32 L55 30 M43 34 L54 36"/></g>')
+
 static func torso(tint: Color, band: Color, outfit := 0, skin := 1) -> Texture2D:
 	var key := "torso%d.%d%s%s" % [outfit, skin, tint.to_html(false), band.to_html(false)]
 	if _cache.has(key):
@@ -115,6 +119,7 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 	var style := Wardrobe.pants_style(look.pants, tint)
 	var trousers: Color = style[0] * flash
 	var skin: Color = Wardrobe.SKINS[look.skin] * flash
+	var cat: bool = look.get("cat", false)
 	var sleeve := tint * flash
 	if jet:
 		c.draw_set_transform_matrix(base)
@@ -122,6 +127,13 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 		var nozzle := Vector2(-f * 13, 10 + bob)
 		c.draw_colored_polygon(PackedVector2Array([nozzle + Vector2(-7, 0), nozzle + Vector2(7, 0), nozzle + Vector2(0, flick)]), Color("#ff8a2a"))
 		c.draw_colored_polygon(PackedVector2Array([nozzle + Vector2(-3.5, 0), nozzle + Vector2(3.5, 0), nozzle + Vector2(0, flick * 0.6)]), Color("#fff2a8"))
+	if cat: # a swishing tail behind the pack
+		c.draw_set_transform_matrix(base)
+		var sway := sin(clock * 3.0 + pos.x * 0.01) * 5.0
+		var tail := PackedVector2Array([Vector2(-f * 6, 12 + bob), Vector2(-f * 19, 14 + bob), Vector2(-f * 31, 4 + bob + sway * 0.3), Vector2(-f * 30 - sway * f, -12 + bob)])
+		c.draw_polyline(tail, INK, 8.5, true)
+		c.draw_polyline(tail, Color("#f0903a") * flash, 5.5, true)
+		c.draw_circle(tail[3], 3.4, Color("#fff1dc") * flash)
 	_part(c, base, Vector2(-f * 13, -4 + bob), lean * 0.6, f, pack(), Vector2(10, 17), flash)
 	# legs: stride on the ground, trail behind in the air
 	for i in [0, 1]:
@@ -145,7 +157,7 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 			c.draw_circle(knee.lerp(foot, 0.45), 1.8, Color("#a89a66") * flash)
 		_part(c, base, foot, 0.0, f, boot(look.shoes, look.skin), Vector2(7, 6), flash)
 	_part(c, base, Vector2(0, -1 + bob), lean, f, torso(tint, band, look.outfit, look.skin), Vector2(15, 14), flash)
-	_part(c, base, Vector2(f * 1.5 + lean * 10.0, -21 + bob), clampf(aim.y * 0.22, -0.25, 0.25) * f, f, head(tint, band, look), Vector2(28, 37), flash)
+	_part(c, base, Vector2(f * 1.5 + lean * 10.0, -21 + bob), clampf(aim.y * 0.22, -0.25, 0.25) * f, f, cat_head() if cat else head(tint, band, look), Vector2(28, 37), flash)
 	# gun and arms follow the aim
 	if weapon < 0:
 		c.draw_set_transform_matrix(base)

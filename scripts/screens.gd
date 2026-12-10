@@ -175,6 +175,7 @@ static func wardrobe(app: Node, back: Callable, category := 0) -> void:
 	var model: Control = app.Portrait.new()
 	model.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	model.accent = accent
+	model.hero = profile.hero
 	model.look = profile.look
 	model.k = 3.6
 	model.weapon = -1

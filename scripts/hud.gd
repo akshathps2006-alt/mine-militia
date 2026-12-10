@@ -47,6 +47,7 @@ static func default_layout(area: Vector2) -> Dictionary:
 		"reload": [Vector2(w - 300, h - 300), 38.0],
 		"power": [Vector2(w - 60, h - 420), 44.0],
 		"take": [Vector2(w * 0.5, h - 90), 48.0],
+		"jump": [Vector2(w * 0.5, h - 200), 62.0],
 		"move": [Vector2(170, h - 150), STICK_RADIUS],
 		"aim": [Vector2(w - 190, h - 140), STICK_RADIUS],
 	}
@@ -73,6 +74,8 @@ func _buttons() -> Dictionary:
 	list["scope"] = all.scope
 	if s != null and s.alive and game.punch_target(s) != null:
 		list["punch"] = all.punch
+	if s != null and s.alive and s.aboard:
+		list["jump"] = all.jump
 	if use_touch:
 		for key in ["grenade", "type", "swap", "reload", "power"]:
 			list[key] = all[key]
@@ -124,6 +127,7 @@ func _input(event: InputEvent) -> void:
 			KEY_F: _action("take")
 			KEY_V: _action("punch")
 			KEY_C: _action("scope")
+			KEY_J: _action("jump")
 
 func _hit(p: Vector2) -> String:
 	var list := _buttons()
@@ -177,6 +181,7 @@ func _action(key: String) -> void:
 		"reload": game.start_reload(s)
 		"power": game.use_power(s)
 		"take": game.request_swap_pickup()
+		"jump": game.player_jump()
 		"punch": game.try_punch(s)
 		"scope": game.cycle_scope()
 
@@ -279,7 +284,12 @@ func _draw() -> void:
 	_text(Vector2(20, 128), "%s: %s" % [hero.ability, "READY" if s.power_cd <= 0.0 else "%ds" % int(ceil(s.power_cd))], 14, hero.color)
 
 	var head := ""
-	if game.mode == Data.SURVIVAL:
+	if game.royale:
+		var zone := "ZONE IN %ds" % int(ceil(game.zone_timer)) if game.zone_phase < 0 else ("SHRINKING %ds" % int(ceil(game.zone_timer)) if game.zone_shrinking else "NEXT SHRINK %ds" % int(ceil(game.zone_timer)))
+		if game.zone_phase >= Data.ROYALE_PHASES.size():
+			zone = "FINAL ZONE"
+		head = "ALIVE %d    KILLS %d    %s" % [game.alive_count, s.kills, zone]
+	elif game.mode == Data.SURVIVAL:
 		head = "WAVE %d    ENEMIES %d    LIVES %d    KILLS %d" % [maxi(1, game.wave), game.enemies_left, maxi(0, game.lives), s.kills]
 	else:
 		var t := int(ceil(game.time_left))
@@ -292,7 +302,15 @@ func _draw() -> void:
 		_text(Vector2(w - 430, 94 + i * 20), game.feed[i].text, 14, Color("#f2ead5"), 410, HORIZONTAL_ALIGNMENT_RIGHT)
 	if game.banner_time > 0.0:
 		_text(Vector2(0, h * 0.24), game.banner, 30, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
-	if not s.alive and not game.over:
+	if game.royale and s.aboard:
+		_text(Vector2(0, h * 0.34), "PRESS JUMP WHEN YOU ARE OVER THE SPOT YOU WANT", 24, Color("#ffffff"), w, HORIZONTAL_ALIGNMENT_CENTER)
+	elif game.royale and s.alive and not game.over and not game._in_zone(s.pos.x) and game.zone_phase >= 0:
+		_vignette(0.3 + 0.1 * sin(game.clock * 6.0), Color("#2a5bff"))
+		_text(Vector2(0, h * 0.34), "OUTSIDE THE SAFE ZONE  -%d HP/s  •  RUN %s" % [int(game._zone_dps()), "RIGHT" if s.pos.x < game.zone_l else "LEFT"], 24, Color("#9fc4ff"), w, HORIZONTAL_ALIGNMENT_CENTER)
+	if game.royale and not s.alive and not game.over:
+		var watched = game.soldiers.get(game.spectate)
+		_text(Vector2(0, h * 0.45), "SPECTATING %s" % (watched.name.to_upper() if watched != null else ""), 30, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
+	elif not s.alive and not game.over:
 		var msg := "RESPAWNING IN %d" % int(ceil(maxf(0.0, s.respawn))) if game.is_authority() else "RESPAWNING..."
 		_text(Vector2(0, h * 0.45), msg, 34, Color("#ffb36d"), w, HORIZONTAL_ALIGNMENT_CENTER)
 	_minimap(Vector2(w * 0.5 - 90, 44))
@@ -337,12 +355,12 @@ static func draw_button(c: CanvasItem, key: String, at: Vector2, r: float, alpha
 		else:
 			c.draw_texture_rect(Art.fist_icon(), Rect2(at - Vector2(r, r) * 0.66, Vector2(r, r) * 1.32), false, rim)
 		return
-	var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d")}[key]
+	var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d"), "jump": Color("#ffd23f")}[key]
 	c.draw_circle(at, r, Color(0.06, 0.09, 0.13, 0.55 * alpha))
 	c.draw_circle(at, r * 0.82, Color(accent, (0.28 if enabled else 0.08) * alpha))
 	c.draw_arc(at, r, 0.0, TAU, 40, Color(accent, (0.9 if enabled else 0.3) * alpha), 4.0, true)
-	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP"}[key]
-	_label_on(c, at + Vector2(-r, 6), label, 15, Color(1, 1, 1, (1.0 if enabled else 0.4) * alpha), r * 2.0)
+	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP", "jump": "JUMP"}[key]
+	_label_on(c, at + Vector2(-r, 6), label, 15 if label.length() <= 9 else (11 if label.length() <= 12 else 9), Color(1, 1, 1, (1.0 if enabled else 0.4) * alpha), r * 2.0)
 
 static func draw_stick(c: CanvasItem, origin: Vector2, value: Vector2, color: Color, hint: String, alpha := 1.0) -> void:
 	var is_aim := color == Color("#ffd9a8")
@@ -364,6 +382,9 @@ static func draw_stick(c: CanvasItem, origin: Vector2, value: Vector2, color: Co
 	_label_on(c, origin + Vector2(-100, STICK_RADIUS + 18), hint, 11, Color(1, 1, 1, 0.6 * alpha), 200.0)
 
 func _minimap(at: Vector2) -> void:
+	if game.royale:
+		_royale_map(Vector2(size.x * 0.5 - 200.0, 44.0))
+		return
 	var k := minf(180.0 / game.world.x, 118.0 / game.world.y)
 	at.x += (180.0 - game.world.x * k) * 0.5
 	draw_rect(Rect2(at, game.world * k), Color(0.02, 0.04, 0.06, 0.55))
@@ -374,3 +395,34 @@ func _minimap(at: Vector2) -> void:
 		if s.alive and (not s.hidden() or not game.enemies(mine, s)):
 			var color := Color.WHITE if s == mine else (Color("#ee6a55") if game.enemies(mine, s) else Color("#5cc8ff"))
 			draw_circle(at + s.pos * k, 3.0, color)
+
+
+## Battle royale map: the island's outline with the safe zone, danger zones and drops.
+func _royale_map(at: Vector2) -> void:
+	var width := 400.0
+	var height := 74.0
+	var k: float = width / game.world.x
+	draw_rect(Rect2(at, Vector2(width, height)), Color(0.02, 0.07, 0.14, 0.7))
+	draw_rect(Rect2(at + Vector2(0, height * 0.76), Vector2(width, height * 0.24)), Color(0.1, 0.4, 0.7, 0.6))
+	var ground := PackedVector2Array()
+	for i in range(0, game.terrain.size(), 8):
+		ground.append(at + Vector2(i * 20.0 * k, clampf(game.terrain[i] / game.world.y, 0.0, 1.0) * height))
+	if ground.size() > 1:
+		draw_polyline(ground, Color("#7acb45"), 2.0)
+	draw_rect(Rect2(at, Vector2(game.zone_l * k, height)), Color(0.2, 0.4, 1.0, 0.4))
+	draw_rect(Rect2(at + Vector2(game.zone_r * k, 0), Vector2((game.world.x - game.zone_r) * k, height)), Color(0.2, 0.4, 1.0, 0.4))
+	if game.zone_phase >= 0 and not game.zone_shrinking:
+		draw_rect(Rect2(at + Vector2(game.zone_to.x * k, 0), Vector2((game.zone_to.y - game.zone_to.x) * k, height)), Color(1, 1, 1, 0.9), false, 1.5)
+	for r in game.reds:
+		draw_rect(Rect2(at + Vector2(r.x0 * k, 0), Vector2((r.x1 - r.x0) * k, height)), Color(1, 0.15, 0.1, 0.5))
+	for d in game.drops:
+		draw_circle(at + Vector2(d.x * k, 6.0), 4.0, Color("#ffd34a"))
+	for p in game.pickups:
+		if p.kind is int and p.kind in [Data.AWM, Data.LASER] and p.get("once", false) == true and p.pos.y < game.world.y:
+			pass
+	if game.plane_x < game.world.x:
+		draw_rect(Rect2(at + Vector2(game.plane_x * k - 4.0, 4.0), Vector2(9, 4)), Color.WHITE)
+	var mine = game.me()
+	var focus = game._camera_target()
+	if focus != null:
+		draw_circle(at + Vector2(focus.pos.x * k, clampf(focus.pos.y / game.world.y, 0.0, 1.0) * height), 3.5, Color("#ffe14d"))

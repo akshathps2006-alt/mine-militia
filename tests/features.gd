@@ -69,7 +69,7 @@ func _run() -> void:
 	check(not p[1].hidden(), "leaving the grass shows you")
 
 	# bottomless map
-	var keep: int = Data.MAPS.size() - 1
+	var keep: int = 4
 	p = setup(keep)
 	check(game.falls and game.world.x >= 4000 and game.world.y >= 2800, "SKYFALL KEEP is big and has no floor")
 	p[0].pos = Vector2(800, game.world.y - 40)

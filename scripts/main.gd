@@ -9,7 +9,7 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Screens := preload("res://scripts/screens.gd")
 
-const VERSION := "4.4"
+const VERSION := "4.5"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -44,6 +44,7 @@ class MenuArt extends Control:
 class Portrait extends Control:
 	var accent := Color.WHITE
 	var look := {}
+	var hero := -1
 	var weapon := 1
 	var k := 3.0
 	var head_only := false # zoom in for wardrobe thumbnails
@@ -55,13 +56,18 @@ class Portrait extends Control:
 			at = size * 0.5 + Vector2(0, -focus * k)
 		if not head_only and focus == 0.0:
 			draw_texture_rect(Art.puff(), Rect2(size * 0.5 + Vector2(-30 * k, 28 * k - 4), Vector2(60 * k, 10 * k)), false, Color(0, 0, 0, 0.55))
-		Art.soldier(self, at, Vector2(1, -0.08).normalized(), tint, Color("#f2c94c"), weapon, look, 0.0, false, 0.0 if head_only else Time.get_ticks_msec() * 0.001, k)
+		var shown := look
+		if hero == Data.AVA:
+			shown = look.duplicate()
+			shown.cat = true
+			shown.skin = 5
+		Art.soldier(self, at, Vector2(1, -0.08).normalized(), tint, Color("#f2c94c"), weapon, shown, 0.0, false, 0.0 if head_only else Time.get_ticks_msec() * 0.001, k)
 	func _process(_delta: float) -> void:
 		if not head_only:
 			queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
-	"look": {}, "music": true, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
+	"look": {}, "lan_mode": 0, "music": true, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
 var game: Node2D
 var hud: Control
 var sfx: Node
@@ -258,8 +264,9 @@ func _column(parent: Node) -> VBoxContainer:
 	parent.add_child(c)
 	return c
 
+## Maps for every mode except battle royale, which has its own island.
 func _map_names() -> Array:
-	return Data.MAPS.map(func(m): return m.name)
+	return Data.MAPS.filter(func(m): return not m.get("royale", false)).map(func(m): return m.name)
 
 # ---------------------------------------------------------------- names and heroes
 
@@ -309,14 +316,17 @@ func show_title() -> void:
 			found = path
 			break
 	if found != "":
-		var pic := TextureRect.new()
-		pic.texture = load(found)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		screen.add_child(pic)
-		screen.move_child(pic, 0)
+		# a dimmed copy fills the screen, the picture itself is shown whole in front of it
+		for fit in [false, true]:
+			var pic := TextureRect.new()
+			pic.texture = load(found)
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if fit else TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			pic.modulate = Color.WHITE if fit else Color(0.28, 0.28, 0.32)
+			pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			screen.add_child(pic)
+			screen.move_child(pic, 0 if not fit else 1)
 	else:
 		root.alignment = BoxContainer.ALIGNMENT_CENTER
 		var title := _label(root, "MINE MILITIA", 78, Color("#ffd23f"))
@@ -367,7 +377,7 @@ func show_heroes(back: Callable) -> void:
 	var root := _new_screen("heroes")
 	_label(root, "CHOOSE YOUR HERO", 30, Color("#ffd23f"))
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 5
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
@@ -388,6 +398,7 @@ func show_heroes(back: Callable) -> void:
 		portrait.custom_minimum_size = Vector2(100, 0)
 		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		portrait.accent = hero.color
+		portrait.hero = i
 		portrait.look = profile.look
 		portrait.k = 1.5
 		row.add_child(portrait)
@@ -415,6 +426,7 @@ func show_home() -> void:
 	portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	portrait.custom_minimum_size = Vector2(0, 190)
 	portrait.accent = Data.HEROES[profile.hero].color
+	portrait.hero = profile.hero
 	portrait.look = profile.look
 	left.add_child(portrait)
 	_label(left, "YOUR NAME", 13, Color("#ffd23f"))
@@ -443,14 +455,14 @@ func _entry(id: int, info: Dictionary, team: int) -> Dictionary:
 	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": info.look, "bot": false}
 
 ## Adds bots until there are `total` soldiers, balancing the two teams.
-func _add_bots(roster: Array, total: int) -> void:
+func _add_bots(roster: Array, total: int, royale := false) -> void:
 	var used: Array = roster.map(func(e): return e.name.to_lower())
-	var names: Array = Data.BOT_NAMES.filter(func(n: String): return not used.has(n.to_lower()))
+	var names: Array = (Data.BOT_NAMES + Data.EXTRA_BOT_NAMES).filter(func(n: String): return not used.has(n.to_lower()))
 	names.shuffle()
 	var id := -1
 	while roster.size() < total:
 		var blue := roster.filter(func(e): return e.team == 0).size()
-		roster.append({"id": id, "name": names[(-id - 1) % names.size()], "team": 0 if blue * 2 <= roster.size() else 1, "hero": randi() % Data.HEROES.size(), "look": Wardrobe.random_look(), "bot": true})
+		roster.append({"id": id, "name": names[(-id - 1) % names.size()], "team": 0 if blue * 2 <= roster.size() else 1, "hero": randi() % Data.HEROES.size(), "look": Wardrobe.random_look(), "bot": true, "tier": randi() % Data.ROYALE_TIERS.size() if royale else -1})
 		id -= 1
 
 func start_solo(mode: int) -> void:
@@ -505,6 +517,8 @@ func _show_pause() -> void:
 
 func _on_match_ended(result: Dictionary) -> void:
 	profile.xp += result.kills * 10
+	if result.mode == Data.ROYALE:
+		profile.xp += maxi(0, 31 - result.place) * 3
 	if result.mode == Data.SURVIVAL:
 		profile.xp += result.wave * 15
 		profile.best_wave = maxi(profile.best_wave, result.wave)
@@ -519,6 +533,9 @@ func _on_match_ended(result: Dictionary) -> void:
 	elif result.mode == Data.TEAM:
 		_label(root, "BLUE %d  -  %d RED" % [result.teams[0], result.teams[1]], 22)
 	for r in result.rows:
+		if result.mode == Data.ROYALE:
+			_label(root, "#%d   %s     %d kills" % [r.place, r.name, r.kills], 18, Color("#8fe0ff") if r.me else Color("#dbe3ee"))
+			continue
 		var team_tag := ("[BLUE] " if r.team == 0 else "[RED] ") if result.mode == Data.TEAM else ""
 		_label(root, "%s%s     %d kills     %d deaths" % [team_tag, r.name, r.kills, r.deaths], 18, Color("#8fe0ff") if r.me else Color("#dbe3ee"))
 	var row := _row(root)
@@ -573,7 +590,7 @@ func show_lobby() -> void:
 	_button(controls, "SWITCH TEAM", func(): _change_me("team"))
 	if hosting:
 		var opts := _row(root)
-		_cycle(opts, "MODE", "mode", ["DEATHMATCH", "TEAMS"])
+		_cycle(opts, "MODE", "lan_mode", ["DEATHMATCH", "TEAMS", "BATTLE ROYALE"])
 		_cycle(opts, "MAP", "map", _map_names())
 		var bots := _button(opts, "FILL BOTS: " + ("ON" if fill_bots else "OFF"), func(): pass)
 		bots.pressed.connect(func():
@@ -740,9 +757,19 @@ func start_online_match() -> void:
 	var roster: Array = []
 	for id in lobby:
 		roster.append(_entry(id, lobby[id], lobby[id].team))
-	if fill_bots:
+	var royale: bool = profile.lan_mode == 2
+	if royale:
+		_add_bots(roster, maxi(Data.ROYALE_PLAYERS, roster.size()), true)
+	elif fill_bots:
 		_add_bots(roster, maxi(6, roster.size()))
 	var cfg := {"mode": profile.mode, "map": profile.map, "difficulty": profile.difficulty, "online": true, "roster": roster}
+	if profile.lan_mode == 1:
+		cfg.mode = Data.TEAM
+	elif profile.lan_mode == 0:
+		cfg.mode = Data.DEATHMATCH
+	if royale:
+		cfg.mode = Data.ROYALE
+		cfg.map = Data.ROYALE_MAP
 	for id in multiplayer.get_peers():
 		if lobby.has(id):
 			net_begin.rpc_id(id, cfg)

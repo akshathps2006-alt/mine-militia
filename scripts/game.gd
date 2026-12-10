@@ -10,6 +10,7 @@ const Data := preload("res://scripts/data.gd")
 const Art := preload("res://scripts/art.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Scenery := preload("res://scripts/scenery.gd")
+const Royale := preload("res://scripts/royale.gd")
 
 const HALF := Vector2(13, 28)
 const GRAVITY := 1300.0
@@ -80,6 +81,16 @@ class Soldier:
 	var refuel := false
 	var net_pos := Vector2.ZERO
 	var gun_cd := 0.0 # host-side fire-rate check for remote players
+	# battle royale
+	var tier := -1 # bot brain: index into Data.ROYALE_TIERS
+	var aboard := false # still on the plane
+	var chute := false # gliding down
+	var place := 0
+	var goal := Vector2.ZERO
+	var jump_x := 0.0
+	var swim := false
+	var cat_look := {}
+	var blocked := 0.0
 
 	func weapon() -> int:
 		return slots[slot]
@@ -119,6 +130,32 @@ var bushes: Array = []
 var falls := false # no floor: leaving the bottom wraps to the top
 var scope := 1
 var walls: Array[Dictionary] = [] # ice walls: {id, rect, hp, life}
+var royale := false
+var terrain := PackedFloat32Array() # battle royale ground height every Royale.STEP pixels
+var houses: Array = [] # rooms where soldiers cannot be seen from outside
+var _buckets := {} # column -> solids near it (battle royale only)
+const BUCKET := 400.0
+var br_clock := 0.0
+var plane_x := 0.0
+var zone_l := 0.0 # safe zone, left and right edge
+var zone_r := 12000.0
+var zone_from := Vector2.ZERO
+var zone_to := Vector2.ZERO
+var zone_phase := -1
+var zone_timer := 0.0
+var zone_shrinking := false
+var reds: Array[Dictionary] = [] # danger zones: {x0, x1, age, warn, seed, next}
+var missiles: Array[Dictionary] = []
+var drops: Array[Dictionary] = [] # air drops falling: {x, y, land, uid}
+var pools: Array[Dictionary] = [] # Ava's fire: {pos, life, bases, delay, owner, from}
+var red_times: Array = []
+var drop_times: Array = []
+var alive_count := 0
+var _royale_tick := 0.0
+var _zone_hurt := 0.0
+var overlay: Node2D
+var spectate := 0
+var _net_zone := Vector2(0, 12000)
 var beams: Array[Dictionary] = [] # laser beams being shown
 var bush_burn: Array[float] = [] # seconds until each hiding bush grows back
 var _zone_count := 0
@@ -172,17 +209,19 @@ func _ready() -> void:
 	decals = Node2D.new()
 	actors = Node2D.new()
 	glow = Node2D.new() # additive layer for light
+	overlay = Node2D.new() # water, zone and sky objects in front of the soldiers
 	camera = Camera2D.new()
 	var additive := CanvasItemMaterial.new()
 	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	glow.material = additive
-	for n in [scenery, decals, actors, glow, camera]:
+	for n in [scenery, decals, actors, overlay, glow, camera]:
 		add_child(n)
-	for n in [decals, actors, glow]:
+	for n in [decals, actors, overlay, glow]:
 		n.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	decals.draw.connect(_draw_decals)
 	actors.draw.connect(_draw_actors)
 	glow.draw.connect(_draw_glow)
+	overlay.draw.connect(_draw_overlay)
 	visible = false
 
 func is_authority() -> bool:
@@ -223,10 +262,26 @@ func start(cfg: Dictionary) -> void:
 	world = map.size
 	solids = map.solids.duplicate()
 	bushes = map.grass.duplicate()
+	royale = map.get("royale", false)
+	terrain = PackedFloat32Array()
+	houses = []
+	_buckets.clear()
+	reds.clear()
+	missiles.clear()
+	drops.clear()
+	spectate = 0
+	if royale:
+		var isle := Royale.island()
+		solids = isle.solids.duplicate()
+		bushes = isle.bushes.duplicate()
+		terrain = isle.heights
+		houses = isle.houses
+		_build_buckets()
 	bush_burn.clear()
 	for b in bushes:
 		bush_burn.append(0.0)
 	walls.clear()
+	pools.clear()
 	beams.clear()
 	_zone_count = 0
 	_wall_count = 0
@@ -242,9 +297,12 @@ func start(cfg: Dictionary) -> void:
 		s.net_pos = s.pos
 		s.protect = 1.5
 		index += 1
+	if royale:
+		_royale_setup()
 	if cfg.roster.size() > 0:
 		_next_bot_id = mini(-1, int(cfg.roster.map(func(e): return e.id).min()) - 1)
-	_build_nav()
+	if not royale:
+		_build_nav()
 	running = true
 	visible = true
 	camera.enabled = true
@@ -256,7 +314,10 @@ func start(cfg: Dictionary) -> void:
 	scenery.quality = quality
 	scenery.build(map_index, camera)
 	decals.queue_redraw()
-	_say("SURVIVE" if mode == Data.SURVIVAL else Data.MODE_NAMES[mode] + "  •  FIRST TO %d" % kill_limit, 2.5)
+	if royale:
+		_say("BATTLE ROYALE  •  JUMP FROM THE PLANE", 4.0)
+	else:
+		_say("SURVIVE" if mode == Data.SURVIVAL else Data.MODE_NAMES[mode] + "  •  FIRST TO %d" % kill_limit, 2.5)
 
 func stop() -> void:
 	running = false
@@ -272,6 +333,7 @@ func _add_soldier(entry: Dictionary) -> Soldier:
 	s.hero = entry.get("hero", 0)
 	s.look = Wardrobe.clean(entry.get("look"))
 	s.bot = entry.get("bot", false)
+	s.tier = entry.get("tier", -1)
 	if s.bot:
 		s.power_cd = randf_range(6.0, 20.0)
 	soldiers[s.id] = s
@@ -281,6 +343,8 @@ func remove_peer(id: int) -> void:
 	if soldiers.has(id) and is_authority():
 		_send_all("net_remove", [id])
 		net_remove(id)
+		if royale:
+			_check_royale_end()
 
 @rpc("authority", "call_remote", "reliable")
 func net_remove(id: int) -> void:
@@ -298,6 +362,12 @@ func _process(delta: float) -> void:
 	if paused and not online:
 		return
 	clock += delta
+	if royale:
+		br_clock += delta
+		plane_x = br_clock * Data.ROYALE_PLANE_SPEED
+		if not is_authority():
+			zone_l = lerpf(zone_l, _net_zone.x, minf(1.0, delta * 6.0))
+			zone_r = lerpf(zone_r, _net_zone.y, minf(1.0, delta * 6.0))
 	shake = maxf(0.0, shake - delta * 30.0)
 	banner_time = maxf(0.0, banner_time - delta)
 	for i in range(feed.size() - 1, -1, -1):
@@ -306,6 +376,17 @@ func _process(delta: float) -> void:
 			feed.remove_at(i)
 	for s: Soldier in soldiers.values():
 		_tick_timers(s, delta)
+		if s.aboard:
+			s.pos = _plane_pos()
+			s.net_pos = s.pos
+			s.vel = Vector2(Data.ROYALE_PLANE_SPEED, 0)
+			if s.bot and is_authority() and plane_x >= s.jump_x:
+				_host_jump(s)
+			elif is_authority() and plane_x >= world.x - 120.0:
+				_host_jump(s)
+			if s.id == my_id and s.alive and not over:
+				_control_player(s, delta)
+			continue
 		s.in_bush = s.alive and _bush_at(s.pos)
 		if s.id == my_id:
 			if s.alive and not over:
@@ -323,6 +404,8 @@ func _process(delta: float) -> void:
 		beams[i].life -= delta
 		if beams[i].life <= 0.0:
 			beams.remove_at(i)
+	if royale:
+		_update_royale_objects(delta)
 	_update_bullets(delta)
 	_update_grenades(delta)
 	_update_zones(delta)
@@ -337,6 +420,8 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	actors.queue_redraw()
 	glow.queue_redraw()
+	if royale:
+		overlay.queue_redraw()
 
 func _tick_timers(s: Soldier, delta: float) -> void:
 	s.fire_cd = maxf(0.0, s.fire_cd - delta)
@@ -369,6 +454,10 @@ func _tick_timers(s: Soldier, delta: float) -> void:
 
 func _control_player(s: Soldier, delta: float) -> void:
 	var inp: Dictionary = hud.read_input(get_global_mouse_position() - (s.pos + Vector2(0, -6)))
+	if s.aboard:
+		if inp.jet:
+			player_jump()
+		return
 	if inp.aim != Vector2.ZERO:
 		s.aim = inp.aim.normalized()
 	elif absf(inp.move) > 0.15:
@@ -388,8 +477,19 @@ func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 	if stuck:
 		speed = 0.0
 		jet = false
+	s.swim = royale and s.pos.y + HALF.y > Data.ROYALE_WATER + 8.0
+	if s.chute:
+		speed = Data.ROYALE_CHUTE_SPEED
+		jet = false
+	elif s.swim:
+		speed *= 0.5
 	s.vel.x = move_toward(s.vel.x, move * speed, 3200.0 * delta)
-	s.vel.y += GRAVITY * delta
+	s.vel.y += GRAVITY * delta * (0.18 if s.swim else 1.0)
+	if s.swim:
+		s.vel.y = clampf(s.vel.y, -170.0 if jet else -40.0, 110.0)
+		if jet:
+			s.vel.y = move_toward(s.vel.y, -170.0, 1400.0 * delta)
+		jet = false
 	s.jetting = jet and s.fuel > 0.0 and s.shock <= 0.0
 	if s.jetting:
 		s.vel.y = maxf(s.vel.y - JET_ACCEL * delta, -JET_MAX)
@@ -400,6 +500,8 @@ func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 		# on a bottomless map the jetpack refills faster in mid-air
 		s.fuel = minf(100.0, s.fuel + (38.0 if s.grounded else (28.0 if falls else 16.0)) * delta)
 	s.vel.y = minf(s.vel.y, 700.0 if falls else 900.0)
+	if s.chute:
+		s.vel.y = minf(s.vel.y, Data.ROYALE_CHUTE_FALL)
 	if pull != Vector2.ZERO:
 		s.vel.y *= 0.9
 	_collide(s, delta)
@@ -408,14 +510,27 @@ func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 
 ## Axis-separated box collision against the map's solid blocks.
 func _collide(s: Soldier, delta: float) -> void:
+	var old_x := s.pos.x
 	s.pos.x = clampf(s.pos.x + s.vel.x * delta, HALF.x, world.x - HALF.x)
-	for r: Rect2 in solids:
+	for r: Rect2 in _near(s.pos.x):
 		if _box(s.pos).intersects(r):
 			s.pos.x = r.position.x - HALF.x if s.vel.x > 0.0 else r.end.x + HALF.x
 			s.vel.x = 0.0
+	if royale: # walk up gentle slopes, stop at cliffs
+		var rise := s.pos.y + HALF.y - _surface(s.pos.x)
+		if rise > 0.0:
+			if rise <= 16.0:
+				s.pos.y -= rise
+			else:
+				s.pos.x = old_x
+				s.vel.x = 0.0
+				var rise2 := s.pos.y + HALF.y - _surface(s.pos.x)
+				if rise2 > 0.0:
+					s.pos.y -= rise2
+	var was_grounded := s.grounded
 	s.grounded = false
 	s.pos.y += s.vel.y * delta
-	for r: Rect2 in solids:
+	for r: Rect2 in _near(s.pos.x):
 		if _box(s.pos).intersects(r):
 			if s.vel.y > 0.0:
 				s.pos.y = r.position.y - HALF.y
@@ -423,6 +538,21 @@ func _collide(s: Soldier, delta: float) -> void:
 			else:
 				s.pos.y = r.end.y + HALF.y
 			s.vel.y = 0.0
+	if royale:
+		var ground := _surface(s.pos.x)
+		var feet := s.pos.y + HALF.y
+		if feet >= ground and s.vel.y >= 0.0:
+			s.pos.y = ground - HALF.y
+			s.vel.y = 0.0
+			s.grounded = true
+		elif feet > ground:
+			s.pos.y = ground - HALF.y
+		elif was_grounded and s.vel.y >= 0.0 and ground - feet <= 14.0 and not s.jetting:
+			s.pos.y = ground - HALF.y # follow the slope downhill
+			s.vel.y = 0.0
+			s.grounded = true
+		if s.grounded:
+			s.chute = false
 	if s.pos.y < HALF.y + 12.0:
 		s.pos.y = HALF.y + 12.0
 		s.vel.y = maxf(0.0, s.vel.y)
@@ -430,6 +560,12 @@ func _collide(s: Soldier, delta: float) -> void:
 		s.pos.y = HALF.y + 13.0
 
 func _bush_at(p: Vector2) -> bool:
+	if royale:
+		for room: Rect2 in houses:
+			if room.has_point(p):
+				return true
+		if p.x < 0.0:
+			return false
 	for i in range(bushes.size()):
 		var b: Vector2 = bushes[i]
 		if bush_burn[i] <= 0.0 and absf(p.x - b.x) < 30.0 and absf(p.y + HALF.y - b.y) < 22.0:
@@ -465,17 +601,40 @@ func _push(s: Soldier, offset: Vector2) -> void:
 		var next: Vector2 = s.pos + axis
 		if next.x < HALF.x or next.x > world.x - HALF.x or next.y < HALF.y + 12.0 or next.y > world.y - HALF.y:
 			continue
-		if not solids.any(func(r: Rect2): return _box(next).intersects(r)):
+		var box := _box(next)
+		if not _near(next.x).any(func(r: Rect2): return box.intersects(r)) and not (royale and next.y + HALF.y > _surface(next.x)):
 			s.pos = next
 
 func _box(p: Vector2) -> Rect2:
 	return Rect2(p - HALF, HALF * 2.0)
 
 func solid_at(p: Vector2) -> bool:
-	for r: Rect2 in solids:
+	if royale and p.y >= Royale.ground(terrain, p.x):
+		return true
+	for r: Rect2 in _near(p.x):
 		if r.has_point(p):
 			return true
 	return false
+
+const _NONE: Array = []
+
+## Solids that could touch something at this x. A big island has hundreds, so they are bucketed.
+func _near(x: float) -> Array:
+	if _buckets.is_empty():
+		return solids
+	return _buckets.get(clampi(int(x / BUCKET), 0, int(world.x / BUCKET)), _NONE)
+
+func _build_buckets() -> void:
+	_buckets.clear()
+	for r: Rect2 in solids:
+		for col in range(maxi(0, int((r.position.x - 40.0) / BUCKET)), int((r.end.x + 40.0) / BUCKET) + 1):
+			if not _buckets.has(col):
+				_buckets[col] = []
+			_buckets[col].append(r)
+
+## Highest ground within the width of a soldier standing at x.
+func _surface(x: float) -> float:
+	return minf(Royale.ground(terrain, x), minf(Royale.ground(terrain, x - 9.0), Royale.ground(terrain, x + 9.0)))
 
 func line_clear(a: Vector2, b: Vector2) -> bool:
 	var steps := int(a.distance_to(b) / 20.0) + 1
@@ -484,10 +643,16 @@ func line_clear(a: Vector2, b: Vector2) -> bool:
 			return false
 	return true
 
+## Difficulty settings of a bot: battle royale bots carry their own tier.
+func _diff(s: Soldier) -> Dictionary:
+	if s != null and s.tier >= 0:
+		return Data.ROYALE_TIERS[s.tier]
+	return Data.DIFFICULTY[difficulty]
+
 func enemies(a: Soldier, b: Soldier) -> bool:
 	if a.id == b.id:
 		return false
-	return mode == Data.DEATHMATCH or a.team != b.team
+	return mode == Data.DEATHMATCH or mode == Data.ROYALE or a.team != b.team
 
 # ---------------------------------------------------------------- actions
 
@@ -503,7 +668,7 @@ func try_fire(s: Soldier) -> void:
 	s.protect = 0.0
 	s.fire_cd = data.delay * (0.65 if s.boost > 0.0 else 1.0)
 	if s.bot:
-		s.fire_cd *= Data.DIFFICULTY[difficulty].fire_scale
+		s.fire_cd *= _diff(s).fire_scale
 	var origin := s.pos + Vector2(0, -6)
 	var seed_value := randi()
 	_spawn_shot(s.id, origin, s.aim, w, seed_value)
@@ -543,7 +708,7 @@ func _spawn_stream(owner_id: int, origin: Vector2, dir: Vector2, w: int) -> void
 	var shooter: Soldier = soldiers.get(owner_id)
 	var scale := 1.0
 	if shooter != null and shooter.bot:
-		scale = Data.DIFFICULTY[difficulty].damage_scale
+		scale = _diff(shooter).damage_scale
 	_stream_tick += 1
 	if _stream_tick % 4 == 0:
 		_sound("flame" if data.stream == 1 else "laser", origin)
@@ -720,7 +885,7 @@ func _resolve_punch(s: Soldier, dir: Vector2, reach: float) -> void:
 		return
 	var damage := Data.PUNCH_DAMAGE
 	if s.bot:
-		damage *= Data.DIFFICULTY[difficulty].damage_scale
+		damage *= _diff(s).damage_scale
 	var at: Vector2 = best.pos + Vector2(0, -8)
 	_spark(at, Color("#fff3b0"), 10)
 	_sound("punch", at)
@@ -798,6 +963,7 @@ func _apply_power(s: Soldier, origin: Vector2, dir: Vector2) -> void:
 		Data.LUKE: s.ring = Data.RING_TIME
 		Data.INVI: s.vanish = Data.VANISH_TIME
 		Data.GON: orbs.append({"pos": origin + dir * 24.0, "vel": dir * 850.0, "owner": s.id, "life": 1.1})
+		Data.AVA: _throw_alcohol(s, origin, dir)
 	_fx("ring", s.pos, Vector2.ZERO, 0.35, Data.HEROES[s.hero].color, 60.0)
 	if s.hero in [Data.WU, Data.INVI]:
 		for i in range(10):
@@ -863,6 +1029,16 @@ func _update_effects(delta: float) -> void:
 			for other: Soldier in soldiers.values():
 				if other.alive and not enemies(s, other) and s.pos.distance_to(other.pos) < Data.RING_RADIUS:
 					other.hp = minf(other.max_hp, other.hp + Data.RING_HEAL * delta)
+	for pool in pools:
+		if pool.age < pool.delay:
+			continue
+		var owner_p: Soldier = soldiers.get(pool.owner)
+		_burn_near(pool.pos, Data.AVA_FLAME_HALF + 30.0)
+		for other: Soldier in soldiers.values():
+			if not other.alive or other.aboard or (owner_p != null and not enemies(owner_p, other)):
+				continue
+			if absf(other.pos.x - pool.pos.x) < Data.AVA_FLAME_HALF and other.pos.y > pool.pos.y - Data.AVA_FLAME_HEIGHT - 30.0 and other.pos.y < pool.pos.y + 60.0:
+				_drain(other, Data.AVA_FLAME_DAMAGE * delta, pool.owner, "ALCOHOL FIRE")
 	for w in walls.duplicate():
 		w.life -= delta
 		if w.life <= 0.0:
@@ -954,7 +1130,7 @@ func _update_bullets(delta: float) -> void:
 				dead = true
 				break
 			for s: Soldier in soldiers.values():
-				if not s.alive or s.id == b.owner or (shooter != null and not enemies(shooter, s)):
+				if not s.alive or s.aboard or s.id == b.owner or (shooter != null and not enemies(shooter, s)):
 					continue
 				var half := Vector2(15, 34) * (1.4 if s.boss else 1.0)
 				if Rect2(s.pos - half - Vector2(0, 5), half * 2.0).has_point(b.pos):
@@ -963,7 +1139,7 @@ func _update_bullets(delta: float) -> void:
 					if b.weapon != Data.ROCKET and is_authority():
 						var damage: float = Data.WEAPONS[b.weapon].damage
 						if shooter != null and shooter.bot:
-							damage *= Data.DIFFICULTY[difficulty].damage_scale
+							damage *= _diff(shooter).damage_scale
 						damage_soldier(s, damage, b.owner, Data.WEAPONS[b.weapon].name)
 					break
 		if dead:
@@ -1159,6 +1335,9 @@ func _explode(at: Vector2, owner_id: int, damage: float, label: String) -> void:
 	var mine := me()
 	if mine != null:
 		shake = maxf(shake, 16.0 * clampf(1.0 - mine.pos.distance_to(at) / 700.0, 0.0, 1.0))
+	_blast_damage(at, owner_id, damage, label)
+
+func _blast_damage(at: Vector2, owner_id: int, damage: float, label: String) -> void:
 	if not is_authority() or over:
 		return
 	for w in walls.duplicate():
@@ -1175,13 +1354,13 @@ func _explode(at: Vector2, owner_id: int, damage: float, label: String) -> void:
 		elif shooter != null and not enemies(shooter, s):
 			continue
 		elif shooter != null and shooter.bot:
-			amount *= Data.DIFFICULTY[difficulty].damage_scale
+			amount *= _diff(shooter).damage_scale
 		damage_soldier(s, amount, owner_id, label)
 
 # ---------------------------------------------------------------- rules (authority)
 
 func damage_soldier(s: Soldier, amount: float, attacker: int, label: String) -> void:
-	if not s.alive or s.protect > 0.0 or over:
+	if not s.alive or s.protect > 0.0 or over or s.aboard:
 		return
 	if s.shield > 0.0:
 		amount *= 0.2
@@ -1218,6 +1397,18 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 	s.clear_status()
 	s.deaths += 1
 	s.respawn = 3.0
+	if royale:
+		s.respawn = 0.0
+		s.chute = false
+		s.place = soldiers.values().filter(func(o: Soldier): return o.alive).size() + 1
+		alive_count = s.place - 1
+		for w in s.slots:
+			if w != Data.PISTOL:
+				pickups.append({"pos": _drop_spot(s.pos) + Vector2(w * 9 - 40, 0), "kind": w, "timer": 0.0, "once": true})
+		if s.grenades > 0:
+			pickups.append({"pos": _drop_spot(s.pos) + Vector2(36, 0), "kind": "grenade", "timer": 0.0, "once": true})
+		if s.id == my_id:
+			_say("ELIMINATED  •  #%d  •  SPECTATING" % s.place, 4.0)
 	var killer: Soldier = soldiers.get(attacker_id)
 	if killer != null and killer != s:
 		killer.kills += 1
@@ -1231,7 +1422,7 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 	_spark(s.pos, Color("#ffcf5c"), 14)
 	var look := _look(s)
 	var shoe := Art.boot(s.look.shoes, s.look.skin)
-	var parts := [Art.head(look[0], look[1], s.look), Art.torso(look[0], look[1], s.look.outfit, s.look.skin), Art.pack(), shoe, shoe, Art.gun_texture(s.weapon())]
+	var parts := [Art.cat_head() if s.hero == Data.AVA else Art.head(look[0], look[1], s.look), Art.torso(look[0], look[1], s.look.outfit, s.look.skin), Art.pack(), shoe, shoe, Art.gun_texture(s.weapon())]
 	for i in range(parts.size()):
 		_fx("part", s.pos + Vector2(0, -18 + i * 6), Vector2(randf_range(-190, 190), randf_range(-480, -200)), 1.4, Color.WHITE, randf_range(-11, 11))
 		fx[-1].tex = parts[i]
@@ -1251,6 +1442,11 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 
 ## Where a dropped item comes to rest: on bottomless maps, the ledge below.
 func _drop_spot(at: Vector2) -> Vector2:
+	if royale:
+		var y := clampf(at.y, 0.0, world.y - 10.0)
+		while y < world.y and not solid_at(Vector2(at.x, y)):
+			y += 8.0
+		return Vector2(at.x, y - 30.0)
 	if not falls:
 		return at
 	var best := Vector2(-1, INF)
@@ -1260,6 +1456,9 @@ func _drop_spot(at: Vector2) -> Vector2:
 	return best - Vector2(0, 30) if best.x >= 0.0 else Data.MAPS[map_index].pickups[0].pos
 
 func _check_limits() -> void:
+	if royale:
+		_check_royale_end()
+		return
 	var winner := ""
 	if mode == Data.TEAM:
 		for t in range(2):
@@ -1276,7 +1475,7 @@ func _finish(title: String) -> void:
 	if online:
 		var board := {}
 		for s: Soldier in soldiers.values():
-			board[s.id] = [s.kills, s.deaths]
+			board[s.id] = [s.kills, s.deaths, s.place]
 		net_finish.rpc(title, board, team_score)
 	_show_results(title)
 
@@ -1286,6 +1485,7 @@ func net_finish(title: String, board: Dictionary, teams: Array) -> void:
 		if soldiers.has(id):
 			soldiers[id].kills = board[id][0]
 			soldiers[id].deaths = board[id][1]
+			soldiers[id].place = board[id][2]
 	team_score = teams
 	_show_results(title)
 
@@ -1297,12 +1497,30 @@ func _show_results(title: String) -> void:
 	for s: Soldier in soldiers.values():
 		if mode == Data.SURVIVAL and s.bot:
 			continue
-		rows.append({"name": s.name, "kills": s.kills, "deaths": s.deaths, "me": s.id == my_id, "team": s.team})
-	rows.sort_custom(func(a, b): return a.kills > b.kills or (a.kills == b.kills and a.deaths < b.deaths))
+		if royale:
+			var alive_n: int = soldiers.values().filter(func(o: Soldier): return o.alive).size()
+			if s.bot and (not s.alive or alive_n > 1) and s.place > 3:
+				continue
+			if s.bot and s.alive and alive_n > 1:
+				continue
+			rows.append({"name": s.name, "kills": s.kills, "deaths": s.deaths, "me": s.id == my_id, "team": s.team, "place": alive_n if s.alive and alive_n > 1 else (1 if s.alive else maxi(1, s.place))})
+			continue
+		rows.append({"name": s.name, "kills": s.kills, "deaths": s.deaths, "me": s.id == my_id, "team": s.team, "place": 0})
+	if royale:
+		rows.sort_custom(func(a, b): return a.place < b.place or (a.place == b.place and a.kills > b.kills))
+		rows = rows.slice(0, 8)
+	else:
+		rows.sort_custom(func(a, b): return a.kills > b.kills or (a.kills == b.kills and a.deaths < b.deaths))
 	var mine := me()
-	match_ended.emit({"title": title, "rows": rows, "mode": mode, "wave": wave, "kills": mine.kills if mine else 0, "teams": team_score})
+	if royale and mine != null:
+		title = "CHAMPION!" if mine.alive else "ELIMINATED  •  #%d OF %d" % [mine.place, Data.ROYALE_PLAYERS]
+	match_ended.emit({"title": title, "rows": rows, "mode": mode, "wave": wave, "kills": mine.kills if mine else 0, "teams": team_score, "place": mine.place if mine else 0})
 
 func _update_rules(delta: float) -> void:
+	if royale:
+		_update_royale(delta)
+		_update_pickups(delta)
+		return
 	if mode == Data.SURVIVAL:
 		_update_survival(delta)
 	else:
@@ -1436,7 +1654,7 @@ func _update_pickups(delta: float) -> void:
 					net_pickup_ready.rpc(i, p.kind)
 			continue
 		for s: Soldier in soldiers.values():
-			if not s.alive or s.bot or s.pos.distance_to(p.pos) > 44.0:
+			if not s.alive or s.aboard or (s.bot and not royale) or absf(s.pos.x - p.pos.x) > 44.0 or s.pos.distance_to(p.pos) > 44.0:
 				continue
 			if _auto_takes(s, p.kind):
 				_take(i, s)
@@ -1573,6 +1791,7 @@ func _bot_power(s: Soldier, target: Soldier, visible_now: bool) -> void:
 		Data.WU, Data.INVI: use = visible_now and s.hp < s.max_hp * 0.5
 		Data.ORI: use = visible_now and near < Data.FLAME_RADIUS
 		Data.GON: use = visible_now and near < 500.0
+		Data.AVA: use = visible_now and near < 560.0 and near > 120.0
 	if use:
 		use_power(s)
 
@@ -1584,7 +1803,10 @@ func _waypoint(a: Vector2, b: Vector2) -> Vector2:
 	return path[mini(2, path.size() - 1)] if path.size() > 2 and line_clear(a, path[2]) else path[1]
 
 func _control_bot(s: Soldier, delta: float) -> void:
-	var diff: Dictionary = Data.DIFFICULTY[difficulty]
+	if royale:
+		_control_bot_royale(s, delta)
+		return
+	var diff: Dictionary = _diff(s)
 	s.think -= delta
 	if s.think <= 0.0:
 		s.think = randf_range(0.25, 0.45)
@@ -1654,7 +1876,9 @@ func _pick_target(s: Soldier) -> int:
 	var best := 0
 	var best_score := INF
 	for other: Soldier in soldiers.values():
-		if not other.alive or other.hidden() or not enemies(s, other):
+		if not other.alive or other.aboard or other.hidden() or not enemies(s, other):
+			continue
+		if royale and absf(other.pos.x - s.pos.x) > 1100.0:
 			continue
 		var score := s.pos.distance_to(other.pos) + (0.0 if line_clear(s.pos, other.pos) else 600.0)
 		if score < best_score:
@@ -1841,17 +2065,26 @@ func _update_fx(delta: float) -> void:
 				e.vel *= 0.92
 
 func _update_camera(delta: float) -> void:
-	var s := me()
+	var s := _camera_target()
 	if s == null:
 		return
 	if s.alive:
 		scope = mini(scope, Data.SCOPE_MAX[s.weapon()]) # a pistol cannot see 7x
 	var level := scope if s.alive else 1
-	camera.zoom = camera.zoom.lerp(Vector2.ONE * scope_zoom(level), minf(1.0, delta * 6.0))
+	var zoom_goal := scope_zoom(level)
+	if royale and s.aboard:
+		zoom_goal = 0.36
+	elif royale and s.chute:
+		zoom_goal = 0.55
+	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom_goal, minf(1.0, delta * 6.0))
 	_fit_camera()
 	# Like Mini Militia: the soldier stays in the middle (a touch above), no look-ahead.
 	var goal := s.pos + Vector2(0, -20)
-	if camera.position.distance_to(goal) > 900.0:
+	if royale and s.aboard:
+		goal += Vector2(0, 720) # look down at the island from the plane
+	elif royale and s.chute:
+		goal += Vector2(0, clampf((1700.0 - s.pos.y) * 0.3, 0.0, 260.0))
+	if camera.position.distance_to(goal) > 900.0 and not (royale and (s.aboard or s.chute)):
 		camera.position = goal # follow instantly through a wrap or respawn
 	else:
 		camera.position = camera.position.lerp(goal, minf(1.0, delta * 11.0))
@@ -1905,8 +2138,9 @@ func _draw_actors() -> void:
 		if e.kind == "smoke":
 			var t: float = e.life / e.max
 			_draw_puff(c, e.pos, e.size * (1.9 - t), Color(e.color, e.color.a * t))
+	var view := _view_rect()
 	for p in pickups:
-		if p.timer > 0.0:
+		if p.timer > 0.0 or not view.has_point(p.pos):
 			continue
 		var at: Vector2 = p.pos + Vector2(0, sin(clock * 3.0 + p.pos.x) * 4.0)
 		_draw_puff(c, at, 34.0, Color(1.0, 0.95, 0.6, 0.35))
@@ -1928,12 +2162,14 @@ func _draw_actors() -> void:
 		var rect: Rect2 = w.rect
 		c.draw_texture_rect(Art.ice_wall(rect.size.x, rect.size.y, 1.0 - w.hp / Data.WALL_HP), rect, false)
 	for i in range(bushes.size()):
+		if not view.has_point(bushes[i]):
+			continue
 		if bush_burn[i] <= 0.0:
 			_draw_bush(c, bushes[i], _bush_shake(bushes[i]))
 		else:
 			_draw_burnt(c, bushes[i], bush_burn[i])
 	for s: Soldier in soldiers.values():
-		if not s.alive:
+		if not s.alive or s.aboard or not view.has_point(s.pos):
 			continue
 		var friendly := s == mine or (mine != null and not enemies(mine, s))
 		if s.vanish > 0.0:
@@ -1956,8 +2192,14 @@ func _draw_actors() -> void:
 			flash = Color(0.7, 0.85, 1.0, 0.3)
 		if s.grounded:
 			_draw_puff(c, s.pos + Vector2(0, 29), 20.0 * size, Color(0, 0, 0, 0.3))
+		if s.chute:
+			_draw_chute(c, s)
+		if s.hero == Data.AVA and s.cat_look.is_empty():
+			s.cat_look = s.look.duplicate()
+			s.cat_look.cat = true
+			s.cat_look.skin = 5
 		if s.flame <= 0.0: # while on fire ORI is only the burning circle
-			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir)
+			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.cat_look if s.hero == Data.AVA else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir)
 		if s.shock > 0.0:
 			_draw_arcs(c, s.pos + Vector2(0, -8), 34.0 * size, Color("#fff36b"))
 		if s.web > 0.0:
@@ -1972,8 +2214,11 @@ func _draw_actors() -> void:
 		c.draw_rect(Rect2(top + Vector2(-23, 1), Vector2(width, 4)), health)
 		c.draw_rect(Rect2(top + Vector2(-23, 1), Vector2(width, 1.5)), health.lightened(0.45))
 		if s != mine:
+			var tag := Color("#fdf8e4")
+			if royale and s.tier >= 0:
+				tag = Data.ROYALE_TIERS[s.tier].color
 			c.draw_string_outline(font, top + Vector2(-60, -6), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, 4, Art.INK)
-			c.draw_string(font, top + Vector2(-60, -6), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color("#fdf8e4"))
+			c.draw_string(font, top + Vector2(-60, -6), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, tag)
 		else:
 			var tip := top + Vector2(0, -8 + sin(clock * 5.0) * 2.0)
 			c.draw_colored_polygon(PackedVector2Array([tip + Vector2(-7, -8), tip + Vector2(7, -8), tip]), Color("#ffe14d"))
@@ -2016,6 +2261,7 @@ func _draw_actors() -> void:
 		c.draw_circle(o.pos, 11.0, Color("#2b3a6b"))
 		c.draw_circle(o.pos, 7.0, Color("#fff9b0"))
 		_draw_arcs(c, o.pos, 22.0, Color("#fff36b"))
+	_draw_pools(c, view)
 	for z in zones:
 		if z.kind == Data.SMOKE:
 			_draw_smoke(c, z)
@@ -2207,3 +2453,561 @@ func _draw_glow() -> void:
 				c.draw_line(e.pos - e.vel * 0.035, e.pos, Color(e.color, t), 3.0)
 			"ring":
 				c.draw_arc(e.pos, e.size * (1.0 - t * 0.75), 0.0, TAU, 48, Color(e.color, t), 2.0 + 8.0 * t, true)
+
+
+# ---------------------------------------------------------------- battle royale
+
+const LOOT_TABLE := [[Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
+
+func _plane_pos() -> Vector2:
+	return Vector2(plane_x, Data.ROYALE_PLANE_Y)
+
+func _loot_kind(rng: RandomNumberGenerator) -> Variant:
+	var total := 0
+	for row in LOOT_TABLE:
+		total += row[1]
+	var roll := rng.randi() % total
+	for row in LOOT_TABLE:
+		roll -= row[1]
+		if roll < 0:
+			return row[0]
+	return "health"
+
+func _royale_setup() -> void:
+	br_clock = 0.0
+	plane_x = 0.0
+	zone_l = 0.0
+	zone_r = world.x
+	zone_from = Vector2(zone_l, zone_r)
+	zone_to = zone_from
+	_net_zone = zone_from
+	zone_phase = -1
+	zone_timer = 30.0
+	zone_shrinking = false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	for spot in Royale.island().loot:
+		pickups.append({"pos": Vector2(spot[0], spot[1]), "kind": _loot_kind(rng), "timer": 0.0, "once": true})
+	for s: Soldier in soldiers.values():
+		s.aboard = true
+		s.protect = 0.0
+		s.slots = [Data.PISTOL, Data.PISTOL]
+		s.slot = 0
+		s.grenades = 1
+		s.pos = _plane_pos()
+		s.net_pos = s.pos
+		s.jump_x = randf_range(1500.0, world.x - 900.0)
+	alive_count = soldiers.size()
+	red_times.clear()
+	var windows := [[85.0, 150.0], [190.0, 260.0], [290.0, 360.0]]
+	windows.shuffle()
+	for i in range(2 + (1 if randf() < 0.5 else 0)):
+		red_times.append(randf_range(windows[i][0], windows[i][1]))
+	drop_times = [randf_range(75.0, 110.0), randf_range(170.0, 230.0)]
+	_zone_hurt = 0.0
+
+func player_jump() -> void:
+	var s := me()
+	if not royale or s == null or not s.aboard or not s.alive:
+		return
+	_do_jump(s)
+	if online:
+		if multiplayer.is_server():
+			net_jumped.rpc(s.id, s.pos)
+		else:
+			net_jump_req.rpc_id(1)
+
+func _do_jump(s: Soldier) -> void:
+	s.aboard = false
+	s.chute = true
+	s.vel = Vector2(Data.ROYALE_PLANE_SPEED * 0.4, 60.0)
+	s.fuel = 100.0
+	s.goal = Vector2.ZERO
+	_sound("pickup", s.pos)
+
+func _host_jump(s: Soldier) -> void:
+	if not s.aboard:
+		return
+	_do_jump(s)
+	if online:
+		net_jumped.rpc(s.id, s.pos)
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_jump_req() -> void:
+	var s := _sender()
+	if s != null and royale and s.aboard:
+		_host_jump(s)
+
+@rpc("authority", "call_remote", "reliable")
+func net_jumped(id: int, at: Vector2) -> void:
+	var s: Soldier = soldiers.get(id)
+	if s == null or not s.aboard:
+		return
+	_do_jump(s)
+	s.pos = at
+	s.net_pos = at
+
+func _in_zone(x: float, margin := 0.0) -> bool:
+	return x >= zone_l + margin and x <= zone_r - margin
+
+func _zone_dps() -> float:
+	return Data.ROYALE_PHASES[clampi(zone_phase, 0, Data.ROYALE_PHASES.size() - 1)].dps
+
+## Host: zone phases, damage, danger zones, air drops.
+func _update_royale(delta: float) -> void:
+	_zone_step(delta)
+	for t in red_times.duplicate():
+		if br_clock >= t:
+			red_times.erase(t)
+			_start_red()
+	for t in drop_times.duplicate():
+		if br_clock >= t:
+			drop_times.erase(t)
+			_start_drop()
+	_zone_hurt += delta
+	if _zone_hurt >= 0.5:
+		var dps := _zone_dps() if zone_phase >= 0 else 0.0
+		for s: Soldier in soldiers.values():
+			if s.alive and not s.aboard and dps > 0.0 and not _in_zone(s.pos.x):
+				_drain(s, dps * _zone_hurt, 0, "THE ZONE")
+		_zone_hurt = 0.0
+	_royale_tick -= delta
+	if _royale_tick <= 0.0:
+		_royale_tick = 0.2
+		alive_count = soldiers.values().filter(func(o: Soldier): return o.alive).size()
+		if online and multiplayer.is_server():
+			net_royale.rpc(br_clock, zone_l, zone_r, zone_phase, zone_timer, zone_shrinking, zone_to, alive_count)
+
+func _zone_step(delta: float) -> void:
+	var phases: Array = Data.ROYALE_PHASES
+	if zone_phase >= phases.size():
+		return
+	zone_timer -= delta
+	if zone_phase == -1:
+		if zone_timer <= 0.0:
+			_begin_phase(0)
+		return
+	if not zone_shrinking:
+		if zone_timer <= 0.0:
+			zone_shrinking = true
+			zone_timer = phases[zone_phase].shrink
+			zone_from = Vector2(zone_l, zone_r)
+			_say("THE ZONE IS SHRINKING", 3.0)
+			if online:
+				net_say.rpc("THE ZONE IS SHRINKING", 3.0)
+		return
+	var t := 1.0 - clampf(zone_timer / phases[zone_phase].shrink, 0.0, 1.0)
+	zone_l = lerpf(zone_from.x, zone_to.x, t)
+	zone_r = lerpf(zone_from.y, zone_to.y, t)
+	if zone_timer <= 0.0:
+		zone_l = zone_to.x
+		zone_r = zone_to.y
+		zone_shrinking = false
+		if zone_phase + 1 < phases.size():
+			_begin_phase(zone_phase + 1)
+		else:
+			zone_phase = phases.size()
+
+func _begin_phase(p: int) -> void:
+	zone_phase = p
+	zone_shrinking = false
+	zone_timer = Data.ROYALE_PHASES[p].wait
+	zone_from = Vector2(zone_l, zone_r)
+	var width := maxf(170.0, (world.x - 1400.0) * Data.ROYALE_PHASES[p].keep)
+	width = minf(width, zone_r - zone_l - 60.0)
+	var left := randf_range(zone_l, zone_r - width)
+	if p == 0:
+		left = clampf(left, 600.0, zone_r - width)
+	zone_to = Vector2(left, left + width)
+	var text := "SAFE ZONE %d  •  NEXT SHRINK IN %ds" % [p + 1, int(zone_timer)]
+	_say(text, 4.0)
+	if online:
+		net_say.rpc(text, 4.0)
+
+@rpc("authority", "call_remote", "reliable")
+func net_say(text: String, seconds: float) -> void:
+	_say(text, seconds)
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func net_royale(clock_value: float, zl: float, zr: float, phase: int, timer: float, shrinking: bool, target: Vector2, alive: int) -> void:
+	br_clock = clock_value
+	_net_zone = Vector2(zl, zr)
+	zone_phase = phase
+	zone_timer = timer
+	zone_shrinking = shrinking
+	zone_to = target
+	alive_count = alive
+
+func _start_red() -> void:
+	var lo := maxf(zone_l, 1700.0) + Data.ROYALE_RED_HALF
+	var hi := minf(zone_r, world.x - 300.0) - Data.ROYALE_RED_HALF
+	if hi <= lo:
+		lo = 1700.0
+		hi = world.x - 600.0
+	var cx := randf_range(lo, hi)
+	var seed_value := randi()
+	if online:
+		net_red.rpc(cx - Data.ROYALE_RED_HALF, cx + Data.ROYALE_RED_HALF, seed_value)
+	net_red(cx - Data.ROYALE_RED_HALF, cx + Data.ROYALE_RED_HALF, seed_value)
+
+@rpc("authority", "call_remote", "reliable")
+func net_red(x0: float, x1: float, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	reds.append({"x0": x0, "x1": x1, "age": 0.0, "next": 0.0, "rng": rng})
+	_say("DANGER ZONE INCOMING  •  GET OUT OF THE RED", 4.0)
+	_sound("power", Vector2(x0, 0))
+
+func _start_drop() -> void:
+	var lo := maxf(zone_l, 1700.0) + 200.0
+	var hi := minf(zone_r, world.x - 300.0) - 200.0
+	if hi <= lo:
+		lo = 1700.0
+		hi = world.x - 600.0
+	var x := randf_range(lo, hi)
+	if online:
+		net_drop.rpc(x)
+	net_drop(x)
+
+@rpc("authority", "call_remote", "reliable")
+func net_drop(x: float) -> void:
+	_zone_count += 1
+	drops.append({"x": x, "y": 0.0, "land": _drop_spot(Vector2(x, 0.0)).y + 30.0, "uid": _zone_count})
+	_say("RARE DROP INCOMING  •  FOLLOW THE BEAM", 4.0)
+
+@rpc("authority", "call_remote", "reliable")
+func net_drop_landed(x: float, y: float, uid: int) -> void:
+	for i in range(drops.size() - 1, -1, -1):
+		if drops[i].uid == uid:
+			drops.remove_at(i)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9000 + uid
+	var guns := [Data.AWM, Data.LASER, Data.FLAMER, Data.ROCKET, Data.SNIPER]
+	guns.shuffle()
+	var kinds: Array = [guns[0], guns[1], "health", ["ice", "web", "spider", "hole"][rng.randi() % 4]]
+	if guns.size() > 2 and rng.randf() < 0.5:
+		kinds.append(guns[2])
+	for i in range(kinds.size()):
+		pickups.append({"pos": Vector2(x + (i - kinds.size() * 0.5) * 46.0, y - 30.0), "kind": kinds[i], "timer": 0.0, "once": true})
+	_fx("ring", Vector2(x, y), Vector2.ZERO, 0.6, Color("#ffd34a"), 120.0)
+	_sound("pickup", Vector2(x, y))
+
+func _check_royale_end() -> void:
+	if over or not is_authority():
+		return
+	var alive: Array = soldiers.values().filter(func(o: Soldier): return o.alive)
+	var humans := alive.filter(func(o: Soldier): return not o.bot).size()
+	if alive.size() <= 1 or humans == 0:
+		if alive.size() == 1:
+			alive[0].place = 1
+		_finish("CHAMPION")
+
+## Every peer: missiles, air drops and fire pools are simulated locally from shared events.
+func _update_royale_objects(delta: float) -> void:
+	for i in range(reds.size() - 1, -1, -1):
+		var r: Dictionary = reds[i]
+		r.age += delta
+		if r.age > 4.0 and r.age < 4.0 + Data.ROYALE_RED_TIME:
+			r.next -= delta
+			while r.next <= 0.0:
+				r.next += 0.14 + r.rng.randf() * 0.06
+				var x: float = r.rng.randf_range(r.x0, r.x1)
+				var land := _drop_spot(Vector2(x, 0.0)).y + 30.0
+				missiles.append({"x": x, "t": 0.0, "fall": 1.3 + r.rng.randf() * 0.3, "land": land})
+		if r.age > 4.5 + Data.ROYALE_RED_TIME:
+			reds.remove_at(i)
+	for i in range(missiles.size() - 1, -1, -1):
+		var m: Dictionary = missiles[i]
+		m.t += delta
+		if m.t >= m.fall:
+			var at := Vector2(m.x, m.land - 6.0)
+			missiles.remove_at(i)
+			_fx("flash", at, Vector2.ZERO, 0.16, Color("#fff0b0"), 120.0)
+			_fx("ring", at, Vector2.ZERO, 0.3, Color("#ff9a5c"), BLAST_RADIUS)
+			for k in range(5):
+				var out := Vector2.from_angle(randf() * TAU) * randf_range(20, 200)
+				_fx("fire", at + out * 0.1, out, randf_range(0.25, 0.5), Color("#ff9a2e"), randf_range(16, 32))
+			_scorch(at)
+			var mine := me()
+			if mine != null and absf(mine.pos.x - at.x) < 600.0:
+				_sound("boom", at)
+				shake = maxf(shake, 7.0 * clampf(1.0 - mine.pos.distance_to(at) / 700.0, 0.0, 1.0))
+			_blast_damage(at, 0, 70.0, "MISSILE")
+	for i in range(drops.size() - 1, -1, -1):
+		var d: Dictionary = drops[i]
+		d.y = minf(d.land, d.y + 190.0 * delta)
+		if d.y >= d.land and is_authority():
+			if online:
+				net_drop_landed.rpc(d.x, d.land, d.uid)
+			net_drop_landed(d.x, d.land, d.uid)
+	for i in range(pools.size() - 1, -1, -1):
+		var pool: Dictionary = pools[i]
+		pool.age += delta
+		if pool.age >= pool.delay and pool.age - pool.delay < Data.AVA_FLAME_TIME:
+			if pool.age - pool.delay < delta * 1.5:
+				_fx("flash", pool.pos, Vector2.ZERO, 0.2, Color("#ffd27a"), 120.0)
+				_sound("flame", pool.pos)
+			var bases: PackedVector2Array = pool.bases
+			for k in range(2):
+				var b := bases[randi() % bases.size()]
+				_fx("fire", b + Vector2(randf_range(-8, 8), -randf_range(4, 40)), Vector2(randf_range(-20, 20), randf_range(-190, -90)), randf_range(0.35, 0.7), Color("#ff9a2e"), randf_range(16, 30))
+		elif pool.age - pool.delay >= Data.AVA_FLAME_TIME:
+			pools.remove_at(i)
+
+func _throw_alcohol(s: Soldier, origin: Vector2, dir: Vector2) -> void:
+	var vel0 := dir * 640.0 + Vector2(0, -90)
+	var pos := origin + dir * 18.0
+	var vel := vel0
+	var t := 0.0
+	for i in range(100):
+		vel.y += 1000.0 / 60.0
+		var next := pos + vel / 60.0
+		t += 1.0 / 60.0
+		if solid_at(next) or next.y > world.y or next.x < 0.0 or next.x > world.x:
+			break
+		pos = next
+	var bases := PackedVector2Array()
+	for k in range(-5, 6):
+		var x := pos.x + k * Data.AVA_FLAME_HALF / 5.0
+		var y := pos.y - 40.0
+		var found := false
+		while y < pos.y + 120.0:
+			if solid_at(Vector2(x, y)):
+				found = true
+				break
+			y += 5.0
+		bases.append(Vector2(x, y if found else pos.y))
+	pools.append({"pos": pos, "age": 0.0, "delay": t, "bases": bases, "owner": s.id, "from": origin + dir * 18.0, "vel": vel0})
+
+# ---- bots
+
+func _royale_target_goal(s: Soldier) -> Vector2:
+	# 1) the safe zone, 2) health when hurt, 3) loot, 4) hunt
+	if not _in_zone(s.pos.x, 80.0) or (zone_shrinking and not _in_zone(s.pos.x, 500.0)):
+		return Vector2((zone_to.x + zone_to.y) * 0.5 if zone_phase >= 0 else (zone_l + zone_r) * 0.5, s.pos.y)
+	var best := INF
+	var goal := Vector2.ZERO
+	var want_health := s.hp < 55.0
+	for p in pickups:
+		if p.timer > 0.0 or absf(p.pos.x - s.pos.x) > 1600.0:
+			continue
+		var useful := true
+		if p.kind is int:
+			useful = not s.slots.has(p.kind) and (s.slots.has(Data.PISTOL) or p.kind in [Data.AWM, Data.LASER, Data.FLAMER, Data.ROCKET])
+		elif p.kind == "health":
+			useful = s.hp < 90.0
+		if not useful:
+			continue
+		var d: float = absf(p.pos.x - s.pos.x) + absf(p.pos.y - s.pos.y) * 0.5 - (500.0 if want_health and p.kind is String and p.kind == "health" else 0.0)
+		if d < best:
+			best = d
+			goal = p.pos
+	if goal != Vector2.ZERO:
+		return goal
+	if s.goal == Vector2.ZERO or absf(s.goal.x - s.pos.x) < 80.0 or randf() < 0.01:
+		var spot_x := randf_range(maxf(zone_l, 1500.0), zone_r)
+		s.goal = Vector2(spot_x, s.pos.y)
+	return s.goal
+
+## Walk (or glide) toward a point, hopping obstacles with the jetpack.
+func _steer(s: Soldier, goal: Vector2, delta: float, scale := 1.0) -> void:
+	var dx := goal.x - s.pos.x
+	var move := signf(dx) if absf(dx) > 24.0 else 0.0
+	var ahead := s.pos + Vector2(move * 30.0, 0)
+	var blocked := move != 0.0 and (solid_at(ahead) or solid_at(ahead + Vector2(0, 22)) or solid_at(ahead + Vector2(0, -22)))
+	if s.fuel < 6.0:
+		s.refuel = true
+	elif s.fuel > 70.0:
+		s.refuel = false
+	var climb := goal.y < s.pos.y - 70.0 and absf(dx) < 300.0
+	var jet := (blocked or climb) and not s.refuel
+	if s.swim:
+		jet = true
+	_move(s, move * scale, jet, delta)
+
+func _control_bot_royale(s: Soldier, delta: float) -> void:
+	if s.aboard:
+		return
+	var diff: Dictionary = _diff(s)
+	if s.chute:
+		var spot := _royale_target_goal(s)
+		if s.goal == Vector2.ZERO:
+			var nearest := INF
+			for p in pickups:
+				var d: float = absf(p.pos.x - s.pos.x)
+				if d < nearest and p.pos.x > 1700.0:
+					nearest = d
+					s.goal = p.pos
+		_steer(s, s.goal if s.goal != Vector2.ZERO else spot, delta)
+		return
+	s.think -= delta
+	if s.think <= 0.0:
+		s.think = randf_range(0.3, 0.5)
+		s.target = _pick_target(s)
+		s.wander = _royale_target_goal(s)
+		var t: Soldier = soldiers.get(s.target)
+		if t != null:
+			var keep := 140.0 if s.weapon() == Data.SHOTGUN else (520.0 if s.weapon() in [Data.SNIPER, Data.AWM] else 330.0)
+			var side := signf(s.pos.x - t.pos.x)
+			s.wander = Vector2(t.pos.x + (side if side != 0.0 else 1.0) * keep + randf_range(-90, 90), t.pos.y - 40.0)
+	if s.pos.y + 40.0 > Data.ROYALE_WATER + 40.0 and not s.grounded:
+		s.wander = Vector2(2600.0, 1700.0)
+	var target: Soldier = soldiers.get(s.target)
+	if target == null or not target.alive or target.hidden() or target.aboard:
+		_steer(s, s.wander, delta, 0.85)
+		return
+	var visible_now := s.pos.distance_to(target.pos) < 900.0 and line_clear(s.pos, target.pos)
+	s.seen = s.seen + delta if visible_now else 0.0
+	var goal: Vector2 = s.wander if visible_now else target.pos
+	if not _in_zone(s.pos.x, 60.0):
+		goal = s.wander
+	_steer(s, goal, delta)
+	if s.punch_cd <= 0.0 and s.pos.distance_to(target.pos) < Data.PUNCH_RANGE - 10.0 and s.seen > diff.react:
+		try_punch(s)
+	_bot_power(s, target, visible_now)
+	var lead: Vector2 = target.pos + target.vel * (s.pos.distance_to(target.pos) / maxf(1.0, Data.WEAPONS[s.weapon()].speed + 1.0)) * 0.5
+	var desired: Vector2 = (lead - s.pos).normalized()
+	s.aim = Vector2.from_angle(lerp_angle(s.aim.angle(), desired.angle(), minf(1.0, delta * 9.0)))
+	if s.seen > diff.react:
+		var clean := s.aim
+		s.aim = clean.rotated(randf_range(-diff.aim_error, diff.aim_error))
+		try_fire(s)
+		s.aim = clean
+	if s.grenades > 0 and visible_now and s.seen > 1.0 and randf() < delta * 0.25 and s.pos.distance_to(target.pos) > 160.0:
+		s.nade = Data.FRAG
+		throw_grenade(s)
+
+# ---- spectating
+
+func _camera_target() -> Soldier:
+	var s := me()
+	if not royale or s == null or s.alive:
+		return s
+	var cur: Soldier = soldiers.get(spectate)
+	if cur == null or not cur.alive:
+		var pick: Soldier = null
+		for o: Soldier in soldiers.values():
+			if o.alive and (pick == null or (not o.bot and pick.bot)):
+				pick = o
+		spectate = pick.id if pick != null else 0
+		cur = pick
+	return cur if cur != null else s
+
+
+# ---- drawing: island extras
+
+func _view_rect() -> Rect2:
+	var half := get_viewport_rect().size / camera.zoom * 0.5 + Vector2(160, 160)
+	var centre := camera.get_screen_center_position()
+	return Rect2(centre - half, half * 2.0)
+
+func _draw_chute(c: CanvasItem, s: Soldier) -> void:
+	var top := s.pos + Vector2(0, -92)
+	c.draw_line(top + Vector2(-34, 8), s.pos + Vector2(-5, -20), Color(0.1, 0.1, 0.1, 0.7), 1.6)
+	c.draw_line(top + Vector2(34, 8), s.pos + Vector2(5, -20), Color(0.1, 0.1, 0.1, 0.7), 1.6)
+	c.draw_line(top, s.pos + Vector2(0, -20), Color(0.1, 0.1, 0.1, 0.7), 1.6)
+	var canopy := PackedVector2Array()
+	for i in range(13):
+		var a := PI + i * PI / 12.0
+		canopy.append(top + Vector2(cos(a) * 42.0, sin(a) * 30.0 + 6.0))
+	var tint: Color = Data.HEROES[s.hero].color
+	c.draw_colored_polygon(canopy, tint.lightened(0.15))
+	c.draw_polyline(canopy, Art.INK, 3.0, true)
+	for k in range(1, 4):
+		c.draw_line(canopy[k * 3], top + Vector2(0, 8), Art.INK, 1.5)
+
+func _draw_pools(c: CanvasItem, view: Rect2) -> void:
+	for pool in pools:
+		if pool.age < pool.delay:
+			var t: float = pool.age
+			var at: Vector2 = pool.from + pool.vel * t + Vector2(0, 500.0 * t * t)
+			c.draw_set_transform(at, t * 14.0, Vector2.ONE)
+			c.draw_rect(Rect2(-5, -9, 10, 18), Art.INK)
+			c.draw_rect(Rect2(-3.5, -7, 7, 14), Color("#e8c25a"))
+			c.draw_rect(Rect2(-2, -13, 4, 6), Color("#7a4d22"))
+			c.draw_set_transform(Vector2.ZERO)
+			continue
+		if not view.has_point(pool.pos):
+			continue
+		var left: float = Data.AVA_FLAME_TIME - (pool.age - pool.delay)
+		var fade := clampf(left / 1.2, 0.0, 1.0)
+		var bases: PackedVector2Array = pool.bases
+		for i in range(bases.size()):
+			var b := bases[i]
+			var h := Data.AVA_FLAME_HEIGHT * (0.55 + 0.45 * absf(sin(clock * 9.0 + i * 1.7))) * fade * (1.0 - absf(i - 5) * 0.06)
+			var w := 17.0
+			c.draw_colored_polygon(PackedVector2Array([b + Vector2(-w, 4), b + Vector2(-w * 0.4, -h * 0.55), b + Vector2(sin(clock * 11.0 + i) * 6.0, -h), b + Vector2(w * 0.5, -h * 0.5), b + Vector2(w, 4)]), Color(1.0, 0.45, 0.1, 0.9 * fade))
+			c.draw_colored_polygon(PackedVector2Array([b + Vector2(-w * 0.55, 3), b + Vector2(0, -h * 0.62), b + Vector2(w * 0.55, 3)]), Color(1.0, 0.86, 0.3, 0.95 * fade))
+			_draw_puff(c, b + Vector2(0, -h * 0.4), 36.0, Color(1.0, 0.55, 0.15, 0.3 * fade))
+
+## In front of the soldiers: water, the safe zone, danger zones, missiles, air drops and the plane.
+func _draw_overlay() -> void:
+	if not running or not royale:
+		return
+	var view := _view_rect()
+	var c := overlay
+	# water
+	var top := Data.ROYALE_WATER
+	if view.end.y > top:
+		var y0 := maxf(view.position.y, top)
+		c.draw_rect(Rect2(view.position.x, y0, view.size.x, view.end.y - y0), Color(0.1, 0.42, 0.72, 0.5))
+		var wave := PackedVector2Array()
+		var x := floorf(view.position.x / 40.0) * 40.0
+		while x < view.end.x + 40.0:
+			wave.append(Vector2(x, top + sin(clock * 2.0 + x * 0.02) * 4.0))
+			x += 40.0
+		c.draw_polyline(wave, Color(0.8, 0.95, 1.0, 0.85), 4.0, true)
+	# safe zone: everything outside is tinted
+	var pulse := 0.26 + 0.05 * sin(clock * 3.0)
+	if zone_l > view.position.x:
+		c.draw_rect(Rect2(view.position.x, view.position.y, zone_l - view.position.x, view.size.y), Color(0.12, 0.3, 1.0, pulse))
+	if zone_r < view.end.x:
+		c.draw_rect(Rect2(zone_r, view.position.y, view.end.x - zone_r, view.size.y), Color(0.12, 0.3, 1.0, pulse))
+	for edge in [zone_l, zone_r]:
+		if edge > view.position.x and edge < view.end.x:
+			c.draw_line(Vector2(edge, view.position.y), Vector2(edge, view.end.y), Color(0.55, 0.8, 1.0, 0.9), 5.0)
+	if zone_phase >= 0 and not zone_shrinking:
+		for edge in [zone_to.x, zone_to.y]:
+			if edge > view.position.x and edge < view.end.x:
+				var y := floorf(view.position.y / 60.0) * 60.0
+				while y < view.end.y:
+					c.draw_line(Vector2(edge, y), Vector2(edge, y + 30.0), Color(1, 1, 1, 0.55), 3.0)
+					y += 60.0
+	# danger zones
+	for r in reds:
+		var warn: bool = r.age < 4.0
+		var a := (0.1 + 0.08 * sin(clock * 10.0)) if warn else 0.17
+		c.draw_rect(Rect2(r.x0, view.position.y, r.x1 - r.x0, view.size.y), Color(1.0, 0.1, 0.08, a))
+		for edge in [r.x0, r.x1]:
+			c.draw_line(Vector2(edge, view.position.y), Vector2(edge, view.end.y), Color(1.0, 0.3, 0.2, 0.85), 5.0)
+	for m in missiles:
+		var k: float = 1.0 - m.t / m.fall
+		var at := Vector2(m.x, m.land - k * 1500.0)
+		c.draw_line(at + Vector2(0, -90), at, Color(1.0, 0.55, 0.2, 0.55), 6.0)
+		c.draw_line(at + Vector2(0, -46), at, Color(1.0, 0.95, 0.7, 0.9), 3.0)
+		c.draw_colored_polygon(PackedVector2Array([at + Vector2(-6, -8), at + Vector2(6, -8), at + Vector2(0, 14)]), Color("#d9d9de"))
+		c.draw_circle(Vector2(m.x, m.land), 14.0 * (1.0 - k) + 4.0, Color(1, 0.2, 0.1, 0.45))
+	# air drops: crate under a parachute with a tall beam
+	for d in drops:
+		var at := Vector2(d.x, d.y)
+		c.draw_line(at, at + Vector2(0, -2400), Color(1.0, 0.85, 0.25, 0.28), 14.0)
+		c.draw_line(at, at + Vector2(0, -2400), Color(1.0, 0.95, 0.6, 0.5), 4.0)
+		var canopy := PackedVector2Array()
+		for i in range(13):
+			var a := PI + i * PI / 12.0
+			canopy.append(at + Vector2(cos(a) * 60.0, sin(a) * 42.0 - 70.0))
+		c.draw_colored_polygon(canopy, Color("#ff6a3d"))
+		c.draw_polyline(canopy, Art.INK, 3.0, true)
+		c.draw_line(canopy[0], at + Vector2(-16, -14), Art.INK, 2.0)
+		c.draw_line(canopy[12], at + Vector2(16, -14), Art.INK, 2.0)
+		c.draw_rect(Rect2(at + Vector2(-18, -16), Vector2(36, 28)), Art.INK)
+		c.draw_rect(Rect2(at + Vector2(-15, -13), Vector2(30, 22)), Color("#e0b13a"))
+		c.draw_line(at + Vector2(0, -13), at + Vector2(0, 9), Art.INK, 2.0)
+	# the plane
+	if plane_x < world.x + 400.0 and view.has_point(_plane_pos()):
+		var p := _plane_pos()
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(-110, -10), p + Vector2(80, -22), p + Vector2(130, 0), p + Vector2(70, 22), p + Vector2(-110, 14)]), Color("#e8ecf2"))
+		c.draw_polyline(PackedVector2Array([p + Vector2(-110, -10), p + Vector2(80, -22), p + Vector2(130, 0), p + Vector2(70, 22), p + Vector2(-110, 14), p + Vector2(-110, -10)]), Art.INK, 4.0, true)
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(-20, 0), p + Vector2(-60, 56), p + Vector2(10, 56), p + Vector2(40, 0)]), Color("#c7ced8"))
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(-100, -8), p + Vector2(-125, -52), p + Vector2(-85, -8)]), Color("#d6332b"))
+		c.draw_circle(p + Vector2(88, -6), 9.0, Color("#8ed6ff"))

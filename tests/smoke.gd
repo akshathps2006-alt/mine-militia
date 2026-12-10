@@ -19,6 +19,8 @@ func _run() -> void:
 	var game = main.game
 	var data = load("res://scripts/data.gd")
 	for map in range(data.MAPS.size()):
+		if data.MAPS[map].get("royale", false):
+			continue # covered by tests/royale.gd
 		var solids: Array = data.MAPS[map].solids
 		for p in data.MAPS[map].spawns:
 			for r: Rect2 in solids:

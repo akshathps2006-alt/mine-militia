@@ -2,8 +2,8 @@ extends RefCounted
 ## Static game data: weapons, heroes, difficulty levels and maps.
 
 enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER }
-enum { DEATHMATCH, TEAM, SURVIVAL }
-enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON }
+enum { DEATHMATCH, TEAM, SURVIVAL, ROYALE }
+enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA }
 enum { FRAG, SMOKE, HOLE, SENSOR, WEB, SPIDER, ICE }
 
 const NADE_NAMES := ["FRAG", "SMOKE", "BLACK HOLE", "SENSOR", "WEB BOMB", "SPIDER", "ICE WALL"]
@@ -48,7 +48,40 @@ const REVEAL_TIME := 1.0 # how long attacking gives away your hiding place
 # Highest scope step for each weapon (pistol, assault, shotgun, sniper, rocket).
 const SCOPE_MAX := [3, 4, 4, 7, 6, 7, 4, 5]
 
-const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL"]
+const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL", "BATTLE ROYALE"]
+
+# Ava throws a bottle of alcohol that bursts into a pool of fire.
+const AVA_FLAME_TIME := 7.0
+const AVA_FLAME_DAMAGE := 9.0 # HP per second while standing in it
+const AVA_FLAME_HALF := 150.0 # half the width of the fire
+const AVA_FLAME_HEIGHT := 95.0
+
+# ---- battle royale ----
+const ROYALE_MAP := 5
+const ROYALE_PLAYERS := 30
+const ROYALE_PLANE_SPEED := 430.0
+const ROYALE_PLANE_Y := 260.0
+const ROYALE_CHUTE_FALL := 250.0
+const ROYALE_CHUTE_SPEED := 300.0
+const ROYALE_WATER := 1990.0
+# Safe zone phases: seconds to wait, seconds to shrink, fraction of the island that stays safe, damage per second.
+const ROYALE_PHASES := [
+	{"wait": 70.0, "shrink": 35.0, "keep": 0.70, "dps": 2.0},
+	{"wait": 55.0, "shrink": 30.0, "keep": 0.50, "dps": 4.0},
+	{"wait": 45.0, "shrink": 28.0, "keep": 0.34, "dps": 7.0},
+	{"wait": 35.0, "shrink": 25.0, "keep": 0.20, "dps": 11.0},
+	{"wait": 25.0, "shrink": 22.0, "keep": 0.09, "dps": 16.0},
+	{"wait": 15.0, "shrink": 30.0, "keep": 0.02, "dps": 24.0},
+]
+const ROYALE_RED_TIME := 15.0
+const ROYALE_RED_HALF := 420.0
+# Bot brains for battle royale: EASY, HARD and SUPREME, mixed at random.
+const ROYALE_TIERS := [
+	{"name": "EASY", "aim_error": 0.20, "react": 0.65, "fire_scale": 2.2, "damage_scale": 0.55, "color": Color("#d8e4f0")},
+	{"name": "HARD", "aim_error": 0.05, "react": 0.22, "fire_scale": 1.15, "damage_scale": 1.0, "color": Color("#ffb04a")},
+	{"name": "SUPREME", "aim_error": 0.015, "react": 0.10, "fire_scale": 0.85, "damage_scale": 1.2, "color": Color("#ff5a4a")},
+]
+const EXTRA_BOT_NAMES := ["Blaze", "Cobra", "Dusty", "Echo", "Falcon", "Ghost", "Havoc", "Iris", "Jinx", "Kilo", "Lynx", "Mako", "Nitro", "Onyx", "Pixel", "Quill", "Raven", "Saber", "Talon", "Umbra", "Vex", "Wolf", "Xeno", "Yeti", "Zephyr", "Bolt", "Crash", "Drift", "Ember", "Frost"]
 
 const WEAPONS := [
 	{"name": "PISTOL", "damage": 18.0, "delay": 0.26, "speed": 1200.0, "mag": 12, "reload": 0.9, "spread": 0.02, "pellets": 1, "len": 18.0, "color": Color("#fff0b0")},
@@ -72,6 +105,7 @@ const HEROES := [
 	{"name": "LUKE", "ability": "HEAL RING", "desc": "Ring heals 5 HP/s for 6s", "color": Color("#ff6fae"), "cooldown": 45.0},
 	{"name": "INVI", "ability": "VANISH", "desc": "Invisible for 2.5s", "color": Color("#b9c6dc"), "cooldown": 50.0},
 	{"name": "G-ON", "ability": "SHOCK", "desc": "Hit: no jetpack and -1 HP/s for 5s", "color": Color("#f5d21f"), "cooldown": 40.0},
+	{"name": "AVA", "ability": "ALCOHOLIC BLAST", "desc": "Throw alcohol: 7s of flame on the ground", "color": Color("#f08a24"), "cooldown": 45.0},
 ]
 
 const DIFFICULTY := [
@@ -229,5 +263,13 @@ const MAPS := [
 			{"pos": Vector2(1090, 2585), "kind": SNIPER}, {"pos": Vector2(2910, 2585), "kind": SHOTGUN},
 			{"pos": Vector2(1930, 1445), "kind": AWM}, {"pos": Vector2(2070, 1445), "kind": FLAMER}, {"pos": Vector2(640, 2345), "kind": LASER},
 		],
+	},
+	{
+		"name": "SUNSPIRE ISLE",
+		"size": Vector2(12000, 2600),
+		"royale": true,
+		"grass": [], "solids": [], "spawns": [Vector2(2400, 1700)], "pickups": [],
+		"sky": [Color("#2f86d6"), Color("#bfe6f5")], "ridge": Color("#5e8f9a"),
+		"rock": Color("#7a6a52"), "top": Color("#6fbf3f"),
 	},
 ]
