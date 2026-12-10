@@ -9,7 +9,9 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Screens := preload("res://scripts/screens.gd")
 
-const VERSION := "4.3"
+const VERSION := "4.4"
+const FPS_STEPS := [30, 40, 50, 60, 90, 120]
+const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
 const MAX_PLAYERS := 8
 const SAVE_PATH := "user://profile.cfg"
@@ -59,7 +61,7 @@ class Portrait extends Control:
 			queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
-	"look": {}, "music": true, "fx": true, "graphics": 2, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
+	"look": {}, "music": true, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
 var game: Node2D
 var hud: Control
 var sfx: Node
@@ -104,10 +106,7 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_leave_network.bind("Could not reach that host."))
 	multiplayer.server_disconnected.connect(_on_host_lost)
-	if _first_run:
-		show_name_prompt()
-	else:
-		show_home()
+	show_title()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and game != null:
@@ -145,6 +144,9 @@ func _save_profile() -> void:
 
 ## Pushes the saved settings into the sound, HUD and game objects.
 func apply_settings() -> void:
+	# The cap is a ceiling: a phone that cannot reach it simply runs as fast as it can.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = FPS_STEPS[clampi(profile.fps, 0, FPS_STEPS.size() - 1)]
 	sfx.enabled = profile.fx
 	sfx.music_enabled = profile.music
 	var quality: int = clampi(profile.graphics, 0, 2)
@@ -296,6 +298,58 @@ func _name_field(parent: Node, changed: Callable) -> LineEdit:
 	input.focus_exited.connect(done)
 	parent.add_child(input)
 	return input
+
+## First screen: your own artwork (assets/title.png) with TAP TO BEGIN.
+func show_title() -> void:
+	var root := _new_screen("title")
+	screen.mouse_filter = Control.MOUSE_FILTER_STOP
+	var found := ""
+	for path in TITLE_IMAGES:
+		if ResourceLoader.exists(path):
+			found = path
+			break
+	if found != "":
+		var pic := TextureRect.new()
+		pic.texture = load(found)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.add_child(pic)
+		screen.move_child(pic, 0)
+	else:
+		root.alignment = BoxContainer.ALIGNMENT_CENTER
+		var title := _label(root, "MINE MILITIA", 78, Color("#ffd23f"))
+		title.add_theme_color_override("font_outline_color", Color("#3a1d10"))
+		title.add_theme_constant_override("outline_size", 18)
+	var tap := Label.new()
+	tap.text = "TAP TO BEGIN"
+	tap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tap.add_theme_font_size_override("font_size", 34)
+	tap.add_theme_color_override("font_color", Color.WHITE)
+	tap.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	tap.add_theme_constant_override("outline_size", 10)
+	tap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	tap.offset_top = -110
+	tap.offset_bottom = -50
+	tap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(tap)
+	var blink := tap.create_tween().set_loops()
+	blink.tween_property(tap, "modulate:a", 0.25, 0.7)
+	blink.tween_property(tap, "modulate:a", 1.0, 0.7)
+	var begin := func():
+		if screen_name != "title":
+			return
+		blink.kill()
+		if _first_run:
+			show_name_prompt()
+		else:
+			show_home()
+	screen.gui_input.connect(func(event: InputEvent):
+		if (event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey) and event.pressed:
+			begin.call()
+	)
+	back_action = func(): get_tree().quit()
 
 func show_name_prompt() -> void:
 	var root := _new_screen("name")

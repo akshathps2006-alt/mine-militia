@@ -37,10 +37,14 @@ class Soldier:
 	var jetting := false
 	var slots: Array[int] = [1, 0]
 	var slot := 0
-	var mags: Array[int] = [12, 30, 6, 5, 2]
+	var mags: Array[int] = [12, 30, 6, 5, 2, 5, 140, 160]
 	var grenades := 3
 	var smokes := 0
 	var holes := 0
+	var extras: Array[int] = [0, 0, 0, 0] # sensor, web, spider, ice wall
+	var web := 0.0
+	var spider := 0.0
+	var spider_by := 0
 	var nade := 0 # selected grenade type
 	var grass := 0.0
 	var flame := 0.0
@@ -85,6 +89,8 @@ class Soldier:
 		return grass > 0.0 or vanish > 0.0 or (in_bush and reveal <= 0.0)
 
 	func nade_count(type: int) -> int:
+		if type >= Data.SENSOR:
+			return extras[type - Data.SENSOR]
 		return [grenades, smokes, holes][type]
 
 	func clear_status() -> void:
@@ -98,6 +104,8 @@ class Soldier:
 		dot = 0.0
 		reveal = 0.0
 		punch = 0.0
+		web = 0.0
+		spider = 0.0
 		in_bush = false
 
 var running := false
@@ -110,6 +118,12 @@ var solids: Array = []
 var bushes: Array = []
 var falls := false # no floor: leaving the bottom wraps to the top
 var scope := 1
+var walls: Array[Dictionary] = [] # ice walls: {id, rect, hp, life}
+var beams: Array[Dictionary] = [] # laser beams being shown
+var bush_burn: Array[float] = [] # seconds until each hiding bush grows back
+var _zone_count := 0
+var _wall_count := 0
+var _stream_tick := 0
 var quality := 2 # 0 low, 1 medium, 2 high
 var difficulty := 1
 var time_left := 240.0
@@ -207,8 +221,15 @@ func start(cfg: Dictionary) -> void:
 	_next_bot_id = -1
 	var map: Dictionary = Data.MAPS[map_index]
 	world = map.size
-	solids = map.solids
+	solids = map.solids.duplicate()
 	bushes = map.grass.duplicate()
+	bush_burn.clear()
+	for b in bushes:
+		bush_burn.append(0.0)
+	walls.clear()
+	beams.clear()
+	_zone_count = 0
+	_wall_count = 0
 	falls = map.get("fall", false)
 	scope = 1
 	for p in map.pickups:
@@ -296,6 +317,12 @@ func _process(delta: float) -> void:
 			s.pos = s.net_pos # wrapped around or teleported
 		else:
 			s.pos = s.pos.lerp(s.net_pos, minf(1.0, delta * 18.0))
+	for i in range(bush_burn.size()):
+		bush_burn[i] = maxf(0.0, bush_burn[i] - delta)
+	for i in range(beams.size() - 1, -1, -1):
+		beams[i].life -= delta
+		if beams[i].life <= 0.0:
+			beams.remove_at(i)
 	_update_bullets(delta)
 	_update_grenades(delta)
 	_update_zones(delta)
@@ -323,6 +350,8 @@ func _tick_timers(s: Soldier, delta: float) -> void:
 	s.punch_cd = maxf(0.0, s.punch_cd - delta)
 	s.punch = maxf(0.0, s.punch - delta)
 	s.reveal = maxf(0.0, s.reveal - delta)
+	s.web = maxf(0.0, s.web - delta)
+	s.spider = maxf(0.0, s.spider - delta)
 	s.grass = maxf(0.0, s.grass - delta)
 	s.flame = maxf(0.0, s.flame - delta)
 	s.ring = maxf(0.0, s.ring - delta)
@@ -355,6 +384,10 @@ func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 		speed *= 0.3 # hard to move properly near a black hole
 	if s.grass > 0.0:
 		speed *= 0.7
+	var stuck := s.web > 0.0 or s.spider > 0.0
+	if stuck:
+		speed = 0.0
+		jet = false
 	s.vel.x = move_toward(s.vel.x, move * speed, 3200.0 * delta)
 	s.vel.y += GRAVITY * delta
 	s.jetting = jet and s.fuel > 0.0 and s.shock <= 0.0
@@ -397,10 +430,23 @@ func _collide(s: Soldier, delta: float) -> void:
 		s.pos.y = HALF.y + 13.0
 
 func _bush_at(p: Vector2) -> bool:
-	for b: Vector2 in bushes:
-		if absf(p.x - b.x) < 30.0 and absf(p.y + HALF.y - b.y) < 22.0:
+	for i in range(bushes.size()):
+		var b: Vector2 = bushes[i]
+		if bush_burn[i] <= 0.0 and absf(p.x - b.x) < 30.0 and absf(p.y + HALF.y - b.y) < 22.0:
 			return true
 	return false
+
+func _burn_bush(i: int) -> void:
+	if bush_burn[i] < Data.GRASS_REGROW - 0.5:
+		for k in range(6):
+			_fx("fire", bushes[i] + Vector2(randf_range(-22, 22), randf_range(-34, -4)), Vector2(randf_range(-30, 30), randf_range(-120, -50)), randf_range(0.4, 0.8), Color("#ff9a2e"), randf_range(14, 26))
+	bush_burn[i] = Data.GRASS_REGROW
+
+## Burns every bush within `reach` of the point.
+func _burn_near(at: Vector2, reach: float) -> void:
+	for i in range(bushes.size()):
+		if bush_burn[i] < Data.GRASS_REGROW - 0.5 and (bushes[i] + Vector2(0, -20)).distance_to(at) < reach:
+			_burn_bush(i)
 
 ## Velocity added by nearby black holes.
 func _pull_at(p: Vector2) -> Vector2:
@@ -462,7 +508,7 @@ func try_fire(s: Soldier) -> void:
 	var seed_value := randi()
 	_spawn_shot(s.id, origin, s.aim, w, seed_value)
 	if s.id == my_id:
-		shake = maxf(shake, 6.0 if w in [Data.SHOTGUN, Data.SNIPER, Data.ROCKET] else 2.0)
+		shake = maxf(shake, 6.0 if w in [Data.SHOTGUN, Data.SNIPER, Data.ROCKET, Data.AWM] else (0.0 if Data.WEAPONS[w].has("stream") else 2.0))
 	if online:
 		if multiplayer.is_server():
 			net_shot.rpc(s.id, origin, s.aim, w, seed_value)
@@ -479,6 +525,9 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 	if soldiers.has(owner_id):
 		soldiers[owner_id].grass = 0.0 # attacking ends the disguise
 		soldiers[owner_id].reveal = Data.REVEAL_TIME
+	if data.has("stream"):
+		_spawn_stream(owner_id, origin, dir, w)
+		return
 	for i in range(data.pellets):
 		var d := dir.rotated(rng.randf_range(-data.spread, data.spread))
 		bullets.append({"pos": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN else 1.6})
@@ -487,6 +536,75 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 	if w != Data.ROCKET:
 		_fx("casing", origin + dir * 8.0, Vector2(-signf(dir.x) * randf_range(60, 130), randf_range(-220, -140)), 0.8, Color("#e8b84a"), 3.0)
 	_sound("shot%d" % w, origin)
+
+## Flamethrower and laser: instant damage along a line, no bullets.
+func _spawn_stream(owner_id: int, origin: Vector2, dir: Vector2, w: int) -> void:
+	var data: Dictionary = Data.WEAPONS[w]
+	var shooter: Soldier = soldiers.get(owner_id)
+	var scale := 1.0
+	if shooter != null and shooter.bot:
+		scale = Data.DIFFICULTY[difficulty].damage_scale
+	_stream_tick += 1
+	if _stream_tick % 4 == 0:
+		_sound("flame" if data.stream == 1 else "laser", origin)
+	if data.stream == 1:
+		var start := origin + dir * 26.0
+		for k in range(2):
+			var side := dir.orthogonal() * randf_range(-45, 45)
+			_fx("fire", start, dir * randf_range(480, 700) + side, randf_range(0.28, 0.45), Color("#ff9a2e"), randf_range(14, 26))
+		for i in range(bushes.size()):
+			var closest := Geometry2D.get_closest_point_to_segment(bushes[i] + Vector2(0, -20), start, start + dir * Data.FLAME_RANGE)
+			if closest.distance_to(bushes[i] + Vector2(0, -20)) < 46.0 and line_clear(start, closest):
+				_burn_bush(i)
+		if not is_authority() or over:
+			return
+		for other: Soldier in soldiers.values():
+			if not other.alive or (shooter != null and not enemies(shooter, other)) or other.id == owner_id:
+				continue
+			var to := other.pos - origin
+			var dist := to.length()
+			if dist < Data.FLAME_RANGE and (dist < 40.0 or to.normalized().dot(dir) > 0.92) and line_clear(origin, other.pos):
+				_drain(other, lerpf(data.damage, 0.8, clampf(dist / Data.FLAME_RANGE, 0.0, 1.0)) * scale, owner_id, "FLAMER")
+		return
+	# laser: walk the ray to the first thing it touches
+	var end := origin + dir * Data.LASER_RANGE
+	var hit_id := 0
+	var step := dir * 12.0
+	var at := origin + dir * 20.0
+	var travelled := 20.0
+	while travelled < Data.LASER_RANGE:
+		if solid_at(at):
+			end = at
+			break
+		var found := false
+		for other: Soldier in soldiers.values():
+			if other.alive and other.id != owner_id and (shooter == null or enemies(shooter, other)) and Rect2(other.pos - Vector2(15, 34) - Vector2(0, 5), Vector2(30, 68)).has_point(at):
+				hit_id = other.id
+				found = true
+				break
+		if found:
+			end = at
+			break
+		travelled += 12.0
+		at += step
+	beams.append({"from": origin + dir * 30.0, "to": end, "life": 0.07})
+	_burn_along(origin, end)
+	_spark(end, data.color, 2)
+	if is_authority() and not over:
+		if hit_id != 0:
+			_drain(soldiers[hit_id], data.damage * scale, owner_id, "LASER")
+		else:
+			for wall in walls:
+				if wall.rect.grow(2.0).has_point(end):
+					_hit_wall(wall.id, data.damage)
+					break
+
+func _burn_along(a: Vector2, b: Vector2) -> void:
+	for i in range(bushes.size()):
+		if bush_burn[i] < Data.GRASS_REGROW - 0.5:
+			var spot: Vector2 = bushes[i] + Vector2(0, -20)
+			if Geometry2D.get_closest_point_to_segment(spot, a, b).distance_to(spot) < 34.0:
+				_burn_bush(i)
 
 func start_reload(s: Soldier) -> void:
 	var w := s.weapon()
@@ -510,6 +628,14 @@ func throw_grenade(s: Soldier) -> void:
 	_use_nade(s, type)
 	var origin := s.pos + Vector2(0, -14)
 	var vel := s.aim * 620.0 + Vector2(0, -170)
+	if type == Data.SPIDER:
+		vel = s.aim * 700.0 # runs straight along the aim
+	if type == Data.ICE: # not thrown: the wall rises in front of you
+		if is_authority():
+			_build_wall(s)
+		else:
+			net_throw.rpc_id(1, origin, vel, type)
+		return
 	_spawn_grenade(s.id, origin, vel, type)
 	if online:
 		if multiplayer.is_server():
@@ -522,13 +648,14 @@ func _use_nade(s: Soldier, type: int) -> void:
 		Data.FRAG: s.grenades -= 1
 		Data.SMOKE: s.smokes -= 1
 		Data.HOLE: s.holes -= 1
+		_: s.extras[type - Data.SENSOR] -= 1
 	if s.nade_count(s.nade) <= 0:
 		s.nade = Data.FRAG
 
 ## Selects the next grenade type the soldier actually carries.
 func cycle_nade(s: Soldier) -> void:
-	for step in range(1, 4):
-		var type := (s.nade + step) % 3
+	for step in range(1, Data.NADE_NAMES.size() + 1):
+		var type := (s.nade + step) % Data.NADE_NAMES.size()
 		if type == Data.FRAG or s.nade_count(type) > 0:
 			s.nade = type
 			return
@@ -541,7 +668,8 @@ func _spawn_grenade(owner_id: int, origin: Vector2, vel: Vector2, type: int) -> 
 	if soldiers.has(owner_id):
 		soldiers[owner_id].grass = 0.0
 		soldiers[owner_id].reveal = Data.REVEAL_TIME
-	grenades.append({"pos": origin, "vel": vel, "owner": owner_id, "fuse": 1.7 if type == Data.FRAG else 1.3, "type": type})
+	var fuse: float = {Data.FRAG: 1.7, Data.WEB: 1.1, Data.SENSOR: 4.0, Data.SPIDER: 4.0}.get(type, 1.3)
+	grenades.append({"pos": origin, "vel": vel, "owner": owner_id, "fuse": fuse, "type": type, "stuck": false})
 
 ## Nearest enemy close enough to hit by hand, or null.
 func punch_target(s: Soldier, reach := Data.PUNCH_RANGE) -> Soldier:
@@ -724,6 +852,8 @@ func _update_effects(delta: float) -> void:
 			continue
 		if s.shock > 0.0:
 			_drain(s, Data.SHOCK_DAMAGE * minf(delta, s.shock), s.shocked_by, "SHOCK")
+		if s.spider > 0.0:
+			_drain(s, Data.SPIDER_DAMAGE * minf(delta, s.spider), s.spider_by, "SPIDER")
 		if s.flame > 0.0:
 			for other: Soldier in soldiers.values():
 				if other.alive and enemies(s, other) and s.pos.distance_to(other.pos) < Data.FLAME_RADIUS and line_clear(s.pos, other.pos):
@@ -733,6 +863,26 @@ func _update_effects(delta: float) -> void:
 			for other: Soldier in soldiers.values():
 				if other.alive and not enemies(s, other) and s.pos.distance_to(other.pos) < Data.RING_RADIUS:
 					other.hp = minf(other.max_hp, other.hp + Data.RING_HEAL * delta)
+	for w in walls.duplicate():
+		w.life -= delta
+		if w.life <= 0.0:
+			_hit_wall(w.id, 9999.0)
+	for z in zones.duplicate():
+		if z.kind != Data.SENSOR and z.kind != Data.SPIDER or z.age < 0.6:
+			continue
+		var owner_s: Soldier = soldiers.get(z.owner)
+		var reach: float = Data.SENSOR_RADIUS if z.kind == Data.SENSOR else Data.SPIDER_RADIUS
+		var victim: Soldier = null
+		for s: Soldier in soldiers.values():
+			if s.alive and (owner_s == null or enemies(owner_s, s)) and (s.pos + Vector2(0, 14)).distance_to(z.pos) < reach:
+				victim = s
+				break
+		if victim != null:
+			if online:
+				net_trap.rpc(z.uid, victim.id)
+			net_trap(z.uid, victim.id)
+			if victim.spider > 0.0 and online:
+				net_spidered.rpc(victim.id, z.owner)
 	for z in zones:
 		if z.kind != Data.SMOKE:
 			continue
@@ -768,14 +918,16 @@ func _drain(s: Soldier, amount: float, attacker: int, label: String) -> float:
 func net_zone(type: int, at: Vector2, owner_id: int) -> void:
 	if not running:
 		return
-	var life := Data.SMOKE_TIME if type == Data.SMOKE else Data.HOLE_TIME
-	zones.append({"kind": type, "pos": at, "owner": owner_id, "life": life, "max": life})
-	_sound("boom" if type == Data.HOLE else "reload", at)
+	var life: float = {Data.SMOKE: Data.SMOKE_TIME, Data.HOLE: Data.HOLE_TIME, Data.SENSOR: Data.SENSOR_LIFE, Data.SPIDER: Data.SPIDER_LIFE}.get(type, 3.0)
+	_zone_count += 1
+	zones.append({"kind": type, "pos": at, "owner": owner_id, "life": life, "max": life, "uid": _zone_count, "age": 0.0})
+	_sound("boom" if type == Data.HOLE else ("trap" if type >= Data.SENSOR else "reload"), at)
 
 func _update_zones(delta: float) -> void:
 	for i in range(zones.size() - 1, -1, -1):
 		var z: Dictionary = zones[i]
 		z.life -= delta
+		z.age += delta
 		if z.kind == Data.HOLE and randf() < 0.8:
 			var offset := Vector2.from_angle(randf() * TAU) * randf_range(90, 220)
 			_fx("spark", z.pos + offset, -offset * 3.4, 0.3, Color("#c58bff"), 3.0)
@@ -819,6 +971,11 @@ func _update_bullets(delta: float) -> void:
 				_explode(b.pos - b.vel.normalized() * 6.0, b.owner, Data.WEAPONS[Data.ROCKET].damage, "ROCKET")
 			elif solid_at(b.pos):
 				_spark(b.pos, Color("#e8d9a8"), 3)
+				if is_authority():
+					for w in walls:
+						if w.rect.has_point(b.pos):
+							_hit_wall(w.id, Data.WEAPONS[b.weapon].damage)
+							break
 			bullets.remove_at(i)
 		elif b.weapon == Data.ROCKET:
 			_fx("smoke", b.pos - b.vel.normalized() * 14.0, Vector2(randf_range(-20, 20), randf_range(-20, 20)), 0.5, Color(0.8, 0.77, 0.72, 0.75), 9.0)
@@ -827,28 +984,165 @@ func _update_grenades(delta: float) -> void:
 	for i in range(grenades.size() - 1, -1, -1):
 		var g: Dictionary = grenades[i]
 		g.fuse -= delta
-		g.vel.y += GRAVITY * 0.75 * delta
-		var next: Vector2 = g.pos + Vector2(g.vel.x * delta, 0)
-		if solid_at(next) or next.x < 0 or next.x > world.x:
-			g.vel.x *= -0.55
-		else:
-			g.pos = next
-		next = g.pos + Vector2(0, g.vel.y * delta)
-		if solid_at(next) or next.y < 0:
-			g.vel.y *= -0.45
-			g.vel.x *= 0.82
-		else:
-			g.pos = next
-		if falls and g.pos.y > world.y:
-			g.pos.y = 1.0
+		var sticky: bool = g.type == Data.SENSOR or g.type == Data.SPIDER
+		if not g.stuck:
+			g.vel.y += GRAVITY * (0.2 if g.type == Data.SPIDER else 0.75) * delta
+			var next: Vector2 = g.pos + Vector2(g.vel.x * delta, 0)
+			if solid_at(next) or next.x < 0 or next.x > world.x:
+				if sticky:
+					g.stuck = true
+				g.vel.x *= -0.55
+			else:
+				g.pos = next
+			next = g.pos + Vector2(0, g.vel.y * delta)
+			if solid_at(next) or next.y < 0:
+				if sticky:
+					g.stuck = true
+				g.vel.y *= -0.45
+				g.vel.x *= 0.82
+			else:
+				g.pos = next
+			if g.stuck:
+				g.vel = Vector2.ZERO
+				g.fuse = minf(g.fuse, 0.3)
+			if falls and g.pos.y > world.y:
+				g.pos.y = 1.0
 		if g.fuse <= 0.0:
-			if g.type == Data.FRAG:
-				_explode(g.pos, g.owner, 95.0, "GRENADE")
-			elif is_authority():
-				if online:
-					net_zone.rpc(g.type, g.pos, g.owner)
-				net_zone(g.type, g.pos, g.owner)
+			match g.type:
+				Data.FRAG:
+					_explode(g.pos, g.owner, 95.0, "GRENADE")
+				Data.WEB:
+					_web_burst(g.pos, g.owner)
+				Data.SENSOR, Data.SPIDER:
+					if g.stuck and is_authority():
+						if online:
+							net_zone.rpc(g.type, g.pos, g.owner)
+						net_zone(g.type, g.pos, g.owner)
+				_:
+					if is_authority():
+						if online:
+							net_zone.rpc(g.type, g.pos, g.owner)
+						net_zone(g.type, g.pos, g.owner)
 			grenades.remove_at(i)
+
+## The web bomb bursts: every enemy close by is stuck for a few seconds.
+func _web_burst(at: Vector2, owner_id: int) -> void:
+	_fx("ring", at, Vector2.ZERO, 0.4, Color("#f4f6fa"), Data.WEB_RADIUS)
+	for i in range(14):
+		_fx("spark", at, Vector2.from_angle(randf() * TAU) * randf_range(120, 360), 0.45, Color("#f4f6fa"), 3.0)
+	_sound("web", at)
+	if not is_authority() or over:
+		return
+	var thrower: Soldier = soldiers.get(owner_id)
+	for s: Soldier in soldiers.values():
+		if s.alive and s.id != owner_id and (thrower == null or enemies(thrower, s)) and s.pos.distance_to(at) < Data.WEB_RADIUS and s.protect <= 0.0:
+			if online:
+				net_webbed.rpc(s.id)
+			net_webbed(s.id)
+
+@rpc("authority", "call_remote", "reliable")
+func net_webbed(id: int) -> void:
+	var s: Soldier = soldiers.get(id)
+	if s != null and s.alive:
+		s.web = Data.WEB_TIME
+		s.grass = 0.0
+		s.vel.x = 0.0
+		if id == my_id:
+			_say("STUCK IN A WEB", 1.6)
+
+@rpc("authority", "call_remote", "reliable")
+func net_spidered(id: int, by: int) -> void:
+	var s: Soldier = soldiers.get(id)
+	if s != null and s.alive:
+		s.spider = Data.SPIDER_TIME
+		s.spider_by = by
+		s.grass = 0.0
+		if id == my_id:
+			_say("CAUGHT BY A SPIDER", 1.6)
+
+## A sensor or spider trap went off. The host decides, everyone sees it.
+@rpc("authority", "call_remote", "reliable")
+func net_trap(uid: int, victim: int) -> void:
+	for i in range(zones.size()):
+		var z: Dictionary = zones[i]
+		if z.uid != uid:
+			continue
+		zones.remove_at(i)
+		if z.kind == Data.SENSOR:
+			_explode(z.pos, z.owner, Data.SENSOR_DAMAGE, "SENSOR")
+		else:
+			_sound("trap", z.pos)
+			_spark(z.pos, Color("#c58bff"), 10)
+			var s: Soldier = soldiers.get(victim)
+			if s != null and s.alive:
+				s.spider = Data.SPIDER_TIME
+				s.spider_by = z.owner
+				if victim == my_id:
+					_say("CAUGHT BY A SPIDER", 1.6)
+		return
+
+# ---------------------------------------------------------------- ice walls
+
+func _build_wall(s: Soldier) -> void:
+	var f := 1.0 if s.aim.x >= 0.0 else -1.0
+	var x := s.pos.x + f * 74.0
+	var bottom := s.pos.y + HALF.y
+	var y := s.pos.y
+	while y < s.pos.y + 300.0:
+		if solid_at(Vector2(x, y)):
+			bottom = y
+			break
+		y += 4.0
+	var rect := Rect2(x - 13.0, bottom - 120.0, 26.0, 120.0)
+	for r: Rect2 in solids:
+		if rect.intersects(r):
+			return
+	_wall_count += 1
+	if online:
+		net_wall.rpc(_wall_count, rect)
+	net_wall(_wall_count, rect)
+
+@rpc("authority", "call_remote", "reliable")
+func net_wall(id: int, rect: Rect2) -> void:
+	walls.append({"id": id, "rect": rect, "hp": Data.WALL_HP, "life": Data.WALL_LIFE})
+	solids.append(rect)
+	_fx("ring", rect.get_center(), Vector2.ZERO, 0.35, Color("#bdeaff"), 70.0)
+	for i in range(8):
+		_fx("spark", rect.get_center(), Vector2.from_angle(randf() * TAU) * randf_range(60, 200), 0.4, Color("#e4f7ff"), 3.0)
+	_sound("ice", rect.get_center())
+
+## Host only.
+func _hit_wall(id: int, amount: float) -> void:
+	for w in walls:
+		if w.id == id:
+			var hp: float = w.hp - amount
+			if hp <= 0.0:
+				if online:
+					net_wall_gone.rpc(id)
+				net_wall_gone(id)
+			else:
+				w.hp = hp
+				if online:
+					net_wall_hp.rpc(id, hp)
+			return
+
+@rpc("authority", "call_remote", "reliable")
+func net_wall_hp(id: int, hp: float) -> void:
+	for w in walls:
+		if w.id == id:
+			w.hp = hp
+
+@rpc("authority", "call_remote", "reliable")
+func net_wall_gone(id: int) -> void:
+	for i in range(walls.size()):
+		if walls[i].id == id:
+			var rect: Rect2 = walls[i].rect
+			solids.erase(rect)
+			walls.remove_at(i)
+			for k in range(10):
+				_fx("debris", rect.get_center() + Vector2(randf_range(-10, 10), randf_range(-50, 50)), Vector2(randf_range(-160, 160), randf_range(-260, 0)), randf_range(0.5, 1.0), Color("#bdeaff"), randf_range(4, 9))
+			_sound("ice", rect.get_center())
+			return
 
 func _explode(at: Vector2, owner_id: int, damage: float, label: String) -> void:
 	_fx("ring", at, Vector2.ZERO, 0.3, Color("#ffe3a8"), BLAST_RADIUS)
@@ -867,6 +1161,9 @@ func _explode(at: Vector2, owner_id: int, damage: float, label: String) -> void:
 		shake = maxf(shake, 16.0 * clampf(1.0 - mine.pos.distance_to(at) / 700.0, 0.0, 1.0))
 	if not is_authority() or over:
 		return
+	for w in walls.duplicate():
+		if w.rect.get_center().distance_to(at) < BLAST_RADIUS + 40.0:
+			_hit_wall(w.id, damage * 0.8)
 	var shooter: Soldier = soldiers.get(owner_id)
 	for s: Soldier in soldiers.values():
 		var dist := s.pos.distance_to(at)
@@ -1070,6 +1367,7 @@ func net_spawn(id: int, at: Vector2, life: int) -> void:
 	s.grenades = 3
 	s.smokes = 0
 	s.holes = 0
+	s.extras = [0, 0, 0, 0]
 	s.nade = Data.FRAG
 	if id == my_id:
 		scope = 1
@@ -1151,6 +1449,10 @@ func _auto_takes(s: Soldier, kind: Variant) -> bool:
 			"health": return s.hp < s.max_hp
 			"smoke": return s.smokes < 2
 			"hole": return s.holes < 2
+			"sensor": return s.extras[0] < 3
+			"web": return s.extras[1] < 1
+			"spider": return s.extras[2] < 1
+			"ice": return s.extras[3] < 2
 		return s.grenades < 5
 	if s.slots.has(kind):
 		return s.mags[kind] < Data.WEAPONS[kind].mag
@@ -1172,6 +1474,10 @@ func net_taken(index: int, id: int) -> void:
 			"health": s.hp = minf(s.max_hp, s.hp + 45.0)
 			"smoke": s.smokes = mini(2, s.smokes + 1)
 			"hole": s.holes = mini(2, s.holes + 1)
+			"sensor": s.extras[0] = mini(3, s.extras[0] + 1)
+			"web": s.extras[1] = mini(1, s.extras[1] + 1)
+			"spider": s.extras[2] = mini(1, s.extras[2] + 1)
+			"ice": s.extras[3] = mini(2, s.extras[3] + 1)
 			_: s.grenades = mini(5, s.grenades + 2)
 	else:
 		if not s.slots.has(kind):
@@ -1195,11 +1501,19 @@ func net_pickup_ready(index: int, kind: Variant) -> void:
 		pickups[index].timer = 0.0
 
 func _roll_special() -> String:
-	return "hole" if randf() < Data.SPECIAL_HOLE_CHANCE else "smoke"
+	var total := 0
+	for weight in Data.SPECIAL_WEIGHTS.values():
+		total += weight
+	var roll := randi() % total
+	for kind in Data.SPECIAL_WEIGHTS:
+		roll -= Data.SPECIAL_WEIGHTS[kind]
+		if roll < 0:
+			return kind
+	return "smoke"
 
 func _pickup_name(kind: Variant) -> String:
 	if kind is String:
-		return {"health": "HEALTH", "grenade": "GRENADES", "smoke": "SMOKE GRENADE", "hole": "BLACK HOLE GRENADE"}[kind]
+		return {"health": "HEALTH", "grenade": "GRENADES", "smoke": "SMOKE GRENADE", "hole": "BLACK HOLE GRENADE", "sensor": "SENSOR BLAST", "web": "WEB BOMB", "spider": "SPIDER BOMB", "ice": "ICE WALL"}[kind]
 	return Data.WEAPONS[kind].name
 
 ## Index of a weapon crate the local player could swap to by pressing PICK UP, or -1.
@@ -1433,9 +1747,12 @@ func net_reload(w: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func net_throw(origin: Vector2, vel: Vector2, type: int) -> void:
 	var s := _sender()
-	if s == null or not s.alive or type < 0 or type > Data.HOLE or s.nade_count(type) <= 0 or not vel.is_finite() or origin.distance_to(s.pos) > 220.0:
+	if s == null or not s.alive or type < 0 or type > Data.ICE or s.nade_count(type) <= 0 or not vel.is_finite() or origin.distance_to(s.pos) > 220.0:
 		return
 	_use_nade(s, type)
+	if type == Data.ICE:
+		_build_wall(s)
+		return
 	vel = vel.limit_length(820.0)
 	_spawn_grenade(s.id, origin, vel, type)
 	for peer in multiplayer.get_peers():
@@ -1532,12 +1849,12 @@ func _update_camera(delta: float) -> void:
 	var level := scope if s.alive else 1
 	camera.zoom = camera.zoom.lerp(Vector2.ONE * scope_zoom(level), minf(1.0, delta * 6.0))
 	_fit_camera()
-	var look := s.aim * (90.0 + (level - 1) * 80.0) if s.alive else Vector2.ZERO
-	var goal := s.pos + look
+	# Like Mini Militia: the soldier stays in the middle (a touch above), no look-ahead.
+	var goal := s.pos + Vector2(0, -20)
 	if camera.position.distance_to(goal) > 900.0:
 		camera.position = goal # follow instantly through a wrap or respawn
 	else:
-		camera.position = camera.position.lerp(goal, minf(1.0, delta * 7.0))
+		camera.position = camera.position.lerp(goal, minf(1.0, delta * 11.0))
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
 
 ## Keeps the view inside the map, or centres the map when the scope sees wider.
@@ -1597,17 +1914,24 @@ func _draw_actors() -> void:
 			if p.kind == "health":
 				_sprite(c, Art.medkit(), at)
 			else:
-				var type: int = {"grenade": Data.FRAG, "smoke": Data.SMOKE, "hole": Data.HOLE}[p.kind]
+				var type: int = {"grenade": Data.FRAG, "smoke": Data.SMOKE, "hole": Data.HOLE, "sensor": Data.SENSOR, "web": Data.WEB, "spider": Data.SPIDER, "ice": Data.ICE}[p.kind]
 				_sprite(c, Art.nade_texture(type), at, 0.0, 1.25)
 				if type != Data.FRAG:
-					c.draw_arc(at, 22.0, clock * 3.0, clock * 3.0 + 4.5, 24, Color("#ff5648") if type == Data.SMOKE else Color("#c58bff"), 3.0, true)
+					var ring: Color = [Color.WHITE, Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][type]
+					c.draw_arc(at, 22.0, clock * 3.0, clock * 3.0 + 4.5, 24, ring, 3.0, true)
 		else:
 			_sprite(c, Art.gun_texture(p.kind), at, -0.14, 1.05)
 			c.draw_string_outline(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, Art.INK)
 			c.draw_string(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fff3b0"))
 	var mine := me()
-	for b: Vector2 in bushes:
-		_draw_bush(c, b, _bush_shake(b))
+	for w in walls:
+		var rect: Rect2 = w.rect
+		c.draw_texture_rect(Art.ice_wall(rect.size.x, rect.size.y, 1.0 - w.hp / Data.WALL_HP), rect, false)
+	for i in range(bushes.size()):
+		if bush_burn[i] <= 0.0:
+			_draw_bush(c, bushes[i], _bush_shake(bushes[i]))
+		else:
+			_draw_burnt(c, bushes[i], bush_burn[i])
 	for s: Soldier in soldiers.values():
 		if not s.alive:
 			continue
@@ -1636,6 +1960,10 @@ func _draw_actors() -> void:
 			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir)
 		if s.shock > 0.0:
 			_draw_arcs(c, s.pos + Vector2(0, -8), 34.0 * size, Color("#fff36b"))
+		if s.web > 0.0:
+			_draw_web(c, s)
+		if s.spider > 0.0:
+			_sprite(c, Art.nade_texture(Data.SPIDER), s.pos + Vector2(sin(clock * 20.0) * 2.0, -6), 0.0, 1.5)
 		var top := s.pos + Vector2(0, -56 * size)
 		var ally := s == mine or (mine != null and not enemies(mine, s))
 		c.draw_rect(Rect2(top + Vector2(-25, -1), Vector2(50, 8)), Art.INK)
@@ -1651,6 +1979,8 @@ func _draw_actors() -> void:
 			c.draw_colored_polygon(PackedVector2Array([tip + Vector2(-7, -8), tip + Vector2(7, -8), tip]), Color("#ffe14d"))
 			c.draw_string_outline(font, tip + Vector2(-60, -12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, 4, Art.INK)
 			c.draw_string(font, tip + Vector2(-60, -12), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color("#ffe14d"))
+	if mine != null and mine.alive and not over:
+		_draw_aim_line(c, mine)
 	for b in bullets:
 		if b.weapon == Data.ROCKET:
 			var dir: Vector2 = b.vel.normalized()
@@ -1689,14 +2019,45 @@ func _draw_actors() -> void:
 	for z in zones:
 		if z.kind == Data.SMOKE:
 			_draw_smoke(c, z)
-		else:
+		elif z.kind == Data.HOLE:
 			_draw_hole(c, z)
+		else:
+			_draw_trap(c, z)
 	for s: Soldier in soldiers.values():
 		if s.alive and not s.hidden() and (s.protect > 0.0 or s.shield > 0.0):
 			var centre := s.pos + Vector2(0, -8)
 			c.draw_circle(centre, 45.0, Color(0.45, 0.85, 1.0, 0.14))
 			c.draw_arc(centre, 45.0, 0.0, TAU, 40, Color(0.6, 0.93, 1.0, 0.85), 3.0, true)
 			c.draw_arc(centre, 38.0, clock * 3.0, clock * 3.0 + 1.4, 12, Color(1, 1, 1, 0.6), 3.0, true)
+
+## The dotted sight line out of the gun, as in Mini Militia.
+func _draw_aim_line(c: CanvasItem, s: Soldier) -> void:
+	var from: Vector2 = s.pos + Vector2(0, -6) + s.aim * (Data.WEAPONS[s.weapon()].len + 14.0)
+	var reach := 230.0 + 60.0 * (scope - 1)
+	var dist := 0.0
+	var phase := fposmod(clock * 40.0, 18.0)
+	var d := phase
+	while d < reach:
+		var at: Vector2 = from + s.aim * d
+		if solid_at(at):
+			break
+		c.draw_circle(at, 2.6, Color(1, 1, 1, 0.8 * (1.0 - d / reach)))
+		d += 18.0
+
+## Charred remains of a bush; it grows back when the timer runs out.
+func _draw_burnt(c: CanvasItem, base: Vector2, left: float) -> void:
+	var grow := clampf(1.0 - left / 1.5, 0.0, 1.0) if left < 1.5 else 0.0
+	c.draw_texture_rect(Art.puff(), Rect2(base + Vector2(-34, -10), Vector2(68, 20)), false, Color(0.05, 0.04, 0.03, 0.55))
+	for k in range(5):
+		var x := -22.0 + k * 11.0
+		c.draw_line(base + Vector2(x, 0), base + Vector2(x + sin(k * 3.1) * 4.0, -8.0 - 6.0 * absf(sin(k * 2.0))), Color("#2a2420"), 3.0)
+	if left > Data.GRASS_REGROW - 3.0:
+		for k in range(4):
+			var f := base + Vector2(-20.0 + k * 14.0, -14.0 - absf(sin(clock * 9.0 + k * 2.0)) * 14.0)
+			c.draw_circle(f, 9.0, Color("#ff7a1f"))
+			c.draw_circle(f + Vector2(0, 2), 5.0, Color("#ffe27a"))
+	elif grow > 0.0:
+		_draw_bush(c, base, 0.0)
 
 func _shake_of(s: Soldier) -> float:
 	return sin(clock * 14.0) * 3.0 if absf(s.vel.x) > 30.0 else 0.0
@@ -1746,6 +2107,33 @@ func _draw_arcs(c: CanvasItem, at: Vector2, radius: float, color: Color) -> void
 			pts.append(at + Vector2.from_angle(a + k * 0.28) * radius * randf_range(0.55, 1.15))
 		c.draw_polyline(pts, color, 2.5, true)
 
+## Sensor blasts and spider bombs waiting for someone to step close.
+func _draw_trap(c: CanvasItem, z: Dictionary) -> void:
+	var sensor: bool = z.kind == Data.SENSOR
+	var armed: bool = z.age > 0.6
+	var reach: float = Data.SENSOR_RADIUS if sensor else Data.SPIDER_RADIUS
+	var mine := me()
+	var owner_s: Soldier = soldiers.get(z.owner)
+	var ours: bool = mine == null or owner_s == null or not enemies(owner_s, mine)
+	c.draw_arc(z.pos, reach, 0.0, TAU, 36, Color("#ffd34a" if sensor else "#b78cff", (0.35 if ours else 0.12) * (0.6 + 0.4 * sin(clock * 4.0))), 2.0, true)
+	_sprite(c, Art.nade_texture(z.kind), z.pos + Vector2(0, -6 if sensor else -4), 0.0, 1.2)
+	if sensor and armed and fmod(clock * 2.0, 1.0) < 0.5:
+		c.draw_circle(z.pos + Vector2(0, -12), 3.2, Color("#ff3d3d"))
+
+func _draw_web(c: CanvasItem, s: Soldier) -> void:
+	var centre := s.pos + Vector2(0, -2)
+	var fade := clampf(s.web / 0.6, 0.0, 1.0)
+	var white := Color(0.96, 0.97, 1.0, 0.9 * fade)
+	for i in range(8):
+		var out := Vector2.from_angle(TAU * i / 8.0 + 0.2)
+		c.draw_line(centre, centre + out * 44.0, white, 2.0, true)
+	for ring in [16.0, 30.0, 44.0]:
+		var pts := PackedVector2Array()
+		for i in range(9):
+			var a := TAU * i / 8.0 + 0.2
+			pts.append(centre + Vector2.from_angle(a) * (ring - sin(a * 2.0) * 3.0))
+		c.draw_polyline(pts, white, 1.6, true)
+
 func _draw_smoke(c: CanvasItem, z: Dictionary) -> void:
 	var grow: float = clampf((z.max - z.life) * 2.2, 0.15, 1.0)
 	var fade: float = clampf(z.life / 1.5, 0.0, 1.0)
@@ -1789,6 +2177,11 @@ func _draw_glow() -> void:
 				c.draw_line(plus - Vector2(0, 6), plus + Vector2(0, 6), Color(0.6, 1.0, 0.6, 1.0 - t), 3.0)
 		if s.jetting and quality > 0:
 			_draw_puff(c, s.pos + Vector2(-signf(s.aim.x) * 13, 22), 30.0, Color(1.0, 0.5, 0.15, 0.55))
+	for beam in beams:
+		c.draw_line(beam.from, beam.to, Color(1.0, 0.15, 0.35, 0.55), 11.0, true)
+		c.draw_line(beam.from, beam.to, Color(1.0, 0.45, 0.6, 0.95), 5.5, true)
+		c.draw_line(beam.from, beam.to, Color(1, 1, 1, 1), 2.2, true)
+		_draw_puff(c, beam.to, 20.0, Color(1.0, 0.3, 0.45, 0.8))
 	for o in orbs:
 		_draw_puff(c, o.pos, 38.0, Color(1.0, 0.9, 0.2, 0.8))
 	for b in bullets:
@@ -1797,7 +2190,7 @@ func _draw_glow() -> void:
 		if b.weapon == Data.ROCKET:
 			_draw_puff(c, b.pos - dir * 22.0, 22.0, Color(1.0, 0.55, 0.2, 0.85))
 			continue
-		var length := 60.0 if b.weapon == Data.SNIPER else 28.0
+		var length := 60.0 if b.weapon == Data.SNIPER or b.weapon == Data.AWM else 28.0
 		c.draw_polyline_colors(PackedVector2Array([b.pos - dir * length, b.pos]), PackedColorArray([Color(color, 0.0), color]), 4.5)
 		_draw_puff(c, b.pos, 9.0, Color(color, 0.8))
 	for e in fx:

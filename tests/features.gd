@@ -126,6 +126,144 @@ func _run() -> void:
 	game.try_punch(p[0])
 	check(p[1].hp < 51.0, "the next swing lands after the cooldown (%.0f)" % p[1].hp)
 
+	# AWM
+	p = setup()
+	p[0].slots[p[0].slot] = Data.AWM
+	p[0].mags[Data.AWM] = Data.WEAPONS[Data.AWM].mag
+	game.try_fire(p[0])
+	run(0.5)
+	check(is_equal_approx(p[1].hp, 25.0), "AWM hit takes 75 HP (%.0f)" % p[1].hp)
+	check(Data.WEAPONS[Data.AWM].reload == 1.5, "AWM reloads in 1.5s")
+
+	# flamethrower: stronger up close, burns grass for 15s
+	var hp_near := 0.0
+	var hp_far := 0.0
+	for gap in [70.0, 250.0]:
+		p = setup()
+		game.bushes.clear()
+		p[0].slots[p[0].slot] = Data.FLAMER
+		p[0].mags[Data.FLAMER] = 140
+		p[1].pos = p[0].pos + Vector2(gap, 0)
+		p[1].net_pos = p[1].pos
+		for i in range(20):
+			p[0].fire_cd = 0.0
+			p[0].aim = Vector2.RIGHT
+			game.try_fire(p[0])
+			run(0.05)
+		if gap < 100.0:
+			hp_near = p[1].hp
+		else:
+			hp_far = p[1].hp
+	check(hp_near < hp_far and hp_far < 100.0, "flame hurts more near (%.0f) than far (%.0f)" % [hp_near, hp_far])
+	p = setup()
+	p[0].slots[p[0].slot] = Data.FLAMER
+	p[0].mags[Data.FLAMER] = 140
+	var spot: Vector2 = p[0].pos + Vector2(120, 0)
+	game.bushes = [spot + Vector2(0, 28)]
+	game.bush_burn.clear()
+	game.bush_burn.append(0.0)
+	p[1].pos = Vector2(2000, 1272)
+	p[1].net_pos = p[1].pos
+	game.try_fire(p[0])
+	check(game.bush_burn[0] > 14.5, "flame burns the grass")
+	p[1].pos = spot
+	p[1].net_pos = spot
+	run(14.0)
+	check(game.bush_burn[0] > 0.0 and not game._bush_at(spot), "burnt grass hides nobody")
+	run(1.2)
+	check(game.bush_burn[0] == 0.0 and game._bush_at(spot), "grass is back after 15 seconds")
+
+	# laser
+	p = setup()
+	game.bushes.clear()
+	p[0].slots[p[0].slot] = Data.LASER
+	p[0].mags[Data.LASER] = 160
+	for i in range(20):
+		p[0].fire_cd = 0.0
+		p[0].aim = Vector2.RIGHT
+		game.try_fire(p[0])
+		run(0.05)
+	check(absf(p[1].hp - 60.0) < 3.0 and not game.beams.is_empty(), "laser burns steadily, 40 HP per second (%.0f)" % p[1].hp)
+
+	# web bomb
+	p = setup()
+	p[1].pos = p[0].pos + Vector2(60, 0)
+	p[1].net_pos = p[1].pos
+	game._web_burst(p[0].pos + Vector2(40, 0), p[0].id)
+	check(p[1].web > 4.9 and p[0].web == 0.0, "web holds the enemy, not the thrower")
+	var before: float = p[1].pos.x
+	for i in range(30):
+		game._move(p[1], 1.0, true, STEP)
+	check(absf(p[1].pos.x - before) < 1.0, "a webbed enemy cannot move")
+	run(5.2)
+	check(p[1].web == 0.0, "the web lets go after 5 seconds")
+
+	# spider bomb
+	p = setup()
+	p[0].extras[2] = 1
+	p[0].nade = Data.SPIDER
+	p[1].pos = Vector2(2200, 1272)
+	p[1].net_pos = p[1].pos
+	game.throw_grenade(p[0])
+	run(2.0)
+	var trap_found := false
+	for z in game.zones:
+		trap_found = trap_found or z.kind == Data.SPIDER
+	check(trap_found, "spider bomb stops on an object and waits")
+	var trap_pos: Vector2 = game.zones[0].pos
+	p[1].hp = 100.0
+	var hp_spider := 100.0
+	p[1].pos = trap_pos + Vector2(0, -20)
+	p[1].net_pos = p[1].pos
+	run(0.8)
+	check(p[1].spider > 0.0, "spider catches an enemy that walks into it")
+	run(5.7)
+	check(absf((hp_spider - p[1].hp) - 25.0) < 3.0, "spider bites 5 HP/s for 5s (%.1f)" % (hp_spider - p[1].hp))
+
+	# sensor blast
+	p = setup()
+	p[0].extras[0] = 1
+	p[0].nade = Data.SENSOR
+	p[0].aim = Vector2.DOWN
+	game.throw_grenade(p[0])
+	run(2.0)
+	check(game.zones.size() == 1 and game.zones[0].kind == Data.SENSOR, "sensor sticks where it lands")
+	p[1].hp = 100.0
+	p[1].pos = game.zones[0].pos + Vector2(40, -20)
+	p[1].net_pos = p[1].pos
+	run(0.8)
+	check(p[1].hp < 60.0 and game.zones.is_empty(), "sensor blows up when an enemy comes near (%.0f)" % p[1].hp)
+
+	# ice wall
+	p = setup()
+	p[0].extras[3] = 1
+	p[0].nade = Data.ICE
+	p[0].aim = Vector2.RIGHT
+	game.throw_grenade(p[0])
+	check(game.walls.size() == 1 and absf(game.walls[0].hp - 30.0) < 0.01, "ice wall has 30 HP")
+	var wall_x: float = game.walls[0].rect.get_center().x
+	p[1].pos = Vector2(wall_x + 120.0, 1272)
+	p[1].net_pos = p[1].pos
+	p[1].hp = 100.0
+	p[0].mags[p[0].weapon()] = 30
+	p[0].slots[p[0].slot] = Data.PISTOL
+	p[0].mags[Data.PISTOL] = 12
+	p[0].aim = Vector2.RIGHT
+	game.try_fire(p[0])
+	run(0.6)
+	check(p[1].hp == 100.0 and game.walls[0].hp < 30.0, "the wall stops bullets and takes the damage")
+	p[0].fire_cd = 0.0
+	p[0].aim = Vector2.RIGHT
+	game.try_fire(p[0])
+	run(0.6)
+	check(game.walls.is_empty(), "two pistol shots break the wall")
+
+	# title screen
+	main.show_title()
+	await process_frame
+	check(main.screen_name == "title", "title screen shows first")
+	main.show_home()
+
 	# avatar
 	var bad: Dictionary = Wardrobe.clean({"hat": 999, "hair": -4, "glasses": "x"})
 	check(bad.hat == Wardrobe.NAMES.hat.size() - 1 and bad.hair == 0 and bad.glasses == 0, "bad avatar data is clamped")

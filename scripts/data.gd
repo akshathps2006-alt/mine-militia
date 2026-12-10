@@ -1,12 +1,29 @@
 extends RefCounted
 ## Static game data: weapons, heroes, difficulty levels and maps.
 
-enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET }
+enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER }
 enum { DEATHMATCH, TEAM, SURVIVAL }
 enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON }
-enum { FRAG, SMOKE, HOLE }
+enum { FRAG, SMOKE, HOLE, SENSOR, WEB, SPIDER, ICE }
 
-const NADE_NAMES := ["FRAG", "SMOKE", "BLACK HOLE"]
+const NADE_NAMES := ["FRAG", "SMOKE", "BLACK HOLE", "SENSOR", "WEB BOMB", "SPIDER", "ICE WALL"]
+const NADE_SHORT := ["NADE", "SMOKE", "HOLE", "SENSOR", "WEB", "SPIDER", "ICE"]
+# Special crates roll one of these, by weight. Smoke is common; web is very rare.
+const SPECIAL_WEIGHTS := {"smoke": 38, "sensor": 22, "hole": 14, "ice": 14, "spider": 8, "web": 4}
+const SENSOR_RADIUS := 105.0
+const SENSOR_DAMAGE := 85.0
+const SENSOR_LIFE := 45.0
+const WEB_TIME := 5.0
+const WEB_RADIUS := 95.0
+const SPIDER_TIME := 5.0
+const SPIDER_DAMAGE := 5.0
+const SPIDER_RADIUS := 40.0
+const SPIDER_LIFE := 45.0
+const WALL_HP := 30.0
+const WALL_LIFE := 40.0
+const GRASS_REGROW := 15.0
+const FLAME_RANGE := 270.0
+const LASER_RANGE := 900.0
 const GRASS_TIME := 6.0
 const FLAME_TIME := 5.0
 const FLAME_DRAIN := 3.0
@@ -22,7 +39,6 @@ const SMOKE_DAMAGE := 15.0
 const SMOKE_RADIUS := 130.0
 const HOLE_TIME := 3.0
 const HOLE_RADIUS := 330.0
-const SPECIAL_HOLE_CHANCE := 0.28 # otherwise the special crate holds a smoke grenade
 const SPECIAL_RESPAWN := 20.0
 const PUNCH_DAMAGE := 25.0
 const PUNCH_RANGE := 64.0
@@ -30,7 +46,7 @@ const PUNCH_DELAY := 0.55
 const PUNCH_TIME := 0.22
 const REVEAL_TIME := 1.0 # how long attacking gives away your hiding place
 # Highest scope step for each weapon (pistol, assault, shotgun, sniper, rocket).
-const SCOPE_MAX := [3, 4, 4, 7, 6]
+const SCOPE_MAX := [3, 4, 4, 7, 6, 7, 4, 5]
 
 const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL"]
 
@@ -40,6 +56,10 @@ const WEAPONS := [
 	{"name": "SHOTGUN", "damage": 11.0, "delay": 0.75, "speed": 1050.0, "mag": 6, "reload": 1.6, "spread": 0.18, "pellets": 7, "len": 27.0, "color": Color("#ffad55")},
 	{"name": "SNIPER", "damage": 70.0, "delay": 1.05, "speed": 2300.0, "mag": 5, "reload": 1.9, "spread": 0.003, "pellets": 1, "len": 42.0, "color": Color("#d9edff")},
 	{"name": "ROCKET", "damage": 80.0, "delay": 1.2, "speed": 720.0, "mag": 2, "reload": 2.4, "spread": 0.0, "pellets": 1, "len": 36.0, "color": Color("#ff8a5c")},
+	{"name": "AWM", "damage": 75.0, "delay": 1.0, "speed": 2800.0, "mag": 5, "reload": 1.5, "spread": 0.0, "pellets": 1, "len": 46.0, "color": Color("#bff3ff")},
+	# "stream" weapons hit instantly along a line: 1 flame (hurts most up close), 2 laser (steady beam)
+	{"name": "FLAMER", "damage": 3.0, "delay": 0.05, "speed": 0.0, "mag": 140, "reload": 2.2, "spread": 0.0, "pellets": 1, "len": 30.0, "color": Color("#ff9a2e"), "stream": 1},
+	{"name": "LASER", "damage": 2.0, "delay": 0.05, "speed": 0.0, "mag": 160, "reload": 2.0, "spread": 0.0, "pellets": 1, "len": 34.0, "color": Color("#ff3d6a"), "stream": 2},
 ]
 
 const HEROES := [
@@ -91,6 +111,7 @@ const MAPS := [
 			{"pos": Vector2(460, 1045), "kind": "health"}, {"pos": Vector2(2140, 1045), "kind": "health"},
 			{"pos": Vector2(830, 815), "kind": "grenade"}, {"pos": Vector2(1770, 815), "kind": "grenade"},
 			{"pos": Vector2(700, 1265), "kind": "special"}, {"pos": Vector2(1900, 1265), "kind": "special"},
+			{"pos": Vector2(630, 1265), "kind": AWM}, {"pos": Vector2(770, 1265), "kind": FLAMER}, {"pos": Vector2(1970, 1265), "kind": LASER},
 		],
 	},
 	{
@@ -117,6 +138,7 @@ const MAPS := [
 			{"pos": Vector2(1010, 1125), "kind": "health"}, {"pos": Vector2(1590, 1125), "kind": "health"},
 			{"pos": Vector2(350, 565), "kind": "grenade"}, {"pos": Vector2(2250, 565), "kind": "grenade"},
 			{"pos": Vector2(620, 1265), "kind": "special"}, {"pos": Vector2(1980, 1265), "kind": "special"},
+			{"pos": Vector2(660, 1265), "kind": AWM}, {"pos": Vector2(585, 1265), "kind": FLAMER}, {"pos": Vector2(1920, 1265), "kind": LASER},
 		],
 	},
 	{
@@ -144,6 +166,7 @@ const MAPS := [
 			{"pos": Vector2(950, 985), "kind": "health"}, {"pos": Vector2(1650, 985), "kind": "health"},
 			{"pos": Vector2(580, 775), "kind": "grenade"}, {"pos": Vector2(2000, 775), "kind": "grenade"},
 			{"pos": Vector2(650, 1265), "kind": "special"}, {"pos": Vector2(1950, 1265), "kind": "special"},
+			{"pos": Vector2(580, 1265), "kind": AWM}, {"pos": Vector2(720, 1265), "kind": FLAMER}, {"pos": Vector2(2020, 1265), "kind": LASER},
 		],
 	},
 	{
@@ -171,6 +194,7 @@ const MAPS := [
 			{"pos": Vector2(730, 1065), "kind": "health"}, {"pos": Vector2(1870, 1065), "kind": "health"},
 			{"pos": Vector2(870, 665), "kind": "grenade"}, {"pos": Vector2(1730, 665), "kind": "grenade"},
 			{"pos": Vector2(1100, 1265), "kind": "special"}, {"pos": Vector2(1500, 1265), "kind": "special"},
+			{"pos": Vector2(1030, 1265), "kind": AWM}, {"pos": Vector2(1170, 1265), "kind": FLAMER}, {"pos": Vector2(1570, 1265), "kind": LASER},
 		],
 	},
 	{
@@ -203,6 +227,7 @@ const MAPS := [
 			{"pos": Vector2(2480, 1745), "kind": "grenade"}, {"pos": Vector2(2000, 1445), "kind": "special"},
 			{"pos": Vector2(570, 2345), "kind": "special"}, {"pos": Vector2(3430, 2345), "kind": "special"},
 			{"pos": Vector2(1090, 2585), "kind": SNIPER}, {"pos": Vector2(2910, 2585), "kind": SHOTGUN},
+			{"pos": Vector2(1930, 1445), "kind": AWM}, {"pos": Vector2(2070, 1445), "kind": FLAMER}, {"pos": Vector2(640, 2345), "kind": LASER},
 		],
 	},
 ]

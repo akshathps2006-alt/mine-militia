@@ -60,8 +60,10 @@ func _run() -> void:
 	# two fingers at once: fly with the left stick while firing with the right
 	main.start_solo(0)
 	var hud = main.hud
-	var w: float = hud.size.x
-	for step in [[0, Vector2(200, 500), Vector2(200, 400)], [1, Vector2(w - 300, 500), Vector2(w - 200, 500)]]:
+	var homes: Dictionary = hud._all_controls()
+	var left: Vector2 = homes.move[0]
+	var right: Vector2 = homes.aim[0]
+	for step in [[0, left, left + Vector2(0, -80)], [1, right, right + Vector2(80, 0)]]:
 		var down := InputEventScreenTouch.new()
 		down.index = step[0]
 		down.position = step[1]

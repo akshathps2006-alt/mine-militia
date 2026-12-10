@@ -1,4 +1,4 @@
-# MINE MILITIA v4.3
+# MINE MILITIA v4.4
 
 Original 2D cartoon jetpack arena shooter, built with Godot 4.3. Art and sound effects are generated in code; the two music loops are original and rendered by `tools/make_music.py`.
 
@@ -74,3 +74,6 @@ Each build is signed with a new debug key, so uninstall the old app before insta
 
 ## Limitations
 LAN only (no matchmaking, relay or accounts). No anti-cheat: each player's movement is trusted. No players joining mid-match.
+
+## v4.4 additions
+AWM, flamethrower, laser, sensor/web/spider bombs, ice wall, title screen, FPS limit. See RELEASE_NOTES_v4.4.md.

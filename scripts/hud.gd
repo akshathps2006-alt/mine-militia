@@ -114,6 +114,10 @@ func _input(event: InputEvent) -> void:
 			KEY_1: _action("nade0")
 			KEY_2: _action("nade1")
 			KEY_3: _action("nade2")
+			KEY_4: _action("nade3")
+			KEY_5: _action("nade4")
+			KEY_6: _action("nade5")
+			KEY_7: _action("nade6")
 			KEY_E: _action("swap")
 			KEY_R: _action("reload")
 			KEY_Q: _action("power")
@@ -145,10 +149,12 @@ func _press(index: int, p: Vector2) -> void:
 		on_move = false
 	if on_move and _move_id == -1:
 		_move_id = index
-		_move_origin = p
+		_move_origin = move_home
+		_move = ((p - _move_origin) / STICK_RADIUS).limit_length(1.0)
 	elif not on_move and _aim_id == -1:
 		_aim_id = index
-		_aim_origin = p
+		_aim_origin = aim_home
+		_aim = ((p - _aim_origin) / STICK_RADIUS * sensitivity).limit_length(1.0)
 
 func _action(key: String) -> void:
 	if key == "pause":
@@ -163,6 +169,10 @@ func _action(key: String) -> void:
 		"nade0": game.select_nade(s, Data.FRAG)
 		"nade1": game.select_nade(s, Data.SMOKE)
 		"nade2": game.select_nade(s, Data.HOLE)
+		"nade3": game.select_nade(s, Data.SENSOR)
+		"nade4": game.select_nade(s, Data.WEB)
+		"nade5": game.select_nade(s, Data.SPIDER)
+		"nade6": game.select_nade(s, Data.ICE)
 		"swap": game.swap_weapon(s)
 		"reload": game.start_reload(s)
 		"power": game.use_power(s)
@@ -251,17 +261,17 @@ func _draw() -> void:
 	draw_texture_rect(Art.gun_texture(s.weapon()), Rect2(216, 62, 100, 43), false)
 	_text(Vector2(20, 86), "%s  %s" % [weapon.name, ammo], 21, Color("#ffe29a"))
 	_text(Vector2(20, 108), "next: %s" % other, 14, Color("#d5dde4"))
-	for type in range(3):
-		var at := Vector2(24 + type * 62, 150)
+	for type in range(Data.NADE_NAMES.size()):
+		var at := Vector2(18 + type * 43, 150)
 		if type == s.nade:
-			draw_rect(Rect2(at + Vector2(-6, -17), Vector2(54, 27)), Color(1.0, 0.85, 0.3, 0.3))
+			draw_rect(Rect2(at + Vector2(-6, -17), Vector2(41, 27)), Color(1.0, 0.85, 0.3, 0.3))
 		var faded := Color.WHITE if s.nade_count(type) > 0 else Color(1, 1, 1, 0.28)
-		draw_texture_rect(Art.nade_texture(type), Rect2(at + Vector2(0, -16), Vector2(18, 24)), false, faded)
-		_text(at + Vector2(22, 3), str(s.nade_count(type)), 15, faded)
+		draw_texture_rect(Art.nade_texture(type), Rect2(at + Vector2(0, -14), Vector2(18, 21)), false, faded)
+		_text(at + Vector2(21, 3), str(s.nade_count(type)), 14, faded)
 	var effects: Array = []
 	if s.in_bush and s.reveal <= 0.0:
 		effects.append("HIDDEN IN GRASS")
-	for item in [["INVISIBLE", s.vanish], ["GRASS", s.grass], ["BLUE FLAME", s.flame], ["HEAL RING", s.ring], ["SHOCKED - NO JET", s.shock]]:
+	for item in [["WEBBED", s.web], ["SPIDER BITE", s.spider], ["INVISIBLE", s.vanish], ["GRASS", s.grass], ["BLUE FLAME", s.flame], ["HEAL RING", s.ring], ["SHOCKED - NO JET", s.shock]]:
 		if item[1] > 0.0:
 			effects.append("%s %.1fs" % item)
 	_text(Vector2(14, 190), "   ".join(effects), 15, Color("#9fe8ff"))
@@ -296,8 +306,8 @@ func _draw() -> void:
 		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "scope": game.scope})
 	if use_touch:
 		var all := _all_controls()
-		draw_stick(self, _move_origin if _move_id != -1 else all.move[0], _move, Color("#bfe4ff"), "MOVE / UP = JET", button_alpha)
-		draw_stick(self, _aim_origin if _aim_id != -1 else all.aim[0], _aim, Color("#ffd9a8"), "AIM / PUSH = FIRE", button_alpha)
+		draw_stick(self, all.move[0], _move, Color("#bfe4ff"), "MOVE / UP = JET", button_alpha)
+		draw_stick(self, all.aim[0], _aim, Color("#ffd9a8"), "AIM / PUSH = FIRE", button_alpha)
 	else:
 		var m := get_viewport().get_mouse_position()
 		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -327,17 +337,30 @@ static func draw_button(c: CanvasItem, key: String, at: Vector2, r: float, alpha
 		else:
 			c.draw_texture_rect(Art.fist_icon(), Rect2(at - Vector2(r, r) * 0.66, Vector2(r, r) * 1.32), false, rim)
 		return
-	var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d")}[key]
+	var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d")}[key]
 	c.draw_circle(at, r, Color(0.06, 0.09, 0.13, 0.55 * alpha))
 	c.draw_circle(at, r * 0.82, Color(accent, (0.28 if enabled else 0.08) * alpha))
 	c.draw_arc(at, r, 0.0, TAU, 40, Color(accent, (0.9 if enabled else 0.3) * alpha), 4.0, true)
-	var label: String = {"pause": "II", "grenade": "%s %d" % [["NADE", "SMOKE", "HOLE"][nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP"}[key]
+	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP"}[key]
 	_label_on(c, at + Vector2(-r, 6), label, 15, Color(1, 1, 1, (1.0 if enabled else 0.4) * alpha), r * 2.0)
 
 static func draw_stick(c: CanvasItem, origin: Vector2, value: Vector2, color: Color, hint: String, alpha := 1.0) -> void:
-	c.draw_circle(origin, STICK_RADIUS, Color(color, 0.12 * alpha))
-	c.draw_arc(origin, STICK_RADIUS, 0.0, TAU, 48, Color(color, 0.5 * alpha), 3.0)
-	c.draw_circle(origin + value * STICK_RADIUS * 0.75, 32.0, Color(color, 0.55 * alpha))
+	var is_aim := color == Color("#ffd9a8")
+	var firing := is_aim and value.length() > 0.55
+	var base := Color(0.85, 0.3, 0.3) if firing else (Color(0.55, 0.38, 0.3) if is_aim else Color(0.28, 0.42, 0.62))
+	c.draw_circle(origin, STICK_RADIUS, Color(base, 0.42 * alpha))
+	c.draw_arc(origin, STICK_RADIUS, 0.0, TAU, 48, Color(1, 1, 1, 0.75 * alpha), 4.0, true)
+	var thumb := origin + value * STICK_RADIUS * 0.75
+	c.draw_circle(thumb, 32.0, Color(base.lightened(0.15), 0.55 * alpha))
+	c.draw_arc(thumb, 32.0, 0.0, TAU, 32, Color(1, 1, 1, 0.9 * alpha), 3.0, true)
+	if is_aim: # crosshair on the thumb
+		c.draw_arc(thumb, 15.0, 0.0, TAU, 24, Color(1, 1, 1, 0.9 * alpha), 3.0, true)
+		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			c.draw_line(thumb + dir * 9.0, thumb + dir * 22.0, Color(1, 1, 1, 0.9 * alpha), 3.0, true)
+	else: # arrows on the thumb
+		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			var tip: Vector2 = thumb + dir * 20.0
+			c.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 9.0 + dir.orthogonal() * 7.0, tip - dir * 9.0 - dir.orthogonal() * 7.0]), Color(1, 1, 1, 0.85 * alpha))
 	_label_on(c, origin + Vector2(-100, STICK_RADIUS + 18), hint, 11, Color(1, 1, 1, 0.6 * alpha), 200.0)
 
 func _minimap(at: Vector2) -> void:

@@ -28,7 +28,17 @@ static func settings(app: Node, back: Callable) -> void:
 		app._save_profile()
 		app.apply_settings()
 	)
-	app._button(video, "CUSTOM HUD", func(): hud_editor(app, settings.bind(app, back)), 60, GOLD)
+	var fps: Button = app._button(video, "FPS LIMIT: %d" % app.FPS_STEPS[profile.fps], func(): pass, 60)
+	fps.pressed.connect(func():
+		profile.fps = (profile.fps + 1) % app.FPS_STEPS.size()
+		fps.text = "FPS LIMIT: %d" % app.FPS_STEPS[profile.fps]
+		app._save_profile()
+		app.apply_settings()
+	)
+	var hud_row := app._row(root) as HBoxContainer
+	app._button(hud_row, "CUSTOM HUD", func(): hud_editor(app, settings.bind(app, back)), 60, GOLD)
+	var note: Label = app._label(root, "FPS limit is a ceiling. A phone that cannot reach it runs as fast as it can. Lower graphics also help weak phones.", 13)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_slider(app, root, "TOUCH AIM SENSITIVITY", "sensitivity", 0.6, 2.0)
 	app._button(root, "BACK", back, 56)
 	app.back_action = back

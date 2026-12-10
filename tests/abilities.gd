@@ -147,12 +147,16 @@ func _run() -> void:
 
 	var smoke := 0
 	var hole := 0
+	var rolls := {}
 	for i in range(4000):
-		if game._roll_special() == "hole":
+		var kind: String = game._roll_special()
+		rolls[kind] = rolls.get(kind, 0) + 1
+		if kind == "hole":
 			hole += 1
-		else:
+		elif kind == "smoke":
 			smoke += 1
-	check(smoke > hole * 2 and hole > 800, "smoke is found more often than black hole (%d / %d)" % [smoke, hole])
+	check(rolls.sensor > rolls.hole * 0.9 and rolls.web < rolls.spider and rolls.spider < rolls.hole and absf(rolls.ice - rolls.hole) < 200, "rarity: smoke > sensor > hole = ice > spider > web %s" % rolls)
+	check(smoke > hole * 2 and hole > 300, "smoke is found more often than black hole (%d / %d)" % [smoke, hole])
 
 	main.lobby = {1: {"name": "Akku"}, 2: {"name": "x"}}
 	check(main.unique_name("akku", 2) == "akku 2", "duplicate names get a number")

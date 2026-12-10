@@ -45,9 +45,28 @@ func build(index: int, cam: Camera2D) -> void:
 	_clouds = _node(_draw_clouds)
 	_clouds.visible = quality > 0
 	for i in range(3):
-		_layers.append(_node(_draw_layer.bind(i)))
-	_blocks = _node(_draw_blocks)
+		if map_index == KEEP:
+			# Many small canvas items can be skipped when off screen; one huge one cannot.
+			var holder := Node2D.new()
+			add_child(holder)
+			var period: float = world.y * DEPTHS[i]
+			for k in range(-int(ceil(1400.0 / period)) - 1, int(ceil(1400.0 / period)) + 2):
+				var tile := Node2D.new()
+				tile.draw.connect(_draw_keep_layer.bind(tile, i, k))
+				holder.add_child(tile)
+			_layers.append(holder)
+		else:
+			_layers.append(_node(_draw_layer.bind(i)))
+	_blocks = Node2D.new()
+	add_child(_blocks)
 	_blocks.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	var solids: Array = Data.MAPS[map_index].solids
+	var shared := RandomNumberGenerator.new()
+	shared.seed = 900 + map_index
+	for r: Rect2 in solids:
+		var piece := Node2D.new()
+		piece.draw.connect(_draw_block.bind(piece, r, solids, shared))
+		_blocks.add_child(piece)
 	_motes = _node(_draw_motes)
 	_mote_list.clear()
 	for i in range([0, 22, 46][quality]):
@@ -118,9 +137,6 @@ func _draw_layer(n: Node2D, i: int) -> void:
 	rng.seed = 100 + map_index * 10 + i
 	var x := -2300.0
 	var end := world.x * d + 2300.0
-	if map_index == KEEP:
-		_draw_keep_layer(n, i, color, x, end)
-		return
 	n.draw_rect(Rect2(x, base, end - x + 400.0, 1900), color)
 	while x < end:
 		if i == 0: # mountains with lit faces
@@ -180,12 +196,13 @@ func _draw_layer(n: Node2D, i: int) -> void:
 
 ## The fortress has no ground. Each layer repeats every `period` pixels so that
 ## falling out of the bottom and back in at the top is seamless.
-func _draw_keep_layer(n: Node2D, i: int, color: Color, start: float, end: float) -> void:
+func _draw_keep_layer(n: Node2D, i: int, k: int) -> void:
+	var color: Color = [THEMES[KEEP].far, THEMES[KEEP].mid, THEMES[KEEP].near][i]
+	var start := -2300.0
+	var end: float = world.x * DEPTHS[i] + 2300.0
 	var period: float = world.y * DEPTHS[i]
-	var first := -int(ceil(1400.0 / period)) - 1
-	var last := int(ceil(1400.0 / period)) + 2
-	var top := first * period
-	var height := (last - first) * period
+	var top := k * period
+	var height := period
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 400 + i
 	var x := start
@@ -195,7 +212,7 @@ func _draw_keep_layer(n: Node2D, i: int, color: Color, start: float, end: float)
 			n.draw_rect(Rect2(x, top, w, height), color)
 			n.draw_rect(Rect2(x, top, 6, height), color.lightened(0.1))
 			var lit := rng.randf_range(0, period)
-			for k in range(first, last):
+			for _once in range(1):
 				var y := k * period + lit
 				for column in range(int(w / 44.0)):
 					var at := Vector2(x + 22 + column * 44, y)
@@ -205,7 +222,7 @@ func _draw_keep_layer(n: Node2D, i: int, color: Color, start: float, end: float)
 		elif i == 1: # stone bridges on pointed arches
 			var w := rng.randf_range(260, 420)
 			var offset := rng.randf_range(0, period)
-			for k in range(first, last):
+			for _once in range(1):
 				var y := k * period + offset
 				n.draw_rect(Rect2(x, y, w, 24), color)
 				n.draw_rect(Rect2(x, y, w, 5), color.lightened(0.16))
@@ -223,7 +240,7 @@ func _draw_keep_layer(n: Node2D, i: int, color: Color, start: float, end: float)
 			var r := rng.randf_range(80, 150)
 			var offset := rng.randf_range(0, period)
 			var chain := rng.randf_range(160, 300)
-			for k in range(first, last):
+			for _once in range(1):
 				var at := Vector2(x, k * period + offset)
 				for tooth in range(14):
 					var out := Vector2.from_angle(TAU * tooth / 14.0)
@@ -235,7 +252,7 @@ func _draw_keep_layer(n: Node2D, i: int, color: Color, start: float, end: float)
 					n.draw_line(at - out * r * 0.8, at + out * r * 0.8, color, r * 0.14)
 				n.draw_circle(at, r * 0.22, color)
 				n.draw_circle(at, r * 0.08, Color("#d9a441", 0.5))
-			for link in range(int(height / 22.0)):
+			for link in range(int(height / 22.0) + 1):
 				n.draw_arc(Vector2(x + chain, top + link * 22.0), 9.0, 0.0, TAU, 12, color, 5.0)
 			x += rng.randf_range(520, 820)
 
@@ -291,34 +308,27 @@ func _outline(r: Rect2, rng: RandomNumberGenerator) -> PackedVector2Array:
 	pts.append(Vector2(r.position.x, r.position.y + 7))
 	return pts
 
-func _draw_blocks(n: Node2D) -> void:
-	var solids: Array = Data.MAPS[map_index].solids
+func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> void:
 	var theme: Dictionary = THEMES[map_index]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 900 + map_index
-	for r: Rect2 in solids: # props stand behind the terrain they sit on
-		_props(n, r, solids, rng)
-	for r: Rect2 in solids:
-		if r.end.y < world.y - 1.0:
-			_hanging(n, r, rng)
-	for r: Rect2 in solids:
-		var pts := _outline(r, rng)
-		var uvs := PackedVector2Array()
-		for p in pts:
-			uvs.append(p / 256.0)
-		n.draw_colored_polygon(pts, Color.WHITE, uvs, _grain)
-		# shaded underside
-		n.draw_rect(Rect2(r.position.x + 3, r.end.y - 12, r.size.x - 6, 12), Color(0, 0, 0, 0.22))
-		match map_index:
-			0: _metal(n, r)
-			1: _soil(n, r, rng)
-			2: _bricks(n, r, rng)
-			3: _ice(n, r, rng)
-			KEEP: _slate(n, r, rng)
-		var closed := pts.duplicate()
-		closed.append(pts[0])
-		n.draw_polyline(closed, INK, 4.0, true)
-		_surface(n, r, theme.top, rng)
+	_props(n, r, solids, rng)
+	if r.end.y < world.y - 1.0:
+		_hanging(n, r, rng)
+	var pts := _outline(r, rng)
+	var uvs := PackedVector2Array()
+	for p in pts:
+		uvs.append(p / 256.0)
+	n.draw_colored_polygon(pts, Color.WHITE, uvs, _grain)
+	n.draw_rect(Rect2(r.position.x + 3, r.end.y - 12, r.size.x - 6, 12), Color(0, 0, 0, 0.22))
+	match map_index:
+		0: _metal(n, r)
+		1: _soil(n, r, rng)
+		2: _bricks(n, r, rng)
+		3: _ice(n, r, rng)
+		KEEP: _slate(n, r, rng)
+	var closed := pts.duplicate()
+	closed.append(pts[0])
+	n.draw_polyline(closed, INK, 4.0, true)
+	_surface(n, r, theme.top, rng)
 
 func _metal(n: Node2D, r: Rect2) -> void:
 	for i in range(1, int(r.size.x / 90.0) + 1):

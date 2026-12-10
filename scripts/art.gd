@@ -57,6 +57,12 @@ static func gun_texture(w: int) -> Texture2D:
 		'<path d="M0 8 L13 9 L13 15 L3 20 L0 18Z" fill="url(#w)"/><rect x="10" y="7" width="17" height="9" rx="2" fill="url(#m)"/><rect x="26" y="7" width="29" height="4.5" fill="url(#m)"/><rect x="26" y="12" width="25" height="3.5" fill="#39414c"/><rect x="29" y="11" width="14" height="7" rx="2" fill="url(#w)"/><path d="M32 12 L32 17 M36 12 L36 17 M40 12 L40 17" stroke-width="1"/>',
 		'<path d="M0 9 L14 9 L14 16 L8 16 L2 21 L0 19Z" fill="url(#o)"/><rect x="12" y="9" width="23" height="7" rx="2" fill="url(#m)"/><rect x="34" y="10.5" width="24" height="3.4" fill="#4a535e"/><rect x="55" y="9.5" width="4" height="5.4" fill="#2c333d"/><path d="M20 16 L25 16 L24 22 L20 22Z" fill="#2c333d"/><rect x="16" y="2" width="21" height="6" rx="3" fill="#2f3742"/><circle cx="36" cy="5" r="2" fill="#8ee6ff" stroke-width="1"/>',
 		'<path d="M17 15 L23 15 L22 24 L16 23Z" fill="url(#w)"/><rect x="4" y="5" width="45" height="12" rx="3" fill="url(#o)"/><path d="M2 3 L8 5 L8 17 L2 19Z" fill="#39414c"/><rect x="44" y="3" width="7" height="16" rx="2" fill="#39414c"/><path d="M51 6 Q60 11 51 16Z" fill="#e8613a"/><rect x="24" y="1" width="9" height="5" rx="1" fill="#2c333d"/><path d="M12 6 L12 16 M38 6 L38 16" stroke="#e8c14c" stroke-width="2.4"/>',
+		# AWM: long bolt-action rifle with a big scope and a muzzle brake
+		'<path d="M0 8 L13 9 L13 16 L7 17 L0 20Z" fill="#2f3a2a"/><rect x="11" y="8.5" width="26" height="7" rx="2" fill="#3f5a3a"/><rect x="35" y="10.4" width="21" height="3.2" fill="#4a535e"/><rect x="55" y="9" width="5" height="6" fill="#2c333d"/><path d="M21 15 L26 15 L25 23 L21 23Z" fill="#2c333d"/><rect x="14" y="1.5" width="24" height="6" rx="3" fill="#2f3742"/><circle cx="38" cy="4.5" r="3" fill="#8ee6ff" stroke-width="1"/><path d="M42 15 L47 21 M44 14 L50 21" stroke-width="1.6" fill="none"/><path d="M26 6 L26 8.5" stroke-width="1.6"/>',
+		# flamethrower: tank, hose and a nozzle with a pilot flame
+		'<path d="M10 14 L17 14 L16 23 L10 22Z" fill="url(#w)"/><rect x="2" y="3" width="17" height="11" rx="5" fill="#c4322b"/><rect x="4" y="5" width="4" height="7" rx="2" fill="#ff9d94" stroke-width="0"/><rect x="18" y="9" width="24" height="7" rx="2" fill="url(#m)"/><rect x="41" y="7.5" width="12" height="10" rx="3" fill="#39414c"/><rect x="52" y="9" width="5" height="7" fill="#2c333d"/><path d="M57 12.5 Q60 8 59 5 Q61 10 60 13Z" fill="#ffb03a" stroke-width="0.8"/><path d="M10 7 Q10 -1 20 2 Q30 4 30 10" fill="none" stroke-width="2.2"/>',
+		# laser rifle: sleek body, glowing red lens and a power cell
+		'<path d="M3 9 L12 9 L12 16 L6 18 L3 17Z" fill="#3a4a62"/><path d="M14 15 L19 15 L18 23 L13 22Z" fill="#2c333d"/><rect x="10" y="6.5" width="30" height="9.5" rx="4" fill="#d9e4f2"/><rect x="38" y="9" width="16" height="5" rx="2" fill="#4a5a76"/><rect x="53" y="8" width="5" height="7" rx="2" fill="#ff3d6a"/><rect x="16" y="9" width="14" height="3.5" rx="1.7" fill="#ff3d6a" stroke-width="0"/><rect x="21" y="1.5" width="12" height="5" rx="2" fill="#2f3742"/><circle cx="33" cy="4" r="2" fill="#ff8aa6" stroke-width="1"/>',
 	]
 	return svg("gun%d" % w, 60, 26, defs + parts[w] + "</g>")
 
@@ -72,7 +78,22 @@ static func nade_texture(type: int) -> Texture2D:
 		return svg("smokenade", 18, 26, '<rect x="2" y="7" width="14" height="17" rx="3" fill="#d6332b" stroke="#1a1d24" stroke-width="2"/><rect x="2" y="12" width="14" height="5" fill="#f4e9e2" stroke="#1a1d24" stroke-width="1"/><rect x="5" y="3" width="8" height="5" fill="#9aa4ad" stroke="#1a1d24" stroke-width="1.4"/><path d="M12 4 Q18 4 16 13" fill="none" stroke="#c9d1d8" stroke-width="2.2"/><path d="M5 9 L5 22" stroke="#ff8a7a" stroke-width="2"/>')
 	if type == Data.HOLE:
 		return svg("holenade", 24, 24, '<defs><radialGradient id="h"><stop offset="0" stop-color="#000"/><stop offset="0.6" stop-color="#2a0a4a"/><stop offset="1" stop-color="#a45cff"/></radialGradient></defs><circle cx="12" cy="13" r="9.5" fill="url(#h)" stroke="#1a1d24" stroke-width="2"/><ellipse cx="12" cy="13" rx="11.5" ry="3.6" fill="none" stroke="#e3c2ff" stroke-width="1.6" transform="rotate(-18 12 13)"/><rect x="9" y="1" width="6" height="4" fill="#9aa4ad" stroke="#1a1d24" stroke-width="1.2"/>')
+	if type == Data.SENSOR:
+		return svg("sensornade", 26, 20, '<path d="M2 15 Q13 5 24 15 L24 18 L2 18Z" fill="#5a6573" stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"/><rect x="9" y="3" width="8" height="6" rx="3" fill="#2c333d" stroke="#1a1d24" stroke-width="1.6"/><circle cx="13" cy="6" r="2" fill="#ff3d3d"/><path d="M5 15 L21 15" stroke="#ffd34a" stroke-width="2"/>')
+	if type == Data.WEB:
+		return svg("webnade", 24, 24, '<circle cx="12" cy="13" r="9.5" fill="#e8ecf2" stroke="#1a1d24" stroke-width="2"/><path d="M12 4 L12 22 M3 13 L21 13 M5.5 6.5 L18.5 19.5 M18.5 6.5 L5.5 19.5" stroke="#6b7685" stroke-width="1.2"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="#6b7685" stroke-width="1.2"/><circle cx="12" cy="13" r="7" fill="none" stroke="#6b7685" stroke-width="1.2"/><rect x="9" y="1" width="6" height="4" fill="#9aa4ad" stroke="#1a1d24" stroke-width="1.2"/>')
+	if type == Data.SPIDER:
+		return svg("spidernade", 26, 22, '<g stroke="#1a1d24" stroke-width="2" fill="none" stroke-linecap="round"><path d="M13 11 L3 4 L1 10 M13 11 L3 12 L2 18 M13 11 L23 4 L25 10 M13 11 L23 12 L24 18"/></g><ellipse cx="13" cy="12" rx="6.5" ry="6" fill="#3b2a52" stroke="#1a1d24" stroke-width="2"/><circle cx="10.5" cy="10" r="1.6" fill="#ff5a5a"/><circle cx="15.5" cy="10" r="1.6" fill="#ff5a5a"/><path d="M10 14 L16 14" stroke="#b78cff" stroke-width="1.6"/>')
+	if type == Data.ICE:
+		return svg("icenade", 24, 26, '<path d="M5 24 L2 10 L8 3 L16 3 L22 10 L19 24Z" fill="#aee6ff" stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"/><path d="M8 5 L7 20 M14 5 L16 18" stroke="#ffffff" stroke-width="2"/><path d="M5 12 L19 12" stroke="#5aaee0" stroke-width="1.4"/>')
 	return grenade_texture()
+
+## An ice wall of the given pixel size.
+static func ice_wall(w: float, h: float, damage: float) -> Texture2D:
+	var cracks := '' if damage < 0.34 else '<path d="M%d 6 L%d 30 L%d 42" stroke="#2a6a96" stroke-width="2" fill="none"/>' % [w * 0.3, w * 0.5, w * 0.35]
+	if damage > 0.67:
+		cracks += '<path d="M%d %d L%d %d L%d %d M%d 8 L%d 50" stroke="#2a6a96" stroke-width="2" fill="none"/>' % [w * 0.8, h * 0.4, w * 0.4, h * 0.6, w * 0.7, h * 0.8, w * 0.6, w * 0.2]
+	return svg("icewall%d_%d_%d" % [w, h, int(damage * 3.0)], w, h, '<rect x="1.5" y="1.5" width="%s" height="%s" rx="5" fill="#bdeaff" stroke="#1a1d24" stroke-width="3"/><rect x="5" y="5" width="%s" height="%s" rx="3" fill="#e4f7ff" fill-opacity="0.55"/><path d="M6 %d L%d 6 M6 %d L%d 6" stroke="#ffffff" stroke-width="3" fill="none" stroke-linecap="round"/>%s' % [w - 3, h - 3, w - 10, h - 10, h * 0.35, w * 0.75, h * 0.7, w * 0.75, cracks])
 
 static func _part(c: CanvasItem, base: Transform2D, offset: Vector2, rot: float, flip: float, tex: Texture2D, anchor: Vector2, modulate: Color) -> void:
 	c.draw_set_transform_matrix(base * Transform2D(rot, Vector2(1, 1), 0.0, offset) * Transform2D(0.0, Vector2(flip, 1), 0.0, Vector2.ZERO))
