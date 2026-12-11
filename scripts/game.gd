@@ -31,7 +31,7 @@ class Soldier:
 	var vel := Vector2.ZERO
 	var aim := Vector2.RIGHT
 	var hp := 100.0
-	var dual := false # double pistol option
+	var dual := false # holding two pistols
 	var max_hp := 100.0
 	var fuel := 100.0
 	var alive := true
@@ -337,7 +337,6 @@ func _add_soldier(entry: Dictionary) -> Soldier:
 	s.look = Wardrobe.clean(entry.get("look"))
 	s.bot = entry.get("bot", false)
 	s.tier = entry.get("tier", -1)
-	s.dual = entry.get("dual", false)
 	if royale:
 		s.max_hp = Data.ROYALE_HP
 		s.hp = Data.ROYALE_HP
@@ -456,7 +455,7 @@ func _tick_timers(s: Soldier, delta: float) -> void:
 	if s.reload > 0.0:
 		s.reload = maxf(0.0, s.reload - delta)
 		if s.reload == 0.0:
-			s.mags[s.weapon()] = Data.WEAPONS[s.weapon()].mag
+			s.mags[s.weapon()] = mag_max(s, s.weapon())
 			if online and not multiplayer.is_server() and s.id == my_id:
 				net_reload.rpc_id(1, s.weapon())
 	# Slow regeneration after five quiet seconds (not for enemies in survival).
@@ -681,7 +680,7 @@ func try_fire(s: Soldier) -> void:
 	var data: Dictionary = Data.WEAPONS[w]
 	s.mags[w] -= 1
 	s.protect = 0.0
-	s.fire_cd = data.delay * (0.65 if s.boost > 0.0 else 1.0) * (1.3 if w == Data.PISTOL and s.dual else 1.0)
+	s.fire_cd = data.delay * (0.65 if s.boost > 0.0 else 1.0) * (1.15 if w == Data.PISTOL and s.dual else 1.0)
 	if s.bot:
 		s.fire_cd *= _diff(s).fire_scale
 	var origin := s.pos + Vector2(0, -6)
@@ -792,7 +791,7 @@ func _burn_along(a: Vector2, b: Vector2) -> void:
 
 func start_reload(s: Soldier) -> void:
 	var w := s.weapon()
-	if s.reload > 0.0 or s.mags[w] >= Data.WEAPONS[w].mag:
+	if s.reload > 0.0 or s.mags[w] >= mag_max(s, w):
 		return
 	s.reload = Data.WEAPONS[w].reload
 	if s.id == my_id:
@@ -1610,6 +1609,7 @@ func net_spawn(id: int, at: Vector2, life: int) -> void:
 		scope = 1
 	s.slots = [Data.ASSAULT, Data.PISTOL]
 	s.slot = 0
+	s.dual = false
 	for w in range(Data.WEAPONS.size()):
 		s.mags[w] = Data.WEAPONS[w].mag
 
@@ -1663,6 +1663,10 @@ func _spawn_enemy(boss: bool) -> void:
 
 var _grounded: Array = []
 
+## Magazine size: two pistols hold twice as much.
+func mag_max(s: Soldier, w: int) -> int:
+	return Data.WEAPONS[w].mag * (2 if w == Data.PISTOL and s.dual else 1)
+
 func _update_pickups(delta: float) -> void:
 	_grounded.clear()
 	for s: Soldier in soldiers.values():
@@ -1698,6 +1702,8 @@ func _auto_takes(s: Soldier, kind: Variant) -> bool:
 			"ice": return s.extras[3] < 2
 		return s.grenades < 5
 	if s.slots.has(kind):
+		if kind == Data.PISTOL: # a spare pistol: bots pair up at once, players press DUAL
+			return s.mags[kind] < mag_max(s, kind) if s.dual else s.bot
 		return s.mags[kind] < Data.WEAPONS[kind].mag
 	return s.slots.has(Data.PISTOL)
 
@@ -1723,12 +1729,17 @@ func net_taken(index: int, id: int) -> void:
 			"ice": s.extras[3] = mini(2, s.extras[3] + 1)
 			_: s.grenades = mini(5, s.grenades + 2)
 	else:
-		if not s.slots.has(kind):
+		if kind == Data.PISTOL and s.slots.has(Data.PISTOL):
+			s.dual = true # a second pistol: one in each hand
+			s.slot = s.slots.find(Data.PISTOL)
+		elif not s.slots.has(kind):
 			var drop := s.slots.find(Data.PISTOL)
 			s.slot = drop if drop >= 0 else s.slot
 			s.slots[s.slot] = kind
 			s.reload = 0.0
-		s.mags[kind] = Data.WEAPONS[kind].mag
+			if drop >= 0:
+				s.dual = false
+		s.mags[kind] = mag_max(s, kind)
 	if id == my_id:
 		_sound("pickup", s.pos)
 		_say(_pickup_name(kind), 1.0)
@@ -1766,7 +1777,7 @@ func swappable_pickup() -> int:
 		return -1
 	for i in range(pickups.size()):
 		var p: Dictionary = pickups[i]
-		if p.timer <= 0.0 and not p.kind is String and not s.slots.has(p.kind) and s.pos.distance_to(p.pos) <= 50.0:
+		if p.timer <= 0.0 and not p.kind is String and (not s.slots.has(p.kind) or (p.kind == Data.PISTOL and not s.dual)) and s.pos.distance_to(p.pos) <= 50.0:
 			return i
 	return -1
 
@@ -1991,7 +2002,7 @@ func net_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_value: 
 func net_reload(w: int) -> void:
 	var s := _sender()
 	if s != null and s.slots.has(w):
-		s.mags[w] = Data.WEAPONS[w].mag
+		s.mags[w] = mag_max(s, w)
 
 @rpc("any_peer", "call_remote", "reliable")
 func net_throw(origin: Vector2, vel: Vector2, type: int) -> void:
@@ -2484,7 +2495,7 @@ func _draw_glow() -> void:
 
 # ---------------------------------------------------------------- battle royale
 
-const LOOT_TABLE := [[Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
+const LOOT_TABLE := [[Data.PISTOL, 8], [Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
 
 func _plane_pos() -> Vector2:
 	return Vector2(plane_x, Data.ROYALE_PLANE_Y)

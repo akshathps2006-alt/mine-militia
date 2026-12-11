@@ -239,7 +239,6 @@ func _run() -> void:
 	var space_idx := 5
 	check(Data.MAPS[space_idx].name == "SPACE STATION" and Data.MAPS[space_idx].get("space", false), "SPACE STATION map is listed")
 	var ro: Array = [main._entry(1, main.profile, 0)]
-	ro[0].dual = true
 	main._add_bots(ro, 2)
 	main._begin({"mode": Data.DEATHMATCH, "map": space_idx, "difficulty": 1, "online": false, "my_id": 1, "roster": ro})
 	await process_frame
@@ -252,7 +251,12 @@ func _run() -> void:
 	for i in range(240):
 		game._move(me_s, 0.0, true, 1.0 / 60.0)
 	check(me_s.fuel == 100.0, "jetpack fuel never drops in space")
-	check(me_s.dual and me_s.weapon() == Data.PISTOL, "double pistol option reaches the soldier")
+	check(not me_s.dual, "starts with a single pistol")
+	game.pickups.append({"pos": me_s.pos, "kind": Data.PISTOL, "timer": 0.0, "special": false})
+	check(game.swappable_pickup() >= 0, "a spare pistol on the ground can be taken")
+	game.request_swap_pickup()
+	check(me_s.dual and me_s.weapon() == Data.PISTOL and me_s.mags[Data.PISTOL] == 24, "taking it gives two pistols and a 24 round magazine")
+	check(game.mag_max(me_s, Data.PISTOL) == 24, "dual magazine size")
 	game.bullets.clear()
 	me_s.fire_cd = 0.0
 	me_s.reload = 0.0

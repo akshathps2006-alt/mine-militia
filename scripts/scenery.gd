@@ -50,21 +50,24 @@ func build(index: int, cam: Camera2D) -> void:
 	_clouds = _node(_draw_clouds)
 	_clouds.visible = quality > 0
 	if map_index == SPACE:
-		# One painted picture holds the whole map; the platforms in it are the game's solids.
 		for i in range(3):
-			var empty := Node2D.new()
-			add_child(empty)
-			_layers.append(empty)
+			_layers.append(_node(_draw_space_layer.bind(i)))
 		_blocks = Node2D.new()
 		add_child(_blocks)
-		var art := Sprite2D.new()
-		art.texture = load(Data.MAPS[map_index].art)
-		art.centered = false
-		art.scale = world / art.texture.get_size()
-		add_child(art)
+		for d in _space_decor():
+			var piece := Node2D.new()
+			piece.draw.connect(_draw_space_decor.bind(piece, d))
+			_blocks.add_child(piece)
+		var space_solids: Array = Data.MAPS[map_index].solids
+		for k in range(space_solids.size()):
+			var plate := Node2D.new()
+			plate.draw.connect(_draw_space_plate.bind(plate, space_solids[k], k))
+			_blocks.add_child(plate)
 		_clouds.visible = false
 		_motes = _node(_draw_motes)
 		_mote_list.clear()
+		for i in range([0, 14, 30][quality]):
+			_mote_list.append(Vector3(randf() * 2400.0, randf() * 1200.0, randf()))
 		return
 	for i in range(3):
 		if map_index == KEEP:
@@ -135,6 +138,14 @@ func _process(delta: float) -> void:
 func _draw_sky(n: Node2D) -> void:
 	var sky: Array = Data.MAPS[map_index].sky
 	var half := get_viewport_rect().size * 0.5 + Vector2(60, 60)
+	if map_index == SPACE:
+		n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)]), PackedColorArray([sky[0], sky[0], sky[1], sky[1]]))
+		var star_rng := RandomNumberGenerator.new()
+		star_rng.seed = 77
+		for k in range(170):
+			var at := Vector2(star_rng.randf_range(-half.x, half.x), star_rng.randf_range(-half.y, half.y))
+			n.draw_circle(at, star_rng.randf_range(0.7, 2.1), Color(0.85, 0.92, 1.0, star_rng.randf_range(0.35, 1.0)))
+		return
 	var mid: Color = sky[0].lerp(sky[1], 0.55)
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
@@ -855,3 +866,235 @@ func _draw_structure(n: Node2D, st: Dictionary) -> void:
 			for part: Rect2 in parts:
 				_box(n, part, Color("#8a8f94"))
 			n.draw_rect(Rect2(r.position.x + 90.0, r.position.y + 50.0, 90.0, 22.0), Color("#ffe6a0", 0.4))
+
+
+# ---------------------------------------------------------------- space station
+
+## Non-solid scenery of the space station: [kind, position, size].
+func _space_decor() -> Array:
+	var cx := world.x * 0.5
+	return [
+		["ring", Vector2(cx, 880.0), 640.0],
+		["holo", Vector2(cx, 2000.0), 300.0],
+		["beam", Vector2(cx, 760.0), 2640.0],
+		["spire", Vector2(cx, 435.0), 1.0],
+		["base", Vector2(8.0, 1875.0), 1.0],
+		["base", Vector2(world.x - 8.0, 1875.0), -1.0],
+		["portal", Vector2(cx, 3390.0), 1.0],
+	]
+
+func _draw_space_decor(n: Node2D, d: Array) -> void:
+	var kind: String = d[0]
+	var at: Vector2 = d[1]
+	var size: float = d[2]
+	match kind:
+		"ring": # two great stone crescents hugging the centre
+			for side in [-1.0, 1.0]:
+				var a0 := (PI * 0.62) if side < 0.0 else (-PI * 0.38)
+				var pts := PackedVector2Array()
+				var inner := PackedVector2Array()
+				for k in range(0, 25):
+					var a: float = a0 + k * (PI * 0.76 / 24.0)
+					var pulse := sin(float(k) / 24.0 * PI)
+					pts.append(at + Vector2(cos(a), sin(a)) * (size + 46.0 * pulse))
+					inner.append(at + Vector2(cos(a), sin(a)) * (size - 46.0 * pulse))
+				inner.reverse()
+				pts.append_array(inner)
+				n.draw_colored_polygon(pts, Color("#8b95ad"))
+				var closed := pts.duplicate()
+				closed.append(pts[0])
+				n.draw_polyline(closed, INK, 4.0, true)
+				var glow := PackedVector2Array()
+				for k in range(3, 22):
+					var a: float = a0 + k * (PI * 0.76 / 24.0)
+					glow.append(at + Vector2(cos(a), sin(a)) * size)
+				n.draw_polyline(glow, Color("#46d4ff"), 9.0, true)
+				n.draw_polyline(glow, Color("#d8f7ff"), 3.0, true)
+		"holo": # a dashed ring of light
+			for k in range(14):
+				var a := k * TAU / 14.0
+				n.draw_arc(at, size, a, a + TAU / 14.0 * 0.6, 8, Color(0.4, 0.85, 1.0, 0.75), 5.0, true)
+			n.draw_arc(at, size * 0.7, 0.0, TAU, 40, Color(0.4, 0.85, 1.0, 0.25), 3.0, true)
+		"beam":
+			n.draw_rect(Rect2(at.x - 3.0, at.y, 6.0, size), Color(0.5, 0.9, 1.0, 0.35))
+			n.draw_rect(Rect2(at.x - 1.0, at.y, 2.0, size), Color(0.9, 1.0, 1.0, 0.8))
+		"spire": # the tower on the highest island
+			var base := at
+			var tiers := [[150.0, 70.0, 50.0], [110.0, 50.0, 80.0], [70.0, 30.0, 90.0]]
+			var y := base.y
+			for t in tiers:
+				var w1: float = t[0]
+				var w2: float = t[1]
+				var h: float = t[2]
+				var shape := PackedVector2Array([Vector2(base.x - w1 * 0.5, y), Vector2(base.x + w1 * 0.5, y), Vector2(base.x + w2 * 0.5, y - h), Vector2(base.x - w2 * 0.5, y - h)])
+				n.draw_colored_polygon(shape, Color("#7f89a3"))
+				var edge := shape.duplicate()
+				edge.append(shape[0])
+				n.draw_polyline(edge, INK, 4.0, true)
+				n.draw_line(Vector2(base.x, y - 6.0), Vector2(base.x, y - h + 6.0), Color("#46d4ff"), 5.0)
+				y -= h
+			n.draw_line(Vector2(base.x, y), Vector2(base.x, y - 120.0), INK, 8.0)
+			n.draw_line(Vector2(base.x, y), Vector2(base.x, y - 118.0), Color("#c9d3e6"), 4.0)
+			n.draw_circle(Vector2(base.x, y - 124.0), 8.0, Color("#ff5f4d"))
+			for k in range(3):
+				n.draw_arc(Vector2(base.x, y + 30.0 + k * 22.0), 110.0 - k * 14.0, PI, TAU, 24, Color(0.5, 0.9, 1.0, 0.7), 4.0, true)
+		"base": # a team outpost: flag, dish and a glowing door; size is the facing (+1 blue, -1 red)
+			var face := size
+			var team := Color("#3a7bff") if face > 0.0 else Color("#ff3b3b")
+			var x := at.x
+			var floor_y := at.y
+			var door := Rect2(x + face * 150.0 - 40.0, floor_y - 120.0, 80.0, 120.0) if face > 0.0 else Rect2(x + face * 150.0 - 40.0, floor_y - 120.0, 80.0, 120.0)
+			n.draw_rect(Rect2(door.position - Vector2(26, 34), door.size + Vector2(52, 34)), Color("#8b95ad"))
+			n.draw_rect(Rect2(door.position - Vector2(26, 34), door.size + Vector2(52, 34)), INK, false, 4.0)
+			n.draw_rect(door, Color(team, 0.35))
+			n.draw_rect(door, team.lightened(0.4), false, 5.0)
+			n.draw_texture_rect(Art.puff(), Rect2(door.position - Vector2(60, 30), door.size + Vector2(120, 100)), false, Color(team, 0.45))
+			var pole := Vector2(x + face * 60.0, floor_y)
+			n.draw_line(pole, pole + Vector2(0, -330.0), INK, 9.0)
+			n.draw_line(pole, pole + Vector2(0, -330.0), Color("#dfe6f2"), 5.0)
+			n.draw_circle(pole + Vector2(0, -336.0), 9.0, Color("#ff5f4d"))
+			var flag := PackedVector2Array([pole + Vector2(0, -318.0), pole + Vector2(face * 110.0, -306.0), pole + Vector2(face * 100.0, -262.0), pole + Vector2(0, -250.0)])
+			n.draw_colored_polygon(flag, team)
+			n.draw_polyline(PackedVector2Array([flag[0], flag[1], flag[2], flag[3], flag[0]]), INK, 4.0, true)
+			n.draw_circle(pole + Vector2(face * 50.0, -284.0), 14.0, Color("#f4f6fa"))
+			var dish := Vector2(x + face * 270.0, floor_y - 40.0)
+			n.draw_line(dish, dish + Vector2(0, -60.0), INK, 8.0)
+			n.draw_arc(dish + Vector2(0, -70.0), 44.0, PI * 0.15, PI * 0.85, 12, INK, 10.0, true)
+			n.draw_arc(dish + Vector2(0, -70.0), 44.0, PI * 0.15, PI * 0.85, 12, Color("#e3e9f3"), 5.0, true)
+		"portal": # the glowing pad in the middle of the great island
+			n.draw_texture_rect(Art.puff(), Rect2(at - Vector2(190, 130), Vector2(380, 160)), false, Color(0.3, 0.8, 1.0, 0.55))
+			n.draw_colored_polygon(PackedVector2Array([at + Vector2(-110, 0), at + Vector2(110, 0), at + Vector2(86, 16), at + Vector2(-86, 16)]), Color("#cfd8e6"))
+			n.draw_polyline(PackedVector2Array([at + Vector2(-110, 0), at + Vector2(110, 0), at + Vector2(86, 16), at + Vector2(-86, 16), at + Vector2(-110, 0)]), INK, 4.0, true)
+			n.draw_colored_polygon(PackedVector2Array([at + Vector2(-80, -2), at + Vector2(80, -2), at + Vector2(60, -22), at + Vector2(-60, -22)]), Color(0.45, 0.9, 1.0, 0.9))
+			n.draw_rect(Rect2(at.x - 5.0, at.y - 260.0, 10.0, 240.0), Color(0.6, 0.95, 1.0, 0.35))
+			n.draw_rect(Rect2(at.x - 2.0, at.y - 260.0, 4.0, 240.0), Color(1, 1, 1, 0.85))
+
+## One floating platform: a hull with a chamfered deck, glowing strips, moss and vines.
+func _draw_space_plate(n: Node2D, r: Rect2, k: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 300 + k * 17
+	var w := r.size.x
+	var t := r.size.y
+	var x := r.position.x
+	var y := r.position.y
+	var depth := clampf(w * 0.32, 46.0, 230.0)
+	var warm := rng.randf() < 0.55
+	var strip := Color("#ff9d2e") if warm else Color("#3fd0ff")
+	var hull := PackedVector2Array([Vector2(x + w * 0.06, y + t), Vector2(x + w * 0.94, y + t), Vector2(x + w * 0.62, y + t + depth * 0.7), Vector2(x + w * 0.5, y + t + depth), Vector2(x + w * 0.38, y + t + depth * 0.7)])
+	n.draw_colored_polygon(hull, Color("#5d6682"))
+	n.draw_polyline(PackedVector2Array([hull[0], hull[4], hull[3], hull[2], hull[1]]), INK, 4.0, true)
+	for m in range(1, 4):
+		var f := m / 4.0
+		n.draw_line(Vector2(x + w * (0.06 + 0.88 * f), y + t + 2.0), Vector2(x + w * (0.4 + 0.2 * f), y + t + depth * 0.82), Color(0, 0, 0, 0.28), 3.0)
+	# thruster glow under the hull
+	n.draw_texture_rect(Art.puff(), Rect2(Vector2(x + w * 0.5 - 28.0, y + t + depth - 14.0), Vector2(56, 56)), false, Color(strip, 0.9))
+	# chamfered deck
+	var deck := PackedVector2Array([Vector2(x + 10.0, y), Vector2(x + w - 10.0, y), Vector2(x + w, y + t * 0.45), Vector2(x + w - 8.0, y + t), Vector2(x + 8.0, y + t), Vector2(x, y + t * 0.45)])
+	n.draw_colored_polygon(deck, Color("#9aa4bd"))
+	n.draw_rect(Rect2(x + 12.0, y, w - 24.0, 6.0), Color("#c7cfe2"))
+	var closed := deck.duplicate()
+	closed.append(deck[0])
+	n.draw_polyline(closed, INK, 4.0, true)
+	# glowing strip along the front
+	var sx := x + w * 0.18
+	var sw := w * 0.64
+	n.draw_rect(Rect2(sx, y + t * 0.5 - 3.0, sw, 7.0), strip)
+	n.draw_rect(Rect2(sx, y + t * 0.5 - 1.0, sw, 2.0), strip.lightened(0.6))
+	if w > 300.0:
+		for m in range(1, int(w / 150.0)):
+			n.draw_line(Vector2(x + m * 150.0, y + 8.0), Vector2(x + m * 150.0, y + t - 3.0), Color(0, 0, 0, 0.3), 3.0)
+	# moss on top and vines below
+	var mx := x + 6.0
+	while mx < x + w - 10.0:
+		var seg := rng.randf_range(22.0, 54.0)
+		n.draw_colored_polygon(PackedVector2Array([Vector2(mx, y + 3.0), Vector2(mx + seg, y + 3.0), Vector2(mx + seg * 0.8, y - 7.0), Vector2(mx + seg * 0.2, y - 9.0)]), Color("#7fd23c") if rng.randf() < 0.7 else Color("#5fb52c"))
+		mx += seg + rng.randf_range(0.0, 14.0)
+	for m in range(int(w / 90.0) + 1):
+		var vx := x + rng.randf_range(14.0, maxf(15.0, w - 14.0))
+		var len := rng.randf_range(28.0, 80.0)
+		n.draw_polyline(PackedVector2Array([Vector2(vx, y + t - 4.0), Vector2(vx + rng.randf_range(-6.0, 6.0), y + t + len * 0.5), Vector2(vx + rng.randf_range(-8.0, 8.0), y + t + len)]), Color("#a6e22e"), 4.0, true)
+	# props: crystals and rocks
+	if w > 240.0:
+		var cx2 := x + w * rng.randf_range(0.15, 0.3)
+		var col := Color("#46d4ff") if rng.randf() < 0.5 else Color("#ff4fa3")
+		for c2 in range(3):
+			var hh := rng.randf_range(22.0, 46.0)
+			var bx := cx2 + c2 * 11.0
+			var crystal := PackedVector2Array([Vector2(bx - 7, y - 4), Vector2(bx, y - 4 - hh), Vector2(bx + 7, y - 4)])
+			n.draw_colored_polygon(crystal, col)
+			n.draw_polyline(PackedVector2Array([crystal[0], crystal[1], crystal[2], crystal[0]]), INK, 3.0, true)
+		var rx := x + w * rng.randf_range(0.6, 0.8)
+		n.draw_colored_polygon(PackedVector2Array([Vector2(rx - 22, y - 2), Vector2(rx - 12, y - 24), Vector2(rx + 10, y - 28), Vector2(rx + 24, y - 2)]), Color("#8a93a8"))
+		n.draw_polyline(PackedVector2Array([Vector2(rx - 22, y - 2), Vector2(rx - 12, y - 24), Vector2(rx + 10, y - 28), Vector2(rx + 24, y - 2)]), INK, 3.0, true)
+
+func _draw_space_layer(n: Node2D, i: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242 + i
+	var d: float = DEPTHS[i]
+	var mid := Vector2(world.x * d * 0.5, world.y * d * 0.5)
+	if i == 0:
+		var planet := mid + Vector2(0, -10)
+		var radius := 560.0
+		for g in range(6):
+			n.draw_circle(planet, radius + 70.0 - g * 12.0, Color(0.3, 0.6, 1.0, 0.05 + g * 0.02))
+		n.draw_circle(planet, radius, Color("#1b4f9e"))
+		for b in range(60):
+			var a := rng.randf() * TAU
+			var rr := sqrt(rng.randf()) * radius * 0.82
+			n.draw_circle(planet + Vector2(cos(a), sin(a)) * rr, rng.randf_range(14.0, 42.0), Color("#1f6b57", rng.randf_range(0.35, 0.55)))
+		for b in range(16):
+			var a := rng.randf() * TAU
+			var rr := sqrt(rng.randf()) * radius * 0.85
+			n.draw_circle(planet + Vector2(cos(a), sin(a)) * rr, rng.randf_range(10.0, 30.0), Color(1, 1, 1, rng.randf_range(0.1, 0.2)))
+		for b in range(90):
+			var a := rng.randf_range(PI * 0.55, PI * 1.45)
+			var rr := sqrt(rng.randf()) * radius * 0.8
+			n.draw_circle(planet + Vector2(cos(a), sin(a)) * rr, rng.randf_range(1.5, 3.0), Color("#ffc65a", 0.9))
+		n.draw_arc(planet, radius, 0.0, TAU, 80, Color(0.5, 0.8, 1.0, 0.9), 8.0, true)
+		n.draw_arc(planet, radius + 8.0, PI * 1.05, PI * 1.95, 60, Color(0.7, 0.9, 1.0, 0.5), 6.0, true)
+		# moon
+		var moon := planet + Vector2(-760.0, -170.0)
+		n.draw_circle(moon, 64.0, Color("#aab2c2"))
+		for c2 in range(7):
+			n.draw_circle(moon + Vector2(rng.randf_range(-40, 40), rng.randf_range(-40, 40)), rng.randf_range(6.0, 14.0), Color("#7e879a"))
+		n.draw_arc(moon, 64.0, 0.0, TAU, 32, INK, 4.0, true)
+		# galaxy
+		var gal := planet + Vector2(780.0, -250.0)
+		for s2 in range(160):
+			var a := s2 * 0.31
+			var rr := 8.0 + s2 * 0.75
+			n.draw_circle(gal + Vector2(cos(a), sin(a) * 0.45) * rr, 2.0 + rng.randf() * 2.0, Color(0.75, 0.5, 1.0, 0.55 - s2 * 0.0025))
+		n.draw_texture_rect(Art.puff(), Rect2(gal - Vector2(90, 60), Vector2(180, 120)), false, Color(0.8, 0.6, 1.0, 0.6))
+		return
+	# mid and near layers: asteroids and satellites drifting around the arena
+	var count := 12 if i == 1 else 20
+	for k in range(count):
+		var at := Vector2(rng.randf_range(-300.0, world.x * d + 300.0), rng.randf_range(-250.0, world.y * d + 250.0))
+		if rng.randf() < 0.25 and i == 1:
+			_space_satellite(n, at, rng)
+		else:
+			_space_rock(n, at, rng.randf_range(22.0, 54.0) * (1.0 + i * 0.35), rng)
+
+func _space_rock(n: Node2D, at: Vector2, size: float, rng: RandomNumberGenerator) -> void:
+	var pts := PackedVector2Array()
+	var sides := 7
+	for k in range(sides):
+		var a := k * TAU / sides
+		pts.append(at + Vector2(cos(a) * size * rng.randf_range(0.75, 1.15), sin(a) * size * rng.randf_range(0.6, 0.95)))
+	n.draw_colored_polygon(pts, Color("#6b6a86"))
+	n.draw_colored_polygon(PackedVector2Array([pts[0], pts[1], pts[2], at]), Color("#8a89a6"))
+	var closed := pts.duplicate()
+	closed.append(pts[0])
+	n.draw_polyline(closed, INK, 3.0, true)
+
+func _space_satellite(n: Node2D, at: Vector2, rng: RandomNumberGenerator) -> void:
+	var tilt := rng.randf_range(-0.5, 0.5)
+	var u := Vector2.from_angle(tilt)
+	var v := u.orthogonal()
+	for side in [-1.0, 1.0]:
+		var c: Vector2 = at + u * side * 48.0
+		n.draw_colored_polygon(PackedVector2Array([c - u * 26.0 - v * 12.0, c + u * 26.0 - v * 12.0, c + u * 26.0 + v * 12.0, c - u * 26.0 + v * 12.0]), Color("#e08a3c"))
+		n.draw_polyline(PackedVector2Array([c - u * 26.0 - v * 12.0, c + u * 26.0 - v * 12.0, c + u * 26.0 + v * 12.0, c - u * 26.0 + v * 12.0, c - u * 26.0 - v * 12.0]), INK, 3.0, true)
+	n.draw_circle(at, 17.0, Color("#aeb8cc"))
+	n.draw_arc(at, 17.0, 0.0, TAU, 20, INK, 3.0, true)
+	n.draw_line(at, at + v * -30.0, INK, 3.0)

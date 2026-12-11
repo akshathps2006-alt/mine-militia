@@ -72,7 +72,7 @@ func _buttons() -> Dictionary:
 	var list := {"pause": [Vector2(size.x - 48, 44), 30.0]}
 	var s = game.me()
 	list["scope"] = all.scope
-	if s != null and s.alive and game.punch_target(s) != null:
+	if s != null and s.alive:
 		list["punch"] = all.punch
 	if s != null and s.alive and s.aboard:
 		list["jump"] = all.jump
@@ -262,7 +262,7 @@ func _draw() -> void:
 	_bar(Vector2(20, 40), 190, s.fuel / 100.0, Color("#3fb8ee"), "JET")
 	var weapon: Dictionary = Data.WEAPONS[s.weapon()]
 	var other: String = Data.WEAPONS[s.slots[1 - s.slot]].name
-	var ammo := "RELOADING" if s.reload > 0.0 else "%d / %d" % [s.mags[s.weapon()], weapon.mag]
+	var ammo := "RELOADING" if s.reload > 0.0 else "%d / %d" % [s.mags[s.weapon()], game.mag_max(s, s.weapon())]
 	draw_texture_rect(Art.gun_texture(s.weapon()), Rect2(216, 62, 100, 43), false)
 	_text(Vector2(20, 86), "%s  %s" % [weapon.name, ammo], 21, Color("#ffe29a"))
 	_text(Vector2(20, 108), "next: %s" % other, 14, Color("#d5dde4"))
@@ -321,7 +321,7 @@ func _draw() -> void:
 		var r: float = list[key][1]
 		var enabled: bool = not (key == "grenade" and s.nade_count(s.nade) <= 0) and not (key == "power" and s.power_cd > 0.0) and not (key == "punch" and s.punch_cd > 0.0)
 		var alpha := 1.0 if key == "pause" else button_alpha
-		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "scope": game.scope})
+		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "scope": game.scope, "take": _take_label()})
 	if use_touch:
 		var all := _all_controls()
 		draw_stick(self, all.move[0], _move, Color("#bfe4ff"), "MOVE / UP = JET", button_alpha)
@@ -332,7 +332,7 @@ func _draw() -> void:
 			draw_line(m + d * 6.0, m + d * 15.0, Art.INK, 5.0)
 			draw_line(m + d * 7.0, m + d * 14.0, Color("#ffe14d"), 2.0)
 	if not use_touch and game.swappable_pickup() >= 0:
-		_text(Vector2(0, h - 60), "PRESS F TO PICK UP", 20, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Vector2(0, h - 60), "PRESS F TO " + ("TAKE THE SECOND PISTOL" if _take_label() == "DUAL" else "PICK UP"), 20, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
 
 static func _label_on(c: CanvasItem, p: Vector2, text: String, font_size: int, color: Color, width: float) -> void:
 	var font := ThemeDB.fallback_font
@@ -359,7 +359,7 @@ static func draw_button(c: CanvasItem, key: String, at: Vector2, r: float, alpha
 	c.draw_circle(at, r, Color(0.06, 0.09, 0.13, 0.55 * alpha))
 	c.draw_circle(at, r * 0.82, Color(accent, (0.28 if enabled else 0.08) * alpha))
 	c.draw_arc(at, r, 0.0, TAU, 40, Color(accent, (0.9 if enabled else 0.3) * alpha), 4.0, true)
-	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": "PICK UP", "jump": "JUMP"}[key]
+	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": info.get("take", "PICK UP"), "jump": "JUMP"}[key]
 	_label_on(c, at + Vector2(-r, 6), label, 15 if label.length() <= 9 else (11 if label.length() <= 12 else 9), Color(1, 1, 1, (1.0 if enabled else 0.4) * alpha), r * 2.0)
 
 static func draw_stick(c: CanvasItem, origin: Vector2, value: Vector2, color: Color, hint: String, alpha := 1.0) -> void:
@@ -426,3 +426,9 @@ func _royale_map(at: Vector2) -> void:
 	var focus = game._camera_target()
 	if focus != null:
 		draw_circle(at + Vector2(focus.pos.x * k, clampf(focus.pos.y / game.world.y, 0.0, 1.0) * height), 3.5, Color("#ffe14d"))
+
+func _take_label() -> String:
+	var i: int = game.swappable_pickup()
+	if i >= 0 and game.pickups[i].kind is int and game.pickups[i].kind == Data.PISTOL:
+		return "DUAL"
+	return "PICK UP"

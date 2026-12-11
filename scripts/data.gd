@@ -141,6 +141,8 @@ const MAPS := [
 		],
 		"spawns": [Vector2(120, 1260), Vector2(2480, 1260), Vector2(150, 820), Vector2(2450, 820), Vector2(450, 520), Vector2(2150, 520), Vector2(900, 320), Vector2(1700, 320)],
 		"pickups": [
+			{"pos": Vector2(530, 1045), "kind": PISTOL},
+			{"pos": Vector2(2210, 1045), "kind": PISTOL},
 			{"pos": Vector2(1300, 1095), "kind": SHOTGUN}, {"pos": Vector2(1300, 605), "kind": ROCKET},
 			{"pos": Vector2(900, 325), "kind": SNIPER}, {"pos": Vector2(1700, 325), "kind": ASSAULT},
 			{"pos": Vector2(460, 1045), "kind": "health"}, {"pos": Vector2(2140, 1045), "kind": "health"},
@@ -168,6 +170,8 @@ const MAPS := [
 		],
 		"spawns": [Vector2(120, 1260), Vector2(2480, 1260), Vector2(140, 880), Vector2(2460, 880), Vector2(300, 560), Vector2(2300, 560), Vector2(780, 350), Vector2(1820, 350)],
 		"pickups": [
+			{"pos": Vector2(1080, 1125), "kind": PISTOL},
+			{"pos": Vector2(1660, 1125), "kind": PISTOL},
 			{"pos": Vector2(1300, 1325), "kind": ROCKET}, {"pos": Vector2(1300, 525), "kind": SNIPER},
 			{"pos": Vector2(820, 745), "kind": SHOTGUN}, {"pos": Vector2(1780, 745), "kind": ASSAULT},
 			{"pos": Vector2(1010, 1125), "kind": "health"}, {"pos": Vector2(1590, 1125), "kind": "health"},
@@ -196,6 +200,8 @@ const MAPS := [
 		],
 		"spawns": [Vector2(110, 1260), Vector2(2490, 1260), Vector2(300, 1020), Vector2(2300, 1020), Vector2(150, 480), Vector2(2450, 480), Vector2(1000, 600), Vector2(1600, 600)],
 		"pickups": [
+			{"pos": Vector2(1020, 985), "kind": PISTOL},
+			{"pos": Vector2(1720, 985), "kind": PISTOL},
 			{"pos": Vector2(1300, 265), "kind": ROCKET}, {"pos": Vector2(770, 365), "kind": SNIPER},
 			{"pos": Vector2(1300, 1265), "kind": SHOTGUN}, {"pos": Vector2(1830, 365), "kind": ASSAULT},
 			{"pos": Vector2(950, 985), "kind": "health"}, {"pos": Vector2(1650, 985), "kind": "health"},
@@ -224,6 +230,8 @@ const MAPS := [
 		],
 		"spawns": [Vector2(120, 1110), Vector2(2480, 1110), Vector2(120, 580), Vector2(2480, 580), Vector2(400, 840), Vector2(2200, 840), Vector2(620, 400), Vector2(1980, 400)],
 		"pickups": [
+			{"pos": Vector2(800, 1065), "kind": PISTOL},
+			{"pos": Vector2(1940, 1065), "kind": PISTOL},
 			{"pos": Vector2(1300, 485), "kind": ROCKET}, {"pos": Vector2(1040, 235), "kind": SNIPER},
 			{"pos": Vector2(1300, 865), "kind": SHOTGUN}, {"pos": Vector2(1560, 235), "kind": ASSAULT},
 			{"pos": Vector2(730, 1065), "kind": "health"}, {"pos": Vector2(1870, 1065), "kind": "health"},
@@ -255,6 +263,8 @@ const MAPS := [
 		],
 		"spawns": [Vector2(280, 250), Vector2(3720, 250), Vector2(1010, 210), Vector2(2990, 210), Vector2(660, 530), Vector2(3340, 530), Vector2(130, 810), Vector2(3870, 810), Vector2(230, 1390), Vector2(3770, 1390), Vector2(1480, 490), Vector2(2520, 490)],
 		"pickups": [
+			{"pos": Vector2(690, 1225), "kind": PISTOL},
+			{"pos": Vector2(3450, 1225), "kind": PISTOL},
 			{"pos": Vector2(2000, 885), "kind": ROCKET}, {"pos": Vector2(2000, 405), "kind": SNIPER},
 			{"pos": Vector2(1090, 925), "kind": SHOTGUN}, {"pos": Vector2(2910, 925), "kind": ASSAULT},
 			{"pos": Vector2(620, 1225), "kind": "health"}, {"pos": Vector2(3380, 1225), "kind": "health"},
@@ -270,13 +280,12 @@ const MAPS := [
 		"size": Vector2(2838, 4258),
 		"fall": true,
 		"space": true,
-		"art": "res://assets/space.jpg",
 		"grass": [],
 		"sky": [Color("#06123a"), Color("#1c3f8a")], "ridge": Color("#142a66"),
 		"rock": Color("#8a93a8"), "top": Color("#7fd23c"),
 		"solids": [Rect2(1176, 435, 488, 58), Rect2(80, 733, 568, 58), Rect2(2192, 733, 560, 58), Rect2(1032, 835, 776, 58), Rect2(595, 906, 192, 42), Rect2(2056, 906, 192, 42), Rect2(0, 1171, 224, 51), Rect2(2616, 1171, 222, 51), Rect2(99, 1376, 640, 43), Rect2(2099, 1376, 640, 43), Rect2(16, 1875, 376, 54), Rect2(2456, 1875, 376, 54), Rect2(0, 2230, 568, 64), Rect2(2272, 2230, 566, 64), Rect2(493, 1928, 256, 45), Rect2(1549, 1790, 200, 38), Rect2(1235, 1987, 328, 38), Rect2(819, 2126, 288, 42), Rect2(1744, 2126, 280, 42), Rect2(2115, 2014, 200, 38), Rect2(888, 2475, 1072, 61), Rect2(360, 2574, 344, 45), Rect2(2144, 2595, 352, 45), Rect2(0, 2845, 600, 74), Rect2(2288, 2845, 550, 74), Rect2(184, 3398, 2480, 80), Rect2(392, 3834, 240, 35), Rect2(2184, 3843, 296, 35)],
 		"spawns": [Vector2(1424, 336), Vector2(368, 634), Vector2(2464, 634), Vector2(1424, 736), Vector2(208, 1776), Vector2(2640, 1776), Vector2(288, 2131), Vector2(2560, 2131), Vector2(1424, 2376), Vector2(528, 2027), Vector2(1888, 2027), Vector2(480, 3299), Vector2(2400, 3299), Vector2(1424, 3299), Vector2(288, 2746), Vector2(2560, 2746)],
-		"pickups": [{"pos": Vector2(1424, 400), "kind": ROCKET}, {"pos": Vector2(368, 698), "kind": SHOTGUN}, {"pos": Vector2(2464, 698), "kind": SNIPER}, {"pos": Vector2(1424, 800), "kind": ASSAULT}, {"pos": Vector2(288, 2195), "kind": "health"}, {"pos": Vector2(2560, 2195), "kind": "health"}, {"pos": Vector2(1424, 2440), "kind": "health"}, {"pos": Vector2(1120, 2440), "kind": AWM}, {"pos": Vector2(1760, 2440), "kind": LASER}, {"pos": Vector2(1424, 3363), "kind": FLAMER}, {"pos": Vector2(640, 3363), "kind": "grenade"}, {"pos": Vector2(2208, 3363), "kind": "grenade"}, {"pos": Vector2(528, 2091), "kind": "special"}, {"pos": Vector2(1888, 2091), "kind": "special"}, {"pos": Vector2(1744, 1755), "kind": "grenade"}, {"pos": Vector2(208, 1840), "kind": SHOTGUN}, {"pos": Vector2(2640, 1840), "kind": ASSAULT}, {"pos": Vector2(480, 3798), "kind": "health"}, {"pos": Vector2(2320, 3808), "kind": "special"}, {"pos": Vector2(288, 2810), "kind": SNIPER}, {"pos": Vector2(2560, 2810), "kind": ROCKET}],
+		"pickups": [{"pos": Vector2(358, 2195), "kind": PISTOL}, {"pos": Vector2(2630, 2195), "kind": PISTOL}, {"pos": Vector2(1424, 400), "kind": ROCKET}, {"pos": Vector2(368, 698), "kind": SHOTGUN}, {"pos": Vector2(2464, 698), "kind": SNIPER}, {"pos": Vector2(1424, 800), "kind": ASSAULT}, {"pos": Vector2(288, 2195), "kind": "health"}, {"pos": Vector2(2560, 2195), "kind": "health"}, {"pos": Vector2(1424, 2440), "kind": "health"}, {"pos": Vector2(1120, 2440), "kind": AWM}, {"pos": Vector2(1760, 2440), "kind": LASER}, {"pos": Vector2(1424, 3363), "kind": FLAMER}, {"pos": Vector2(640, 3363), "kind": "grenade"}, {"pos": Vector2(2208, 3363), "kind": "grenade"}, {"pos": Vector2(528, 2091), "kind": "special"}, {"pos": Vector2(1888, 2091), "kind": "special"}, {"pos": Vector2(1744, 1755), "kind": "grenade"}, {"pos": Vector2(208, 1840), "kind": SHOTGUN}, {"pos": Vector2(2640, 1840), "kind": ASSAULT}, {"pos": Vector2(480, 3798), "kind": "health"}, {"pos": Vector2(2320, 3808), "kind": "special"}, {"pos": Vector2(288, 2810), "kind": SNIPER}, {"pos": Vector2(2560, 2810), "kind": ROCKET}],
 	},
 	{
 		"name": "SUNSPIRE ISLE",
