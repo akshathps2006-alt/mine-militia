@@ -9,7 +9,7 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Screens := preload("res://scripts/screens.gd")
 
-const VERSION := "4.8"
+const VERSION := "4.9"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -67,7 +67,7 @@ class Portrait extends Control:
 			queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
-	"look": {}, "lan_mode": 0, "music": true, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
+	"look": {}, "server": "", "lan_mode": 0, "music": true, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
 var game: Node2D
 var hud: Control
 var sfx: Node
@@ -84,6 +84,14 @@ var last_address := ""
 var _roster_box: HBoxContainer
 var _status_label: Label
 var _first_run := false
+# public online play
+var public := false # in a match found through the matchmaking server
+var server_mode := false # this process is a dedicated match server
+var srv := {}
+var _mm := {} # matchmaking state: url, mode, ticket, state, players, left
+var _mm_label: Label
+var _mm_busy := false
+var _mm_poll := 0.0
 
 func _ready() -> void:
 	_load_profile()
@@ -112,7 +120,11 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_leave_network.bind("Could not reach that host."))
 	multiplayer.server_disconnected.connect(_on_host_lost)
-	show_title()
+	var args := OS.get_cmdline_user_args()
+	if args.has("--server"):
+		_start_server(args)
+	else:
+		show_title()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and game != null:
@@ -441,6 +453,7 @@ func show_home() -> void:
 	_button(right, "QUICK PLAY", func(): start_solo(profile.mode), 68, gold)
 	_button(right, "SURVIVAL", func(): start_solo(Data.SURVIVAL), 68, gold)
 	_button(right, "BATTLE ROYALE", start_solo_royale, 68, Color("#3fa7d6"))
+	_button(right, "ONLINE PLAY", show_online, 68, Color("#4cae6a"))
 	_button(right, "LAN MULTIPLAYER", show_lobby, 68)
 	var opts := _row(right)
 	_cycle(opts, "MODE", "mode", ["DEATHMATCH", "TEAMS"])
@@ -548,7 +561,9 @@ func _on_match_ended(result: Dictionary) -> void:
 		_label(root, "%s%s     %d kills     %d deaths" % [team_tag, r.name, r.kills, r.deaths], 18, Color("#8fe0ff") if r.me else Color("#dbe3ee"))
 	var row := _row(root)
 	if online:
-		if hosting:
+		if public:
+			pass # public matches end here: just the main menu button below
+		elif hosting:
 			_button(row, "BACK TO LOBBY", _host_return_to_lobby, 60)
 		else:
 			_label(root, "Waiting for the host...", 16)
@@ -612,7 +627,7 @@ func show_lobby() -> void:
 	_refresh_roster()
 
 func _refresh_roster() -> void:
-	if _roster_box == null:
+	if _roster_box == null or not is_instance_valid(_roster_box):
 		return
 	for child in _roster_box.get_children():
 		_roster_box.remove_child(child)
@@ -633,7 +648,7 @@ func _refresh_roster() -> void:
 
 func _set_status(text: String) -> void:
 	status = text
-	if _status_label != null:
+	if _status_label != null and is_instance_valid(_status_label):
 		_status_label.text = text
 
 func _my_info() -> Dictionary:
@@ -674,6 +689,8 @@ func join_game(address: String, port := PORT) -> void:
 	show_lobby()
 
 func _leave_network(message := "", redraw := true) -> void:
+	var was_public := public
+	public = false
 	if online and multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 	# Godot's offline peer, never null, so multiplayer calls stay valid.
@@ -683,7 +700,10 @@ func _leave_network(message := "", redraw := true) -> void:
 	lobby = {}
 	status = message
 	if redraw:
-		show_lobby()
+		if was_public:
+			show_online()
+		else:
+			show_lobby()
 
 func _on_host_lost() -> void:
 	_end_game()
@@ -701,6 +721,10 @@ func _on_peer_disconnected(id: int) -> void:
 	_push_lobby()
 
 func _on_connected() -> void:
+	if public:
+		_set_status("Connected. The match starts in a moment...")
+		net_hello.rpc_id(1, _my_info(), VERSION)
+		return
 	_set_status("Connected. Press READY when you are set.")
 	net_hello.rpc_id(1, _my_info(), VERSION)
 
@@ -709,7 +733,7 @@ func net_hello(info: Dictionary, version: String) -> void:
 	if not hosting:
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if version != VERSION or game.running:
+	if version != VERSION or game.running or (server_mode and lobby.size() >= int(srv.get("cap", 7))):
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
 	var blue := lobby.values().filter(func(e): return e.team == 0).size()
@@ -800,3 +824,260 @@ func _host_return_to_lobby() -> void:
 func net_return() -> void:
 	_end_game()
 	show_lobby()
+
+
+# ---------------------------------------------------------------- public online play
+
+const MODES_ONLINE := [
+	{"key": "br", "name": "BATTLE ROYALE", "desc": "30 fighters on Sunspire Isle. Searching takes 30 s, then bots fill the empty slots.", "color": Color("#3fa7d6")},
+	{"key": "team", "name": "TEAM DEATH MATCH", "desc": "Blue against Red. Searching takes 30 s, bots fill to 4 v 4.", "color": Color("#c79a3c")},
+	{"key": "solo", "name": "SOLO PLAY", "desc": "Free for all, first to the kill limit. Searching takes 30 s, bots fill to 8.", "color": Color("#b06ad9")},
+]
+
+func _server_url() -> String:
+	var u: String = str(profile.server).strip_edges()
+	if u.is_empty():
+		u = Data.ONLINE_SERVER
+	if u.is_empty():
+		return ""
+	if not u.begins_with("http"):
+		u = "http://" + u
+	return u.trim_suffix("/")
+
+func _server_host(url: String) -> String:
+	var h := url.replace("http://", "").replace("https://", "")
+	h = h.split("/")[0]
+	return h.split(":")[0]
+
+func show_online() -> void:
+	_mm = {}
+	var root := _new_screen("online")
+	_label(root, "ONLINE PLAY", 40, Color("#ffd23f"))
+	_label(root, "Play against real people, any time. Pick a mode and the game searches for other players.", 15)
+	_status_label = _label(root, status, 16, Color("#ffb36d"))
+	for m in MODES_ONLINE:
+		var key: String = m.key
+		_button(root, m.name, _mm_begin.bind(key), 74, m.color)
+		var d := _label(root, m.desc, 13, Color("#c8d2e4"))
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(root, "SERVER ADDRESS (host:port of the matchmaking server)", 12, Color("#ffd23f"))
+	var field := LineEdit.new()
+	field.placeholder_text = "for example 203.0.113.7:8080"
+	field.text = str(profile.server)
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	field.custom_minimum_size = Vector2(0, 44)
+	field.text_changed.connect(func(t: String):
+		profile.server = t.strip_edges()
+		_save_profile())
+	root.add_child(field)
+	_button(root, "BACK", _back_to_home, 52)
+
+func _mm_begin(mode_key: String) -> void:
+	var url := _server_url()
+	if url.is_empty():
+		status = "Type the server address below first."
+		show_online()
+		return
+	_mm = {"url": url, "mode": mode_key, "ticket": "", "state": "queueing", "players": 1, "left": 30, "window": 30}
+	_mm_busy = false
+	_mm_poll = 0.0
+	_show_matchmaking()
+	_mm_request("/queue", {"mode": mode_key, "name": profile.name}, true)
+
+func _show_matchmaking() -> void:
+	var root := _new_screen("matchmaking", true)
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
+	var name := ""
+	for m in MODES_ONLINE:
+		if m.key == _mm.get("mode", ""):
+			name = m.name
+	_label(root, name, 34, Color("#ffd76a"))
+	_label(root, "SEARCHING FOR PLAYERS", 22)
+	_mm_label = _label(root, "", 30, Color("#8fe0ff"))
+	_status_label = _label(root, "", 16, Color("#9fd0ff"))
+	_button(root, "CANCEL", _mm_cancel, 60, Color("#a8484a"))
+	_mm_update_text()
+
+func _mm_update_text() -> void:
+	if _mm_label == null or not is_instance_valid(_mm_label):
+		return
+	match str(_mm.get("state", "")):
+		"queueing":
+			_mm_label.text = "CONNECTING..."
+		"searching":
+			_mm_label.text = "%d s    •    %d PLAYER%s FOUND" % [int(ceil(float(_mm.left))), int(_mm.players), "" if int(_mm.players) == 1 else "S"]
+			_set_status("Empty slots are filled with bots when the time runs out.")
+		"ready":
+			_mm_label.text = "MATCH FOUND"
+			_set_status("Joining...")
+
+func _mm_cancel() -> void:
+	if _mm.get("ticket", "") != "":
+		_mm_request("/cancel", {"ticket": _mm.ticket}, true)
+	status = ""
+	_mm = {}
+	show_online()
+
+func _mm_fail(message: String) -> void:
+	_mm = {}
+	status = message
+	show_online()
+
+## One HTTP call to the matchmaker. `post` sends JSON; the answer goes to _mm_answer.
+func _mm_request(path: String, body: Dictionary, post: bool) -> void:
+	if _mm_busy and path != "/cancel":
+		return
+	var http := HTTPRequest.new()
+	http.timeout = 8.0
+	add_child(http)
+	var is_cancel := path == "/cancel"
+	if not is_cancel:
+		_mm_busy = true
+	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, data: PackedByteArray):
+		http.queue_free()
+		if is_cancel:
+			return
+		_mm_busy = false
+		if _mm.is_empty():
+			return
+		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+			_mm_fail("Could not reach the server at %s." % _server_host(_mm.get("url", "")))
+			return
+		var parsed: Variant = JSON.parse_string(data.get_string_from_utf8())
+		if parsed is Dictionary:
+			_mm_answer(parsed))
+	var url: String = _mm.get("url", "") + path
+	var err: int
+	if post:
+		err = http.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(body))
+	else:
+		err = http.request(url)
+	if err != OK:
+		http.queue_free()
+		_mm_busy = false
+		if not is_cancel:
+			_mm_fail("Could not start the request (%s)." % error_string(err))
+
+func _mm_answer(reply: Dictionary) -> void:
+	if reply.has("ticket"):
+		_mm.ticket = reply.ticket
+		_mm.window = reply.get("window", 30)
+		_mm.left = reply.get("left", _mm.window)
+		_mm.state = "searching"
+	match str(reply.get("state", "")):
+		"searching":
+			_mm.state = "searching"
+			_mm.players = int(reply.get("players", 1))
+			_mm.left = float(reply.get("left", 0))
+		"ready":
+			if _mm.state != "joining":
+				_mm.state = "ready"
+				_mm.port = int(reply.port)
+				_mm_update_text()
+				_mm_join()
+		"gone":
+			_mm_fail("The search was lost. Try again.")
+	_mm_update_text()
+
+func _mm_join() -> void:
+	var host := _server_host(_mm.url)
+	var port: int = _mm.port
+	_mm.state = "joining"
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(host, port)
+	if err != OK:
+		_mm_fail("Could not join the match: " + error_string(err))
+		return
+	multiplayer.multiplayer_peer = peer
+	online = true
+	hosting = false
+	public = true
+	lobby = {}
+	_roster_box = null
+	_set_status("Joining the match...")
+
+func _process(delta: float) -> void:
+	if server_mode:
+		_server_tick(delta)
+		return
+	var st := str(_mm.get("state", ""))
+	if st == "searching" or st == "queueing" and _mm.get("ticket", "") != "":
+		_mm.left = maxf(0.0, float(_mm.get("left", 0)) - delta)
+		_mm_poll -= delta
+		if _mm_poll <= 0.0 and _mm.get("ticket", "") != "":
+			_mm_poll = 1.0
+			_mm_request("/status?ticket=" + str(_mm.ticket), {}, false)
+		_mm_update_text()
+
+# ---------------------------------------------------------------- dedicated match server
+# Started by the matchmaker as:  godot --headless --path . -- --server --port=9000 --mode=br --humans=5
+
+func _start_server(args: PackedStringArray) -> void:
+	server_mode = true
+	srv = {"port": 9000, "mode": "br", "humans": 1, "age": 0.0, "started": false, "end_wait": 0.0, "empty": 0.0}
+	for a in args:
+		if a.begins_with("--port="):
+			srv.port = int(a.substr(7))
+		elif a.begins_with("--mode="):
+			srv.mode = a.substr(7)
+		elif a.begins_with("--humans="):
+			srv.humans = maxi(1, int(a.substr(9)))
+	srv.cap = 29 if srv.mode == "br" else 7
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(srv.port, 40)
+	if err != OK:
+		push_error("match server could not listen on %d: %s" % [srv.port, error_string(err)])
+		get_tree().quit(1)
+		return
+	multiplayer.multiplayer_peer = peer
+	online = true
+	hosting = true
+	public = true
+	lobby = {}
+	print("MATCH SERVER listening on ", srv.port, " mode ", srv.mode, " humans ", srv.humans)
+
+func _server_tick(delta: float) -> void:
+	srv.age += delta
+	if not srv.started:
+		var ready: bool = lobby.size() >= int(srv.humans) or (srv.age > 20.0 and not lobby.is_empty())
+		if ready:
+			_server_begin()
+		elif srv.age > 45.0:
+			print("MATCH SERVER nobody came, closing")
+			get_tree().quit()
+		return
+	if game.over:
+		srv.end_wait += delta
+		if srv.end_wait > 20.0:
+			print("MATCH SERVER match over, closing")
+			get_tree().quit()
+	elif lobby.is_empty():
+		srv.empty += delta
+		if srv.empty > 10.0:
+			print("MATCH SERVER everyone left, closing")
+			get_tree().quit()
+
+func _server_begin() -> void:
+	srv.started = true
+	var roster: Array = []
+	for id in lobby:
+		roster.append(_entry(id, lobby[id], lobby[id].team))
+	var royale: bool = srv.mode == "br"
+	_add_bots(roster, Data.ROYALE_PLAYERS if royale else 8, royale)
+	# the server's own id belongs to one of the bots so every human is a normal peer
+	for e in roster:
+		if e.bot:
+			e.id = 1
+			break
+	var cfg := {"mode": Data.DEATHMATCH, "map": randi() % 6, "difficulty": 1, "online": true, "roster": roster}
+	if royale:
+		cfg.mode = Data.ROYALE
+		cfg.map = Data.ROYALE_MAP
+	elif srv.mode == "team":
+		cfg.mode = Data.TEAM
+	for id in multiplayer.get_peers():
+		if lobby.has(id):
+			net_begin.rpc_id(id, cfg)
+	cfg["my_id"] = 1
+	_begin(cfg)
+	print("MATCH SERVER started ", srv.mode, " with ", lobby.size(), " humans and ", roster.size() - lobby.size(), " bots")

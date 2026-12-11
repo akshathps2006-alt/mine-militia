@@ -390,11 +390,11 @@ func _process(delta: float) -> void:
 				_host_jump(s)
 			elif is_authority() and plane_x >= world.x - 120.0:
 				_host_jump(s)
-			if s.id == my_id and s.alive and not over:
+			if s.id == my_id and not s.bot and s.alive and not over:
 				_control_player(s, delta)
 			continue
 		s.in_bush = s.alive and _bush_at(s.pos)
-		if s.id == my_id:
+		if s.id == my_id and not s.bot: # (a dedicated server plays one bot as its own id)
 			if s.alive and not over:
 				_control_player(s, delta)
 		elif s.bot and is_authority():

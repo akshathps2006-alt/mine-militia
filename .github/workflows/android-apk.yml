@@ -63,6 +63,7 @@ jobs:
           timeout 300 godot --headless --path . --script tests/abilities.gd
           timeout 300 godot --headless --path . --script tests/features.gd
           timeout 300 godot --headless --path . --script tests/royale.gd
+          GODOT_BIN=godot timeout 200 tests/run_online.sh
           timeout 200 godot --headless --path . --script tests/net.gd -- host &
           HOST=$!
           timeout 200 godot --headless --path . --script tests/net.gd -- join

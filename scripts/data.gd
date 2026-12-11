@@ -58,6 +58,8 @@ const AVA_FLAME_HEIGHT := 95.0
 
 # ---- battle royale ----
 const ROYALE_MAP := 6
+## Default matchmaking server (host:port). Empty means the player types one in.
+const ONLINE_SERVER := ""
 const ROYALE_HP := 200.0 # every fighter in battle royale
 const ROYALE_PLAYERS := 30
 const ROYALE_PLANE_SPEED := 430.0
