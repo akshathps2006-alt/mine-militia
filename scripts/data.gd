@@ -57,7 +57,7 @@ const AVA_FLAME_HALF := 150.0 # half the width of the fire
 const AVA_FLAME_HEIGHT := 95.0
 
 # ---- battle royale ----
-const ROYALE_MAP := 5
+const ROYALE_MAP := 6
 const ROYALE_HP := 200.0 # every fighter in battle royale
 const ROYALE_PLAYERS := 30
 const ROYALE_PLANE_SPEED := 430.0
@@ -264,6 +264,19 @@ const MAPS := [
 			{"pos": Vector2(1090, 2585), "kind": SNIPER}, {"pos": Vector2(2910, 2585), "kind": SHOTGUN},
 			{"pos": Vector2(1930, 1445), "kind": AWM}, {"pos": Vector2(2070, 1445), "kind": FLAMER}, {"pos": Vector2(640, 2345), "kind": LASER},
 		],
+	},
+	{
+		"name": "SPACE STATION",
+		"size": Vector2(2838, 4258),
+		"fall": true,
+		"space": true,
+		"art": "res://assets/space.jpg",
+		"grass": [],
+		"sky": [Color("#06123a"), Color("#1c3f8a")], "ridge": Color("#142a66"),
+		"rock": Color("#8a93a8"), "top": Color("#7fd23c"),
+		"solids": [Rect2(1176, 435, 488, 58), Rect2(80, 733, 568, 58), Rect2(2192, 733, 560, 58), Rect2(1032, 835, 776, 58), Rect2(595, 906, 192, 42), Rect2(2056, 906, 192, 42), Rect2(0, 1171, 224, 51), Rect2(2616, 1171, 222, 51), Rect2(99, 1376, 640, 43), Rect2(2099, 1376, 640, 43), Rect2(16, 1875, 376, 54), Rect2(2456, 1875, 376, 54), Rect2(0, 2230, 568, 64), Rect2(2272, 2230, 566, 64), Rect2(493, 1928, 256, 45), Rect2(1549, 1790, 200, 38), Rect2(1235, 1987, 328, 38), Rect2(819, 2126, 288, 42), Rect2(1744, 2126, 280, 42), Rect2(2115, 2014, 200, 38), Rect2(888, 2475, 1072, 61), Rect2(360, 2574, 344, 45), Rect2(2144, 2595, 352, 45), Rect2(0, 2845, 600, 74), Rect2(2288, 2845, 550, 74), Rect2(184, 3398, 2480, 80), Rect2(392, 3834, 240, 35), Rect2(2184, 3843, 296, 35)],
+		"spawns": [Vector2(1424, 336), Vector2(368, 634), Vector2(2464, 634), Vector2(1424, 736), Vector2(208, 1776), Vector2(2640, 1776), Vector2(288, 2131), Vector2(2560, 2131), Vector2(1424, 2376), Vector2(528, 2027), Vector2(1888, 2027), Vector2(480, 3299), Vector2(2400, 3299), Vector2(1424, 3299), Vector2(288, 2746), Vector2(2560, 2746)],
+		"pickups": [{"pos": Vector2(1424, 400), "kind": ROCKET}, {"pos": Vector2(368, 698), "kind": SHOTGUN}, {"pos": Vector2(2464, 698), "kind": SNIPER}, {"pos": Vector2(1424, 800), "kind": ASSAULT}, {"pos": Vector2(288, 2195), "kind": "health"}, {"pos": Vector2(2560, 2195), "kind": "health"}, {"pos": Vector2(1424, 2440), "kind": "health"}, {"pos": Vector2(1120, 2440), "kind": AWM}, {"pos": Vector2(1760, 2440), "kind": LASER}, {"pos": Vector2(1424, 3363), "kind": FLAMER}, {"pos": Vector2(640, 3363), "kind": "grenade"}, {"pos": Vector2(2208, 3363), "kind": "grenade"}, {"pos": Vector2(528, 2091), "kind": "special"}, {"pos": Vector2(1888, 2091), "kind": "special"}, {"pos": Vector2(1744, 1755), "kind": "grenade"}, {"pos": Vector2(208, 1840), "kind": SHOTGUN}, {"pos": Vector2(2640, 1840), "kind": ASSAULT}, {"pos": Vector2(480, 3798), "kind": "health"}, {"pos": Vector2(2320, 3808), "kind": "special"}, {"pos": Vector2(288, 2810), "kind": SNIPER}, {"pos": Vector2(2560, 2810), "kind": ROCKET}],
 	},
 	{
 		"name": "SUNSPIRE ISLE",

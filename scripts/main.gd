@@ -9,7 +9,7 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Screens := preload("res://scripts/screens.gd")
 
-const VERSION := "4.6"
+const VERSION := "4.7"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -67,7 +67,7 @@ class Portrait extends Control:
 			queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
-	"look": {}, "lan_mode": 0, "music": true, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
+	"look": {}, "dual": 0, "lan_mode": 0, "music": true, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
 var game: Node2D
 var hud: Control
 var sfx: Node
@@ -448,12 +448,14 @@ func show_home() -> void:
 	var opts2 := _row(right)
 	_cycle(opts2, "BOTS", "difficulty", Data.DIFFICULTY.map(func(d): return d.name))
 	_button(opts2, "SETTINGS", Screens.settings.bind(self, show_home))
+	var opts3 := _row(right)
+	_cycle(opts3, "PISTOL", "dual", ["SINGLE", "DOUBLE"])
 	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, 1-3 or T, E, R, Q, F, V punch, C scope, Esc.", 13, Color("#e8eefb"))
 
 # ---------------------------------------------------------------- starting matches
 
 func _entry(id: int, info: Dictionary, team: int) -> Dictionary:
-	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": info.look, "bot": false}
+	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": info.look, "bot": false, "dual": info.get("dual", 0) == 1}
 
 ## Adds bots until there are `total` soldiers, balancing the two teams.
 func _add_bots(roster: Array, total: int, royale := false) -> void:
@@ -637,7 +639,7 @@ func _set_status(text: String) -> void:
 		_status_label.text = text
 
 func _my_info() -> Dictionary:
-	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look}
+	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look, "dual": profile.dual}
 
 func local_addresses() -> String:
 	var found: Array = Array(IP.get_local_addresses()).filter(func(a: String): return a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."))

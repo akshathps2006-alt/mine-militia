@@ -112,7 +112,7 @@ static func _limb(c: CanvasItem, a: Vector2, knee: Vector2, b: Vector2, color: C
 
 ## pos is the centre of the soldier's collision box (feet at pos.y + 28).
 ## A weapon of -1 leaves the hands empty, so the wardrobe can show clothes.
-static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band: Color, weapon: int, look: Dictionary, walk: float, jet: bool, clock: float, size := 1.0, lean := 0.0, airborne := false, recoil := 0.0, flash := Color.WHITE, punch := 0.0, punch_dir := Vector2.RIGHT) -> void:
+static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band: Color, weapon: int, look: Dictionary, walk: float, jet: bool, clock: float, size := 1.0, lean := 0.0, airborne := false, recoil := 0.0, flash := Color.WHITE, punch := 0.0, punch_dir := Vector2.RIGHT, dual := false) -> void:
 	var f := 1.0 if aim.x >= 0.0 else -1.0
 	var base := Transform2D(0.0, Vector2(size, size), 0.0, pos)
 	var bob := absf(sin(walk)) * -2.0 if walk != 0.0 else sin(clock * 2.6 + pos.x * 0.02) * 0.9
@@ -176,6 +176,9 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 	_limb(c, Vector2(f * 8, -8 + bob), Vector2(f * 8, 3 + bob), front, sleeve.darkened(0.25), 5.0)
 	c.draw_set_transform_matrix(base * Transform2D(aim.angle(), Vector2(1, f), 0.0, hold))
 	c.draw_texture_rect(gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash)
+	if dual: # second pistol in the other hand
+		c.draw_set_transform_matrix(base * Transform2D(aim.angle() - 0.12 * f, Vector2(1, f), 0.0, hold + Vector2(-f * 4.0, 7.0)))
+		c.draw_texture_rect(gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash.darkened(0.12))
 	c.draw_set_transform_matrix(base)
 	var near_hand := hold
 	var shoulder_back := shoulder + Vector2(-f * 4, 0)

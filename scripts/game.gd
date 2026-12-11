@@ -31,6 +31,7 @@ class Soldier:
 	var vel := Vector2.ZERO
 	var aim := Vector2.RIGHT
 	var hp := 100.0
+	var dual := false # double pistol option
 	var max_hp := 100.0
 	var fuel := 100.0
 	var alive := true
@@ -127,6 +128,7 @@ var map_index := 0
 var world := Vector2(2600, 1400)
 var solids: Array = []
 var bushes: Array = []
+var space := false # space station: the jetpack never runs dry
 var falls := false # no floor: leaving the bottom wraps to the top
 var scope := 1
 var walls: Array[Dictionary] = [] # ice walls: {id, rect, hp, life}
@@ -286,6 +288,7 @@ func start(cfg: Dictionary) -> void:
 	_zone_count = 0
 	_wall_count = 0
 	falls = map.get("fall", false)
+	space = map.get("space", false)
 	scope = 1
 	for p in map.pickups:
 		var special: bool = p.kind is String and p.kind == "special"
@@ -334,6 +337,7 @@ func _add_soldier(entry: Dictionary) -> Soldier:
 	s.look = Wardrobe.clean(entry.get("look"))
 	s.bot = entry.get("bot", false)
 	s.tier = entry.get("tier", -1)
+	s.dual = entry.get("dual", false)
 	if royale:
 		s.max_hp = Data.ROYALE_HP
 		s.hp = Data.ROYALE_HP
@@ -500,7 +504,8 @@ func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 	s.jetting = jet and s.fuel > 0.0 and s.shock <= 0.0
 	if s.jetting:
 		s.vel.y = maxf(s.vel.y - JET_ACCEL * delta, -JET_MAX)
-		s.fuel = maxf(0.0, s.fuel - 30.0 * delta)
+		if not space:
+			s.fuel = maxf(0.0, s.fuel - 30.0 * delta)
 		if randf() < 0.5 and not s.hidden():
 			_fx("smoke", s.pos + Vector2(-signf(s.aim.x) * 13, 30), Vector2(randf_range(-30, 30), randf_range(70, 140)), 0.45, Color(0.85, 0.85, 0.9, 0.5), 7.0)
 	else:
@@ -676,7 +681,7 @@ func try_fire(s: Soldier) -> void:
 	var data: Dictionary = Data.WEAPONS[w]
 	s.mags[w] -= 1
 	s.protect = 0.0
-	s.fire_cd = data.delay * (0.65 if s.boost > 0.0 else 1.0)
+	s.fire_cd = data.delay * (0.65 if s.boost > 0.0 else 1.0) * (1.3 if w == Data.PISTOL and s.dual else 1.0)
 	if s.bot:
 		s.fire_cd *= _diff(s).fire_scale
 	var origin := s.pos + Vector2(0, -6)
@@ -703,9 +708,13 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 	if data.has("stream"):
 		_spawn_stream(owner_id, origin, dir, w)
 		return
+	var twin: bool = w == Data.PISTOL and soldiers.has(owner_id) and soldiers[owner_id].dual
 	for i in range(data.pellets):
 		var d := dir.rotated(rng.randf_range(-data.spread, data.spread))
 		bullets.append({"pos": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN else 1.6})
+		if twin: # the second pistol fires beside the first
+			var d2 := dir.rotated(rng.randf_range(-data.spread, data.spread))
+			bullets.append({"pos": origin + d2 * 14.0 + dir.orthogonal() * 9.0, "vel": d2 * data.speed, "owner": owner_id, "weapon": w, "life": 1.6})
 	_fx("flash", muzzle, dir, 0.08, data.color, 30.0 if w >= Data.SHOTGUN else 19.0)
 	_fx("smoke", muzzle, dir * 60.0, 0.3, Color(0.9, 0.9, 0.9, 0.35), 6.0)
 	if w != Data.ROCKET:
@@ -2155,14 +2164,10 @@ func _draw_actors() -> void:
 			var t: float = e.life / e.max
 			_draw_puff(c, e.pos, e.size * (1.9 - t), Color(e.color, e.color.a * t))
 	var view := _view_rect()
-	var far := royale and camera.zoom.x < 0.75 # zoomed out: draw simple markers, it is much cheaper
 	var mine := me()
 	var near_pos: Vector2 = mine.pos if mine != null else camera.position
 	for p in pickups:
 		if p.timer > 0.0 or not view.has_point(p.pos):
-			continue
-		if far:
-			c.draw_circle(p.pos, 16.0, Color(1.0, 0.85, 0.3, 0.9))
 			continue
 		var at: Vector2 = p.pos + Vector2(0, sin(clock * 3.0 + p.pos.x) * 4.0)
 		_draw_puff(c, at, 34.0, Color(1.0, 0.95, 0.6, 0.35))
@@ -2186,9 +2191,7 @@ func _draw_actors() -> void:
 	for i in range(bushes.size()):
 		if not view.has_point(bushes[i]):
 			continue
-		if far:
-			c.draw_circle(bushes[i] + Vector2(0, -16), 26.0, Color("#4d9a3c"))
-		elif bush_burn[i] <= 0.0:
+		if bush_burn[i] <= 0.0:
 			_draw_bush(c, bushes[i], _bush_shake(bushes[i]))
 		else:
 			_draw_burnt(c, bushes[i], bush_burn[i])
@@ -2223,7 +2226,7 @@ func _draw_actors() -> void:
 			s.cat_look.cat = true
 			s.cat_look.skin = 5
 		if s.flame <= 0.0: # while on fire ORI is only the burning circle
-			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.cat_look if s.hero == Data.AVA else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir)
+			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.cat_look if s.hero == Data.AVA else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir, s.dual and s.weapon() == Data.PISTOL)
 		if s.shock > 0.0:
 			_draw_arcs(c, s.pos + Vector2(0, -8), 34.0 * size, Color("#fff36b"))
 		if s.web > 0.0:

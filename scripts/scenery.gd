@@ -14,10 +14,12 @@ const THEMES := [
 	{"far": Color("#8d5f78"), "mid": Color("#60415f"), "near": Color("#3d2c45"), "rock": Color("#8b8070"), "top": Color("#7d9a4a"), "cloud": Color(1.0, 0.72, 0.62, 0.45), "mote": Color(1.0, 0.62, 0.25, 0.85), "fall": -30.0},
 	{"far": Color("#7f9cc4"), "mid": Color("#557aa6"), "near": Color("#2f5078"), "rock": Color("#5f86ad"), "top": Color("#f4faff"), "cloud": Color(0.85, 0.93, 1.0, 0.4), "mote": Color(1, 1, 1, 0.9), "fall": 60.0},
 	{"far": Color("#33244f"), "mid": Color("#241a3c"), "near": Color("#160f28"), "rock": Color("#55536e"), "top": Color("#d9a441"), "cloud": Color(0.62, 0.42, 0.75, 0.22), "mote": Color(0.9, 0.85, 1.0, 0.35), "fall": -260.0},
+	{"far": Color("#142a66"), "mid": Color("#0e2050"), "near": Color("#0a1840"), "rock": Color("#8a93a8"), "top": Color("#7fd23c"), "cloud": Color(0.6, 0.7, 1.0, 0.2), "mote": Color(0.7, 0.85, 1.0, 0.6), "fall": 0.0},
 	{"far": Color("#86b4c8"), "mid": Color("#5f9a7e"), "near": Color("#3d7a52"), "rock": Color("#7a6a52"), "top": Color("#6fbf3f"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.6, 0.6), "fall": 18.0},
 ]
 const KEEP := 4 # SKYFALL KEEP, the bottomless fortress
-const ISLE := 5 # SUNSPIRE ISLE, the battle royale island
+const ISLE := 6
+const SPACE := 5 # SPACE STATION, painted backdrop # SUNSPIRE ISLE, the battle royale island
 
 var map_index := 0
 var quality := 2
@@ -47,6 +49,23 @@ func build(index: int, cam: Camera2D) -> void:
 	_sky = _node(_draw_sky)
 	_clouds = _node(_draw_clouds)
 	_clouds.visible = quality > 0
+	if map_index == SPACE:
+		# One painted picture holds the whole map; the platforms in it are the game's solids.
+		for i in range(3):
+			var empty := Node2D.new()
+			add_child(empty)
+			_layers.append(empty)
+		_blocks = Node2D.new()
+		add_child(_blocks)
+		var art := Sprite2D.new()
+		art.texture = load(Data.MAPS[map_index].art)
+		art.centered = false
+		art.scale = world / art.texture.get_size()
+		add_child(art)
+		_clouds.visible = false
+		_motes = _node(_draw_motes)
+		_mote_list.clear()
+		return
 	for i in range(3):
 		if map_index == KEEP:
 			# Many small canvas items can be skipped when off screen; one huge one cannot.
@@ -120,7 +139,7 @@ func _draw_sky(n: Node2D) -> void:
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
 	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
-	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#fffbd0")][map_index]
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fffbd0")][map_index]
 	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
 	n.draw_circle(sun, 46.0, glow.lightened(0.4))
 	if map_index == 0:

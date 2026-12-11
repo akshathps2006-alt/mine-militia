@@ -201,6 +201,7 @@ func _run() -> void:
 	check(game.over, "the match ends when one is left")
 	check(game.me().place == 1 or not game.me().alive, "the winner is first")
 	# Ava
+	main.profile.map = 0
 	main.start_solo(0)
 	game = main.game
 	game.set_process(false)
@@ -234,5 +235,36 @@ func _run() -> void:
 	for i in range(60 * 6):
 		game._update_royale_objects(STEP)
 	check(game.pools.is_empty(), "the flame is gone after 7 seconds")
+	# ---- space station + double pistol
+	var space_idx := 5
+	check(Data.MAPS[space_idx].name == "SPACE STATION" and Data.MAPS[space_idx].get("space", false), "SPACE STATION map is listed")
+	var ro: Array = [main._entry(1, main.profile, 0)]
+	ro[0].dual = true
+	main._add_bots(ro, 2)
+	main._begin({"mode": Data.DEATHMATCH, "map": space_idx, "difficulty": 1, "online": false, "my_id": 1, "roster": ro})
+	await process_frame
+	game = main.game
+	check(game.space and game.falls, "space map flags set")
+	var me_s = game.me()
+	me_s.pos = Data.MAPS[space_idx].spawns[0]
+	me_s.fuel = 100.0
+	me_s.slot = me_s.slots.find(Data.PISTOL)
+	for i in range(240):
+		game._move(me_s, 0.0, true, 1.0 / 60.0)
+	check(me_s.fuel == 100.0, "jetpack fuel never drops in space")
+	check(me_s.dual and me_s.weapon() == Data.PISTOL, "double pistol option reaches the soldier")
+	game.bullets.clear()
+	me_s.fire_cd = 0.0
+	me_s.reload = 0.0
+	game.try_fire(me_s)
+	check(game.bullets.size() == 2, "double pistol fires two bullets")
+	me_s.dual = false
+	me_s.fire_cd = 0.0
+	game.bullets.clear()
+	game.try_fire(me_s)
+	check(game.bullets.size() == 1, "single pistol fires one bullet")
+	for r in Data.MAPS[space_idx].solids:
+		if r.position.x < 0 or r.end.x > Data.MAPS[space_idx].size.x or r.end.y > Data.MAPS[space_idx].size.y:
+			check(false, "platform inside the world " + str(r))
 	print("ROYALE TEST ", "PASSED" if failures == 0 else "FAILED", " (", failures, " failures)")
 	quit(1 if failures > 0 else 0)
