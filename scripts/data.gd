@@ -58,6 +58,7 @@ const AVA_FLAME_HEIGHT := 95.0
 
 # ---- battle royale ----
 const ROYALE_MAP := 5
+const ROYALE_HP := 200.0 # every fighter in battle royale
 const ROYALE_PLAYERS := 30
 const ROYALE_PLANE_SPEED := 430.0
 const ROYALE_PLANE_Y := 260.0

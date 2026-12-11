@@ -36,6 +36,17 @@ func _run() -> void:
 	check(isle.solids.size() > 60 and isle.houses.size() > 10, "the island has houses and landmarks (%d solids)" % isle.solids.size())
 	check(isle.bushes.size() > 60, "the island has plenty of hiding grass (%d)" % isle.bushes.size())
 	check(isle.loot.size() >= 80, "loot is spread across the island (%d spots)" % isle.loot.size())
+	main.start_solo_royale()
+	await process_frame
+	game = main.game
+	check(game.royale and game.soldiers.size() == Data.ROYALE_PLAYERS, "BATTLE ROYALE button starts a 30 fighter match offline")
+	var all200 := true
+	for so in game.soldiers.values():
+		if so.hp != 200.0 or so.max_hp != 200.0:
+			all200 = false
+	check(all200, "every player and bot has 200 HP in battle royale")
+	main._begin({"mode": Data.DEATHMATCH, "map": 0, "difficulty": 1, "online": false, "my_id": 1, "roster": [main._entry(1, main.profile, 0)]})
+	check(game.me().max_hp == 100.0, "other modes keep 100 HP")
 	var heights: PackedFloat32Array = isle.heights
 	check(Royale.ground(heights, 400.0) > Data.ROYALE_WATER, "the west is ocean")
 	check(Royale.ground(heights, 3000.0) < Data.ROYALE_WATER - 100.0, "then the land rises")

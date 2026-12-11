@@ -255,10 +255,10 @@ func _draw() -> void:
 	var h := size.y
 	if quality > 0:
 		_vignette(0.28, Color.BLACK)
-	if s.alive and s.hp < 40.0:
+	if s.alive and s.hp < s.max_hp * 0.4:
 		_vignette(0.35 + 0.2 * sin(game.clock * 7.0), Color("#d4241a"))
 	_panel(Rect2(10, 8, 318, 160))
-	_bar(Vector2(20, 18), 230, s.hp / s.max_hp, Color("#6fd63f") if s.hp > 35 else Color("#f0503c"), "%d HP" % int(ceil(maxf(0.0, s.hp))))
+	_bar(Vector2(20, 18), 230, s.hp / s.max_hp, Color("#6fd63f") if s.hp > s.max_hp * 0.35 else Color("#f0503c"), "%d HP" % int(ceil(maxf(0.0, s.hp))))
 	_bar(Vector2(20, 40), 190, s.fuel / 100.0, Color("#3fb8ee"), "JET")
 	var weapon: Dictionary = Data.WEAPONS[s.weapon()]
 	var other: String = Data.WEAPONS[s.slots[1 - s.slot]].name

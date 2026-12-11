@@ -58,6 +58,18 @@ func build(index: int, cam: Camera2D) -> void:
 				tile.draw.connect(_draw_keep_layer.bind(tile, i, k))
 				holder.add_child(tile)
 			_layers.append(holder)
+		elif map_index == ISLE:
+			# Sliced into many small canvas items so the ones off screen are skipped.
+			var holder := Node2D.new()
+			add_child(holder)
+			var lo: float = -2300.0
+			var hi: float = world.x * DEPTHS[i] + 2300.0
+			while lo < hi:
+				var tile := Node2D.new()
+				tile.draw.connect(_draw_isle_layer.bind(tile, i, lo, lo + 700.0))
+				holder.add_child(tile)
+				lo += 700.0
+			_layers.append(holder)
 		else:
 			_layers.append(_node(_draw_layer.bind(i)))
 	_blocks = Node2D.new()
@@ -137,6 +149,40 @@ func _draw_clouds(n: Node2D) -> void:
 
 func _poly(n: Node2D, points: Array, color: Color) -> void:
 	n.draw_colored_polygon(PackedVector2Array(points), color)
+
+func _draw_isle_layer(n: Node2D, i: int, lo: float, hi: float) -> void:
+	var theme: Dictionary = THEMES[map_index]
+	var color: Color = [theme.far, theme.mid, theme.near][i]
+	var d: float = DEPTHS[i]
+	var base: float = 700.0 * d + [90.0, 200.0, 310.0][i]
+	n.draw_rect(Rect2(lo, base, hi - lo + 2.0, 1900.0 if i == 2 else 1000.0), color)
+	var step: float = [300.0, 110.0, 110.0][i]
+	var rng := RandomNumberGenerator.new()
+	for k in range(int(floor(lo / step)) - 1, int(ceil(hi / step)) + 1):
+		var x := k * step
+		if x < lo or x >= hi:
+			continue
+		rng.seed = 9100 + i * 100003 + k * 7919
+		if i == 0: # mountains with lit faces
+			var h := rng.randf_range(200, 390)
+			var w := rng.randf_range(240, 380)
+			var peak := Vector2(x + rng.randf_range(-40, 40), base - h)
+			_poly(n, [Vector2(x - w, base + 2), peak, Vector2(x + w, base + 2)], color)
+			_poly(n, [peak, peak.lerp(Vector2(x + w, base), 0.55), Vector2(peak.x + 30, base)], color.lightened(0.09))
+			_poly(n, [peak, peak.lerp(Vector2(x - w, base), 0.2), peak + Vector2(-8, h * 0.14), peak + Vector2(14, h * 0.2), peak.lerp(Vector2(x + w, base), 0.2)], color.lightened(0.45))
+		else: # jungle canopy and palms
+			var r := rng.randf_range(46, 82)
+			for blob in range(3):
+				var at := Vector2(x + rng.randf_range(-45, 45), base - rng.randf_range(0, 50))
+				n.draw_circle(at, r * rng.randf_range(0.6, 1.0), color)
+				n.draw_circle(at + Vector2(-9, -11), r * 0.4, color.lightened(0.07))
+			if rng.randf() < 0.45:
+				var top := Vector2(x + rng.randf_range(-20, 20), base - rng.randf_range(160, 250))
+				n.draw_polyline(PackedVector2Array([Vector2(x, base), Vector2(x - 14, (base + top.y) * 0.5), top]), color.darkened(0.12), 13.0, true)
+				for leaf in range(7):
+					var a := -PI + leaf * PI / 6.0
+					var tip := top + Vector2(cos(a) * 92.0, sin(a) * 48.0 + 34.0)
+					_poly(n, [top, top.lerp(tip, 0.5) + Vector2(0, -26), tip, top.lerp(tip, 0.5) + Vector2(0, -4)], color.lightened(0.04 * (leaf % 2)))
 
 func _draw_layer(n: Node2D, i: int) -> void:
 	var theme: Dictionary = THEMES[map_index]

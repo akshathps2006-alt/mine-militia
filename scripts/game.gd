@@ -334,6 +334,9 @@ func _add_soldier(entry: Dictionary) -> Soldier:
 	s.look = Wardrobe.clean(entry.get("look"))
 	s.bot = entry.get("bot", false)
 	s.tier = entry.get("tier", -1)
+	if royale:
+		s.max_hp = Data.ROYALE_HP
+		s.hp = Data.ROYALE_HP
 	if s.bot:
 		s.power_cd = randf_range(6.0, 20.0)
 	soldiers[s.id] = s
@@ -398,8 +401,12 @@ func _process(delta: float) -> void:
 			s.pos = s.net_pos # wrapped around or teleported
 		else:
 			s.pos = s.pos.lerp(s.net_pos, minf(1.0, delta * 18.0))
-	for i in range(bush_burn.size()):
-		bush_burn[i] = maxf(0.0, bush_burn[i] - delta)
+	if _burn_active:
+		_burn_active = false
+		for i in range(bush_burn.size()):
+			if bush_burn[i] > 0.0:
+				bush_burn[i] = maxf(0.0, bush_burn[i] - delta)
+				_burn_active = true
 	for i in range(beams.size() - 1, -1, -1):
 		beams[i].life -= delta
 		if beams[i].life <= 0.0:
@@ -572,7 +579,10 @@ func _bush_at(p: Vector2) -> bool:
 			return true
 	return false
 
+var _burn_active := false
+
 func _burn_bush(i: int) -> void:
+	_burn_active = true
 	if bush_burn[i] < Data.GRASS_REGROW - 0.5:
 		for k in range(6):
 			_fx("fire", bushes[i] + Vector2(randf_range(-22, 22), randf_range(-34, -4)), Vector2(randf_range(-30, 30), randf_range(-120, -50)), randf_range(0.4, 0.8), Color("#ff9a2e"), randf_range(14, 26))
@@ -1642,7 +1652,13 @@ func _spawn_enemy(boss: bool) -> void:
 	s.net_pos = s.pos
 	s.protect = 0.6
 
+var _grounded: Array = []
+
 func _update_pickups(delta: float) -> void:
+	_grounded.clear()
+	for s: Soldier in soldiers.values():
+		if s.alive and not s.aboard and (royale or not s.bot):
+			_grounded.append(s)
 	for i in range(pickups.size() - 1, -1, -1):
 		var p: Dictionary = pickups[i]
 		if p.timer > 0.0:
@@ -1653,8 +1669,8 @@ func _update_pickups(delta: float) -> void:
 				if online:
 					net_pickup_ready.rpc(i, p.kind)
 			continue
-		for s: Soldier in soldiers.values():
-			if not s.alive or s.aboard or (s.bot and not royale) or absf(s.pos.x - p.pos.x) > 44.0 or s.pos.distance_to(p.pos) > 44.0:
+		for s: Soldier in _grounded:
+			if absf(s.pos.x - p.pos.x) > 44.0 or s.pos.distance_to(p.pos) > 44.0:
 				continue
 			if _auto_takes(s, p.kind):
 				_take(i, s)
@@ -2073,7 +2089,7 @@ func _update_camera(delta: float) -> void:
 	var level := scope if s.alive else 1
 	var zoom_goal := scope_zoom(level)
 	if royale and s.aboard:
-		zoom_goal = 0.36
+		zoom_goal = 0.45
 	elif royale and s.chute:
 		zoom_goal = 0.55
 	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom_goal, minf(1.0, delta * 6.0))
@@ -2139,8 +2155,14 @@ func _draw_actors() -> void:
 			var t: float = e.life / e.max
 			_draw_puff(c, e.pos, e.size * (1.9 - t), Color(e.color, e.color.a * t))
 	var view := _view_rect()
+	var far := royale and camera.zoom.x < 0.75 # zoomed out: draw simple markers, it is much cheaper
+	var mine := me()
+	var near_pos: Vector2 = mine.pos if mine != null else camera.position
 	for p in pickups:
 		if p.timer > 0.0 or not view.has_point(p.pos):
+			continue
+		if far:
+			c.draw_circle(p.pos, 16.0, Color(1.0, 0.85, 0.3, 0.9))
 			continue
 		var at: Vector2 = p.pos + Vector2(0, sin(clock * 3.0 + p.pos.x) * 4.0)
 		_draw_puff(c, at, 34.0, Color(1.0, 0.95, 0.6, 0.35))
@@ -2155,16 +2177,18 @@ func _draw_actors() -> void:
 					c.draw_arc(at, 22.0, clock * 3.0, clock * 3.0 + 4.5, 24, ring, 3.0, true)
 		else:
 			_sprite(c, Art.gun_texture(p.kind), at, -0.14, 1.05)
-			c.draw_string_outline(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, Art.INK)
-			c.draw_string(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fff3b0"))
-	var mine := me()
+			if not royale or p.pos.distance_squared_to(near_pos) < 360000.0: # names only when close
+				c.draw_string_outline(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, Art.INK)
+				c.draw_string(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fff3b0"))
 	for w in walls:
 		var rect: Rect2 = w.rect
 		c.draw_texture_rect(Art.ice_wall(rect.size.x, rect.size.y, 1.0 - w.hp / Data.WALL_HP), rect, false)
 	for i in range(bushes.size()):
 		if not view.has_point(bushes[i]):
 			continue
-		if bush_burn[i] <= 0.0:
+		if far:
+			c.draw_circle(bushes[i] + Vector2(0, -16), 26.0, Color("#4d9a3c"))
+		elif bush_burn[i] <= 0.0:
 			_draw_bush(c, bushes[i], _bush_shake(bushes[i]))
 		else:
 			_draw_burnt(c, bushes[i], bush_burn[i])

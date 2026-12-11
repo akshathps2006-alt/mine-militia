@@ -9,7 +9,7 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Screens := preload("res://scripts/screens.gd")
 
-const VERSION := "4.5"
+const VERSION := "4.6"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -440,6 +440,7 @@ func show_home() -> void:
 	var gold := Color("#c79a3c")
 	_button(right, "QUICK PLAY", func(): start_solo(profile.mode), 68, gold)
 	_button(right, "SURVIVAL", func(): start_solo(Data.SURVIVAL), 68, gold)
+	_button(right, "BATTLE ROYALE", start_solo_royale, 68, Color("#3fa7d6"))
 	_button(right, "LAN MULTIPLAYER", show_lobby, 68)
 	var opts := _row(right)
 	_cycle(opts, "MODE", "mode", ["DEATHMATCH", "TEAMS"])
@@ -471,6 +472,13 @@ func start_solo(mode: int) -> void:
 	if mode != Data.SURVIVAL:
 		_add_bots(roster, 6)
 	_begin({"mode": mode, "map": profile.map, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
+
+## Offline battle royale: you and 29 bots of mixed difficulty on Sunspire Isle.
+func start_solo_royale() -> void:
+	_leave_network("", false)
+	var roster: Array = [_entry(1, profile, 0)]
+	_add_bots(roster, Data.ROYALE_PLAYERS, true)
+	_begin({"mode": Data.ROYALE, "map": Data.ROYALE_MAP, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
 
 func _begin(cfg: Dictionary) -> void:
 	if screen != null:
