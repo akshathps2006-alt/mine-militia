@@ -1,5 +1,7 @@
 # Online play server
 
+See ORACLE_GUIDE.md for a free, step-by-step setup using setup_server.sh.
+
 Online play needs one always-on machine with a public IP (a cheap VPS, Oracle free tier, etc).
 It runs `matchmaker.py`, which starts a headless copy of the game for every match.
 
