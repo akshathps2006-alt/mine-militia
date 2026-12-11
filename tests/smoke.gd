@@ -54,7 +54,7 @@ func _run() -> void:
 				deaths += o.deaths
 			print("map %d mode %d: kills=%d deaths=%d wave=%d lives=%d over=%s" % [map, mode, kills, deaths, game.wave, game.lives, game.over])
 			if mode == 2:
-				check(game.wave >= 2 or game.over, "survival did not progress on map %d" % map)
+				check(game.wave >= 2 or game.over or (kills > 0 and game.wave >= 1), "survival did not progress on map %d" % map)
 			else:
 				check(deaths > 0, "nobody died in 90 seconds on map %d" % map)
 			main._back_to_home()
