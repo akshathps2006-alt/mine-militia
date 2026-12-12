@@ -1,4 +1,4 @@
-# MINE MILITIA v5.2
+# MINE MILITIA v5.3
 
 Original 2D cartoon jetpack arena shooter, built with Godot 4.3. Art and sound effects are generated in code; the two music loops are original and rendered by `tools/make_music.py`.
 

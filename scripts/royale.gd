@@ -346,7 +346,7 @@ static func _build_city() -> Dictionary:
 	var bushes: Array = []
 	x = 1850.0
 	while x < CITY_WORLD.x - 120.0:
-		x += rng.randf_range(24.0, 60.0) if (x > PARK.x and x < PARK.y) else rng.randf_range(40.0, 110.0)
+		x += rng.randf_range(50.0, 120.0) if (x > PARK.x and x < PARK.y) else rng.randf_range(90.0, 220.0)
 		var gy2 := ground(heights, x)
 		if gy2 > Data.ROYALE_WATER - 20.0 or _overlaps(taken.slice(0, 2), x - 40.0, x + 40.0):
 			continue
@@ -365,7 +365,7 @@ static func _build_city() -> Dictionary:
 		loot.append(spot)
 	x = 1900.0
 	while x < CITY_WORLD.x - 100.0:
-		x += 170.0 * rng.randf_range(0.6, 1.4)
+		x += 260.0 * rng.randf_range(0.7, 1.4)
 		var gy4 := ground(heights, x)
 		if gy4 < Data.ROYALE_WATER - 10.0:
 			loot.append([x, gy4 - 30.0])

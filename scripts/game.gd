@@ -146,6 +146,7 @@ var br_clock := 0.0
 var plane_x := 0.0
 var zone_l := 0.0 # safe zone, left and right edge
 var zone_r := 12000.0
+var _bush_xs := PackedFloat32Array() # x of every bush (battle royale), for quick lookups
 var drones: Array = [] # mystery drones on the New York map: {id, pos, vel, life, step}
 var _drone_timer := 25.0
 var _drone_id := 0
@@ -289,6 +290,10 @@ func start(cfg: Dictionary) -> void:
 		_build_buckets()
 	drones.clear()
 	_drone_timer = 25.0
+	_bush_xs.clear()
+	if royale:
+		for b in bushes:
+			_bush_xs.append(b.x)
 	bush_burn.clear()
 	for b in bushes:
 		bush_burn.append(0.0)
@@ -624,14 +629,18 @@ func _update_drones(delta: float) -> void:
 		drones.append({"id": _drone_id, "pos": Vector2(x, base_y), "base_y": base_y, "vel": Vector2(110.0 if from_left else -110.0, 0), "life": 70.0, "step": Vector2.ZERO})
 
 func _bush_at(p: Vector2) -> bool:
+	var first := 0
 	if royale:
 		for room: Rect2 in houses:
 			if room.has_point(p):
 				return true
 		if p.x < 0.0:
 			return false
-	for i in range(bushes.size()):
+		first = _bush_xs.bsearch(p.x - 30.0) # island bushes are sorted by x
+	for i in range(first, bushes.size()):
 		var b: Vector2 = bushes[i]
+		if royale and b.x >= p.x + 30.0:
+			break
 		if bush_burn[i] <= 0.0 and absf(p.x - b.x) < 30.0 and absf(p.y + HALF.y - b.y) < 22.0:
 			return true
 	return false
@@ -1741,7 +1750,17 @@ var _grounded: Array = []
 func mag_max(s: Soldier, w: int) -> int:
 	return Data.WEAPONS[w].mag * (2 if w == Data.PISTOL and s.dual else 1)
 
+var _pick_acc := 0.0
+var _pick_tick := 0
+
 func _update_pickups(delta: float) -> void:
+	if pickups.size() > 120: # a big map has hundreds of items: check them every third frame
+		_pick_acc += delta
+		_pick_tick += 1
+		if _pick_tick % 3 != 0:
+			return
+		delta = _pick_acc
+		_pick_acc = 0.0
 	_grounded.clear()
 	for s: Soldier in soldiers.values():
 		if s.alive and not s.aboard and (royale or not s.bot):
