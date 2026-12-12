@@ -48,6 +48,15 @@ const REVEAL_TIME := 1.0 # how long attacking gives away your hiding place
 # Highest scope step for each weapon (pistol, assault, shotgun, sniper, rocket).
 const SCOPE_MAX := [3, 4, 4, 7, 6, 7, 4, 5]
 
+# Vault: lobby music and parachutes the player can pick from.
+const LOBBY_TRACKS := [
+	{"key": "menu", "name": "CLASSIC LOBBY", "desc": "The original MINE MILITIA lobby theme"},
+	{"key": "squad", "name": "SQUAD READY", "desc": "Upbeat squad-up theme"},
+]
+const CHUTES := [
+	{"name": "CLASSIC CHUTE", "desc": "Canopy in your hero colour"},
+]
+
 const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL", "BATTLE ROYALE"]
 
 # Ava throws a bottle of alcohol that bursts into a pool of fire.
@@ -57,7 +66,7 @@ const AVA_FLAME_HALF := 150.0 # half the width of the fire
 const AVA_FLAME_HEIGHT := 95.0
 
 # ---- battle royale ----
-const ROYALE_MAP := 6
+const ROYALE_MAP := 7
 ## Default matchmaking server (host:port). Empty means the player types one in.
 const ONLINE_SERVER := ""
 const ROYALE_HP := 200.0 # every fighter in battle royale
@@ -288,6 +297,35 @@ const MAPS := [
 		"solids": [Rect2(1176, 435, 488, 58), Rect2(80, 733, 568, 58), Rect2(2192, 733, 560, 58), Rect2(1032, 835, 776, 58), Rect2(595, 906, 192, 42), Rect2(2056, 906, 192, 42), Rect2(0, 1171, 224, 51), Rect2(2616, 1171, 222, 51), Rect2(99, 1376, 640, 43), Rect2(2099, 1376, 640, 43), Rect2(16, 1875, 376, 54), Rect2(2456, 1875, 376, 54), Rect2(0, 2230, 568, 64), Rect2(2272, 2230, 566, 64), Rect2(493, 1928, 256, 45), Rect2(1549, 1790, 200, 38), Rect2(1235, 1987, 328, 38), Rect2(819, 2126, 288, 42), Rect2(1744, 2126, 280, 42), Rect2(2115, 2014, 200, 38), Rect2(888, 2475, 1072, 61), Rect2(360, 2574, 344, 45), Rect2(2144, 2595, 352, 45), Rect2(0, 2845, 600, 74), Rect2(2288, 2845, 550, 74), Rect2(184, 3398, 2480, 80), Rect2(392, 3834, 240, 35), Rect2(2184, 3843, 296, 35)],
 		"spawns": [Vector2(1424, 336), Vector2(368, 634), Vector2(2464, 634), Vector2(1424, 736), Vector2(208, 1776), Vector2(2640, 1776), Vector2(288, 2131), Vector2(2560, 2131), Vector2(1424, 2376), Vector2(528, 2027), Vector2(1888, 2027), Vector2(480, 3299), Vector2(2400, 3299), Vector2(1424, 3299), Vector2(288, 2746), Vector2(2560, 2746)],
 		"pickups": [{"pos": Vector2(358, 2195), "kind": PISTOL}, {"pos": Vector2(2630, 2195), "kind": PISTOL}, {"pos": Vector2(1424, 400), "kind": ROCKET}, {"pos": Vector2(368, 698), "kind": SHOTGUN}, {"pos": Vector2(2464, 698), "kind": SNIPER}, {"pos": Vector2(1424, 800), "kind": ASSAULT}, {"pos": Vector2(288, 2195), "kind": "health"}, {"pos": Vector2(2560, 2195), "kind": "health"}, {"pos": Vector2(1424, 2440), "kind": "health"}, {"pos": Vector2(1120, 2440), "kind": AWM}, {"pos": Vector2(1760, 2440), "kind": LASER}, {"pos": Vector2(1424, 3363), "kind": FLAMER}, {"pos": Vector2(640, 3363), "kind": "grenade"}, {"pos": Vector2(2208, 3363), "kind": "grenade"}, {"pos": Vector2(528, 2091), "kind": "special"}, {"pos": Vector2(1888, 2091), "kind": "special"}, {"pos": Vector2(1744, 1755), "kind": "grenade"}, {"pos": Vector2(208, 1840), "kind": SHOTGUN}, {"pos": Vector2(2640, 1840), "kind": ASSAULT}, {"pos": Vector2(480, 3798), "kind": "health"}, {"pos": Vector2(2320, 3808), "kind": "special"}, {"pos": Vector2(288, 2810), "kind": SNIPER}, {"pos": Vector2(2560, 2810), "kind": ROCKET}],
+	},
+	{
+		"name": "EMERALD FALLS",
+		"size": Vector2(4000, 1600),
+		"grass": [Vector2(150, 800), Vector2(1380, 860), Vector2(1900, 860), Vector2(2750, 840), Vector2(3300, 840), Vector2(890, 1020), Vector2(800, 1450), Vector2(1700, 1450), Vector2(2100, 1450), Vector2(3100, 1450)],
+		"sky": [Color("#3f86d9"), Color("#bfe0f5")], "ridge": Color("#7ea3c9"),
+		"rock": Color("#7a5a3c"), "top": Color("#59b536"),
+		"solids": [
+			Rect2(0, 800, 300, 800), Rect2(300, 1500, 400, 100), Rect2(700, 1450, 300, 150), Rect2(1000, 1500, 280, 100),
+			Rect2(1280, 1450, 1140, 150), Rect2(2420, 1500, 220, 100), Rect2(2640, 1450, 1360, 150),
+			Rect2(430, 900, 330, 44), Rect2(470, 1230, 400, 50), Rect2(700, 1020, 380, 200),
+			Rect2(1080, 1020, 220, 28), Rect2(1300, 860, 660, 300), Rect2(1960, 1000, 260, 160),
+			Rect2(1180, 1290, 420, 48), Rect2(1750, 1300, 460, 48),
+			Rect2(2300, 800, 280, 40), Rect2(2600, 840, 820, 300),
+			Rect2(2880, 1230, 340, 48), Rect2(2700, 1340, 360, 44), Rect2(3300, 1250, 240, 44),
+			Rect2(3440, 980, 240, 44), Rect2(3680, 760, 320, 360), Rect2(3790, 1290, 210, 36),
+			Rect2(780, 680, 280, 40), Rect2(1780, 640, 300, 40), Rect2(3050, 620, 300, 40),
+		],
+		"spawns": [Vector2(150, 760), Vector2(600, 860), Vector2(670, 1190), Vector2(900, 980), Vector2(1500, 820), Vector2(1850, 820), Vector2(2090, 960), Vector2(1390, 1250), Vector2(1980, 1260), Vector2(2440, 760), Vector2(2800, 800), Vector2(3250, 800), Vector2(3050, 1190), Vector2(3420, 1210), Vector2(3560, 940), Vector2(3840, 720), Vector2(850, 1410), Vector2(2000, 1410), Vector2(3250, 1410), Vector2(900, 640), Vector2(1930, 600), Vector2(3200, 580)],
+		"pickups": [
+			{"pos": Vector2(1400, 825), "kind": PISTOL}, {"pos": Vector2(2900, 805), "kind": PISTOL},
+			{"pos": Vector2(3200, 585), "kind": ROCKET}, {"pos": Vector2(3830, 725), "kind": SNIPER},
+			{"pos": Vector2(900, 985), "kind": SHOTGUN}, {"pos": Vector2(1900, 825), "kind": ASSAULT},
+			{"pos": Vector2(150, 765), "kind": "health"}, {"pos": Vector2(2080, 965), "kind": "health"},
+			{"pos": Vector2(3050, 1195), "kind": "health"}, {"pos": Vector2(1400, 1255), "kind": "health"},
+			{"pos": Vector2(600, 865), "kind": "grenade"}, {"pos": Vector2(2440, 765), "kind": "grenade"},
+			{"pos": Vector2(2000, 1415), "kind": "special"}, {"pos": Vector2(850, 1415), "kind": "special"},
+			{"pos": Vector2(1930, 605), "kind": AWM}, {"pos": Vector2(3430, 1215), "kind": FLAMER}, {"pos": Vector2(3900, 1255), "kind": LASER},
+		],
 	},
 	{
 		"name": "SUNSPIRE ISLE",

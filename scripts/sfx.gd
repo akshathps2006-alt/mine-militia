@@ -3,7 +3,13 @@ extends Node
 ## rendered by tools/make_music.py.
 
 const RATE := 22050
-const TRACKS := {"menu": preload("res://assets/music/menu.ogg"), "battle": preload("res://assets/music/battle.ogg")}
+const TRACKS := {"menu": preload("res://assets/music/menu.ogg"), "squad": preload("res://assets/music/squad.ogg"), "battle": preload("res://assets/music/battle.ogg")}
+
+## The lobby track the player picked in the vault ("menu" or "squad").
+var lobby_choice := "menu":
+	set(value):
+		lobby_choice = value if value in ["menu", "squad"] else "menu"
+		_update_music()
 
 var enabled := true
 var music_enabled := true:
@@ -69,7 +75,7 @@ func _update_music() -> void:
 	if not music_enabled or not TRACKS.has(track):
 		_music.stop()
 		return
-	var stream: AudioStreamOggVorbis = TRACKS[track]
+	var stream: AudioStreamOggVorbis = TRACKS[lobby_choice if track == "menu" else track]
 	stream.loop = true
 	if _music.stream != stream or not _music.playing:
 		_music.stream = stream

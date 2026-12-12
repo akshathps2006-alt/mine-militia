@@ -15,11 +15,13 @@ const THEMES := [
 	{"far": Color("#7f9cc4"), "mid": Color("#557aa6"), "near": Color("#2f5078"), "rock": Color("#5f86ad"), "top": Color("#f4faff"), "cloud": Color(0.85, 0.93, 1.0, 0.4), "mote": Color(1, 1, 1, 0.9), "fall": 60.0},
 	{"far": Color("#33244f"), "mid": Color("#241a3c"), "near": Color("#160f28"), "rock": Color("#55536e"), "top": Color("#d9a441"), "cloud": Color(0.62, 0.42, 0.75, 0.22), "mote": Color(0.9, 0.85, 1.0, 0.35), "fall": -260.0},
 	{"far": Color("#142a66"), "mid": Color("#0e2050"), "near": Color("#0a1840"), "rock": Color("#8a93a8"), "top": Color("#7fd23c"), "cloud": Color(0.6, 0.7, 1.0, 0.2), "mote": Color(0.7, 0.85, 1.0, 0.6), "fall": 0.0},
+	{"far": Color("#7ea3c9"), "mid": Color("#6a9fa8"), "near": Color("#4a8a64"), "rock": Color("#7a5a3c"), "top": Color("#59b536"), "cloud": Color(1, 1, 1, 0.9), "mote": Color(1.0, 0.97, 0.7, 0.55), "fall": 12.0},
 	{"far": Color("#86b4c8"), "mid": Color("#5f9a7e"), "near": Color("#3d7a52"), "rock": Color("#7a6a52"), "top": Color("#6fbf3f"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.6, 0.6), "fall": 18.0},
 ]
 const KEEP := 4 # SKYFALL KEEP, the bottomless fortress
-const ISLE := 6
-const SPACE := 5 # SPACE STATION, painted backdrop # SUNSPIRE ISLE, the battle royale island
+const VALE := 6 # EMERALD FALLS, the green valley with waterfalls
+const ISLE := 7 # SUNSPIRE ISLE, the battle royale island
+const SPACE := 5 # SPACE STATION, painted backdrop
 
 var map_index := 0
 var quality := 2
@@ -33,6 +35,7 @@ var _motes: Node2D
 var _mote_list: Array = []
 var _grain: Texture2D
 var _clock := 0.0
+var _blades: Array[Node2D] = [] # windmill sails, turned every frame
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -45,6 +48,7 @@ func build(index: int, cam: Camera2D) -> void:
 		remove_child(child)
 		child.queue_free()
 	_layers.clear()
+	_blades.clear()
 	_grain = _make_grain()
 	_sky = _node(_draw_sky)
 	_clouds = _node(_draw_clouds)
@@ -111,6 +115,8 @@ func build(index: int, cam: Camera2D) -> void:
 		var piece := Node2D.new()
 		piece.draw.connect(_draw_block.bind(piece, r, solids, shared))
 		_blocks.add_child(piece)
+	if map_index == VALE:
+		_build_vale()
 	_motes = _node(_draw_motes)
 	_mote_list.clear()
 	for i in range([0, 22, 46][quality]):
@@ -134,6 +140,9 @@ func _process(delta: float) -> void:
 	_clouds.position = centre * 0.95 + Vector2(fposmod(_clock * 9.0, 700.0), 0)
 	_motes.position = centre
 	_motes.queue_redraw()
+	for blade in _blades:
+		if is_instance_valid(blade):
+			blade.rotation = _clock * 0.5
 
 func _draw_sky(n: Node2D) -> void:
 	var sky: Array = Data.MAPS[map_index].sky
@@ -150,7 +159,7 @@ func _draw_sky(n: Node2D) -> void:
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
 	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
-	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fffbd0")][map_index]
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0")][map_index]
 	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
 	n.draw_circle(sun, 46.0, glow.lightened(0.4))
 	if map_index == 0:
@@ -206,7 +215,7 @@ func _draw_isle_layer(n: Node2D, i: int, lo: float, hi: float) -> void:
 				var at := Vector2(x + rng.randf_range(-45, 45), base - rng.randf_range(0, 50))
 				n.draw_circle(at, r * rng.randf_range(0.6, 1.0), color)
 				n.draw_circle(at + Vector2(-9, -11), r * 0.4, color.lightened(0.07))
-			if rng.randf() < 0.45:
+			if rng.randf() < 0.45 and map_index != VALE:
 				var top := Vector2(x + rng.randf_range(-20, 20), base - rng.randf_range(160, 250))
 				n.draw_polyline(PackedVector2Array([Vector2(x, base), Vector2(x - 14, (base + top.y) * 0.5), top]), color.darkened(0.12), 13.0, true)
 				for leaf in range(7):
@@ -231,7 +240,7 @@ func _draw_layer(n: Node2D, i: int) -> void:
 			var peak := Vector2(x + rng.randf_range(-40, 40), base - h)
 			_poly(n, [Vector2(x - w, base + 2), peak, Vector2(x + w, base + 2)], color)
 			_poly(n, [peak, peak.lerp(Vector2(x + w, base), 0.55), Vector2(peak.x + 30, base)], color.lightened(0.09))
-			if map_index == 1 or map_index == 3 or map_index == ISLE:
+			if map_index == 1 or map_index == 3 or map_index == ISLE or map_index == VALE:
 				_poly(n, [peak, peak.lerp(Vector2(x - w, base), 0.2), peak + Vector2(-8, h * 0.14), peak + Vector2(14, h * 0.2), peak.lerp(Vector2(x + w, base), 0.2)], color.lightened(0.45))
 			x += w * 1.05
 		elif map_index == 0: # industrial skyline
@@ -247,13 +256,13 @@ func _draw_layer(n: Node2D, i: int) -> void:
 				n.draw_rect(Rect2(x + w * 0.4, base - h - 90, 20, 90), color.darkened(0.1))
 				n.draw_circle(Vector2(x + w * 0.4 + 10, base - h - 94), 5, Color("#ff5f4d"))
 			x += w + rng.randf_range(4, 60)
-		elif map_index == 1 or map_index == ISLE: # jungle canopy and palms
+		elif map_index == 1 or map_index == ISLE or map_index == VALE: # jungle canopy and palms (hills only in the valley)
 			var r := rng.randf_range(46, 82)
 			for blob in range(4):
 				var at := Vector2(x + rng.randf_range(-45, 45), base - rng.randf_range(0, 50))
 				n.draw_circle(at, r * rng.randf_range(0.6, 1.0), color)
 				n.draw_circle(at + Vector2(-9, -11), r * 0.4, color.lightened(0.07))
-			if rng.randf() < 0.45:
+			if rng.randf() < 0.45 and map_index != VALE:
 				var top := Vector2(x + rng.randf_range(-20, 20), base - rng.randf_range(160, 250))
 				n.draw_polyline(PackedVector2Array([Vector2(x, base), Vector2(x - 14, (base + top.y) * 0.5), top]), color.darkened(0.12), 13.0, true)
 				for leaf in range(7):
@@ -407,7 +416,7 @@ func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator)
 	n.draw_rect(Rect2(r.position.x + 3, r.end.y - 12, r.size.x - 6, 12), Color(0, 0, 0, 0.22))
 	match map_index:
 		0: _metal(n, r)
-		1: _soil(n, r, rng)
+		1, VALE: _soil(n, r, rng)
 		2: _bricks(n, r, rng)
 		3: _ice(n, r, rng)
 		KEEP: _slate(n, r, rng)
@@ -494,13 +503,13 @@ func _surface(n: Node2D, r: Rect2, color: Color, rng: RandomNumberGenerator) -> 
 		n.draw_rect(Rect2(r.position + Vector2(1, -4), Vector2(r.size.x - 2, 9)), color)
 		n.draw_line(r.position + Vector2(2, -4), Vector2(r.end.x - 2, r.position.y - 4), Color("#7fa6c6"), 2.0)
 		return
-	var thickness := 11.0 if map_index == 1 else 7.0
+	var thickness := 11.0 if map_index == 1 or map_index == VALE else 7.0
 	var x := r.position.x + 4
 	while x < r.end.x - 4:
-		var drip := rng.randf_range(4, 10) if map_index == 1 else rng.randf_range(2, 6)
+		var drip := rng.randf_range(4, 10) if map_index == 1 or map_index == VALE else rng.randf_range(2, 6)
 		n.draw_circle(Vector2(x, r.position.y + thickness - 2), drip, color.darkened(0.28))
 		n.draw_circle(Vector2(x, r.position.y + thickness - 5), drip * 0.85, color)
-		x += rng.randf_range(9, 16) if map_index == 1 else rng.randf_range(14, 40)
+		x += rng.randf_range(9, 16) if map_index == 1 or map_index == VALE else rng.randf_range(14, 40)
 	n.draw_rect(Rect2(r.position + Vector2(1, -3), Vector2(r.size.x - 2, thickness)), color)
 	n.draw_line(r.position + Vector2(4, -1), Vector2(r.end.x - 4, r.position.y - 1), color.lightened(0.4), 2.5)
 	n.draw_line(r.position + Vector2(2, -4), Vector2(r.end.x - 2, r.position.y - 4), INK, 2.0)
@@ -588,7 +597,7 @@ func _props(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> v
 				n.draw_rect(Rect2(x - 12, y - 39, 24, 37), Color("#a8453a"))
 				for band_y in [y - 30, y - 12]:
 					n.draw_line(Vector2(x - 12, band_y), Vector2(x + 12, band_y), Color("#d9a08f"), 3.0)
-		elif map_index == 1:
+		elif map_index == 1 or map_index == VALE:
 			if kind == 0 and _fits(x, y, 70, 150, solids): # young tree
 				n.draw_polyline(PackedVector2Array([Vector2(x, y), Vector2(x - 6, y - 50), Vector2(x + 2, y - 100)]), Color("#3b2a1c"), 14.0, true)
 				n.draw_polyline(PackedVector2Array([Vector2(x, y), Vector2(x - 6, y - 50), Vector2(x + 2, y - 100)]), Color("#7a5434"), 9.0, true)
@@ -1098,3 +1107,231 @@ func _space_satellite(n: Node2D, at: Vector2, rng: RandomNumberGenerator) -> voi
 	n.draw_circle(at, 17.0, Color("#aeb8cc"))
 	n.draw_arc(at, 17.0, 0.0, TAU, 20, INK, 3.0, true)
 	n.draw_line(at, at + v * -30.0, INK, 3.0)
+
+
+# ---------------------------------------------------------------- emerald falls
+
+## Buildings, water and a cave drawn on top of the terrain.
+## Each entry: type, position (x = centre, y = the surface it stands on) and size.
+func _vale_decor() -> Array:
+	return [
+		{"t": "pool", "x": 300.0, "w": 400.0, "y": 1470.0, "d": 30.0},
+		{"t": "pool", "x": 1000.0, "w": 280.0, "y": 1470.0, "d": 30.0},
+		{"t": "pool", "x": 2420.0, "w": 220.0, "y": 1470.0, "d": 30.0},
+		{"t": "fall", "x": 300.0, "w": 76.0, "y0": 806.0, "y1": 1500.0},
+		{"t": "fall", "x": 2600.0, "w": 76.0, "y0": 846.0, "y1": 1500.0},
+		{"t": "arch", "x": 1080.0, "w": 220.0, "y": 1048.0},
+		{"t": "cave", "x": 3700.0, "w": 300.0, "y0": 1120.0, "y1": 1450.0},
+		{"t": "house", "x": 140.0, "y": 800.0, "s": 1.0, "v": 0},
+		{"t": "house", "x": 880.0, "y": 1020.0, "s": 1.0, "v": 1},
+		{"t": "house", "x": 640.0, "y": 1230.0, "s": 0.85, "v": 2},
+		{"t": "tower", "x": 1560.0, "y": 860.0},
+		{"t": "house", "x": 1760.0, "y": 860.0, "s": 1.05, "v": 1},
+		{"t": "house", "x": 2090.0, "y": 1000.0, "s": 0.8, "v": 2},
+		{"t": "mill", "x": 3010.0, "y": 840.0},
+		{"t": "house", "x": 3230.0, "y": 840.0, "s": 0.85, "v": 0},
+		{"t": "house", "x": 3420.0, "y": 1250.0, "s": 0.8, "v": 1},
+		{"t": "house", "x": 3580.0, "y": 980.0, "s": 0.8, "v": 2},
+		{"t": "watch", "x": 3860.0, "y": 760.0},
+		{"t": "crates", "x": 3890.0, "y": 1290.0},
+	]
+
+func _build_vale() -> void:
+	var holder := Node2D.new()
+	add_child(holder)
+	for d: Dictionary in _vale_decor():
+		var piece := Node2D.new()
+		if d.t == "mill":
+			piece.draw.connect(_draw_vale.bind(piece, d))
+			holder.add_child(piece)
+			var sails := Node2D.new()
+			sails.position = Vector2(d.x, d.y - 168.0)
+			sails.draw.connect(_draw_sails.bind(sails))
+			holder.add_child(sails)
+			_blades.append(sails)
+			continue
+		piece.draw.connect(_draw_vale.bind(piece, d))
+		holder.add_child(piece)
+
+func _draw_vale(n: Node2D, d: Dictionary) -> void:
+	var x: float = d.x
+	var y: float = d.get("y", 0.0)
+	match d.t:
+		"house":
+			var sc: float = d.s
+			var w := 132.0 * sc
+			var h := 66.0 * sc
+			var wall: Color = [Color("#efe8d6"), Color("#e6dcc4"), Color("#dfe6ea")][d.v]
+			var roof: Color = [Color("#b8453a"), Color("#a03d33"), Color("#c25b3a")][d.v]
+			n.draw_rect(Rect2(x - w * 0.5 - 3, y - h - 3, w + 6, h + 3), INK)
+			n.draw_rect(Rect2(x - w * 0.5, y - h, w, h), wall)
+			n.draw_rect(Rect2(x - w * 0.5, y - 10 * sc, w, 10 * sc), wall.darkened(0.15))
+			var tri := [Vector2(x - w * 0.5 - 14 * sc, y - h), Vector2(x, y - h - 56 * sc), Vector2(x + w * 0.5 + 14 * sc, y - h)]
+			_poly(n, [tri[0] + Vector2(-3, 3), tri[1] + Vector2(0, -4), tri[2] + Vector2(3, 3)], INK)
+			_poly(n, tri, roof)
+			n.draw_line(tri[0], tri[1], roof.lightened(0.3), 3.0 * sc)
+			for k in range(1, 4):
+				n.draw_line(tri[0].lerp(tri[2], k * 0.25) + Vector2(0, -2), Vector2(x, y - h - 56 * sc).lerp(tri[0].lerp(tri[2], k * 0.25), 0.25), roof.darkened(0.25), 2.0)
+			n.draw_rect(Rect2(x + w * 0.22, y - h - 48 * sc, 14 * sc, 30 * sc), Color("#8d8a86")) # chimney
+			n.draw_rect(Rect2(x + w * 0.22 - 2, y - h - 51 * sc, 18 * sc, 6 * sc), INK)
+			n.draw_rect(Rect2(x - 12 * sc, y - 36 * sc, 24 * sc, 36 * sc), INK) # door
+			n.draw_rect(Rect2(x - 9 * sc, y - 33 * sc, 18 * sc, 33 * sc), Color("#7a4d2c"))
+			n.draw_circle(Vector2(x + 5 * sc, y - 16 * sc), 1.8 * sc, Color("#f2cc2e"))
+			for side in [-1.0, 1.0]:
+				var win := Rect2(x + side * 38 * sc - 11 * sc, y - 52 * sc, 22 * sc, 22 * sc)
+				n.draw_rect(win.grow(2.5), INK)
+				n.draw_rect(win, Color("#9bd3f0"))
+				n.draw_line(win.position + Vector2(win.size.x * 0.5, 0), win.position + Vector2(win.size.x * 0.5, win.size.y), INK, 2.0)
+				n.draw_line(win.position + Vector2(0, win.size.y * 0.5), win.position + Vector2(win.size.x, win.size.y * 0.5), INK, 2.0)
+				n.draw_rect(Rect2(win.position + Vector2(-3, win.size.y), Vector2(win.size.x + 6, 5 * sc)), Color("#7a4d2c"))
+		"tower":
+			var w := 92.0
+			var h := 300.0
+			var stone := Color("#8a8f9a")
+			n.draw_rect(Rect2(x - w * 0.5 - 3, y - h - 3, w + 6, h + 3), INK)
+			n.draw_rect(Rect2(x - w * 0.5, y - h, w, h), stone)
+			n.draw_rect(Rect2(x - w * 0.5, y - h, w * 0.3, h), stone.lightened(0.12))
+			n.draw_rect(Rect2(x + w * 0.2, y - h, w * 0.3, h), stone.darkened(0.15))
+			var row := 0
+			var by := y - h + 14.0
+			while by < y - 4:
+				n.draw_line(Vector2(x - w * 0.5, by), Vector2(x + w * 0.5, by), stone.darkened(0.3), 2.0)
+				var bx := x - w * 0.5 + (14.0 if row % 2 == 0 else 0.0)
+				while bx < x + w * 0.5:
+					n.draw_line(Vector2(bx, by), Vector2(bx, by + 18), stone.darkened(0.3), 2.0)
+					bx += 28.0
+				by += 18.0
+				row += 1
+			var top := y - h
+			n.draw_rect(Rect2(x - w * 0.5 - 10, top - 14, w + 20, 18), INK)
+			n.draw_rect(Rect2(x - w * 0.5 - 7, top - 11, w + 14, 14), stone.lightened(0.08))
+			for k in range(5):
+				var mx := x - w * 0.5 - 7 + k * 21.0
+				n.draw_rect(Rect2(mx - 1, top - 34, 14, 22), INK)
+				n.draw_rect(Rect2(mx + 1, top - 32, 10, 20), stone.lightened(0.08))
+			for wy in [top + 60.0, top + 130.0]:
+				n.draw_rect(Rect2(x - 5, wy, 10, 26), INK)
+				n.draw_rect(Rect2(x - 3, wy + 2, 6, 22), Color("#1d2430"))
+			n.draw_rect(Rect2(x - 15, y - 44, 30, 44), INK)
+			n.draw_rect(Rect2(x - 12, y - 41, 24, 41), Color("#6e4527"))
+			n.draw_arc(Vector2(x, y - 41), 12.0, PI, TAU, 10, INK, 3.0)
+			n.draw_line(Vector2(x, top - 34), Vector2(x, top - 96), INK, 5.0) # flag
+			n.draw_line(Vector2(x, top - 34), Vector2(x, top - 96), Color("#c9c2b4"), 2.5)
+			_poly(n, [Vector2(x, top - 96), Vector2(x + 44, top - 87), Vector2(x + 6, top - 74)], INK)
+			_poly(n, [Vector2(x + 2, top - 93), Vector2(x + 38, top - 86), Vector2(x + 5, top - 77)], Color("#d93a34"))
+		"mill":
+			var bottom := 70.0
+			var topw := 44.0
+			var h := 168.0
+			var body := [Vector2(x - bottom * 0.5, y), Vector2(x - topw * 0.5, y - h), Vector2(x + topw * 0.5, y - h), Vector2(x + bottom * 0.5, y)]
+			_poly(n, [body[0] + Vector2(-3, 2), body[1] + Vector2(-3, -2), body[2] + Vector2(3, -2), body[3] + Vector2(3, 2)], INK)
+			_poly(n, body, Color("#e8e2d2"))
+			_poly(n, [body[0], body[1], Vector2(x - 6, y - h), Vector2(x - 12, y)], Color("#f6f1e4"))
+			_poly(n, [Vector2(x + 14, y), Vector2(x + 14, y - h), body[2], body[3]], Color("#c9c1ae"))
+			var cap := [Vector2(x - 34, y - h), Vector2(x, y - h - 48), Vector2(x + 34, y - h)]
+			_poly(n, [cap[0] + Vector2(-3, 3), cap[1] + Vector2(0, -4), cap[2] + Vector2(3, 3)], INK)
+			_poly(n, cap, Color("#9a5a32"))
+			_poly(n, [cap[0], cap[1], Vector2(x - 6, y - h - 20), Vector2(x - 6, y - h)], Color("#b87442"))
+			n.draw_rect(Rect2(x - 11, y - 40, 22, 40), INK)
+			n.draw_rect(Rect2(x - 8, y - 37, 16, 37), Color("#6e4527"))
+			n.draw_rect(Rect2(x - 8, y - 112, 16, 18), INK)
+			n.draw_rect(Rect2(x - 5, y - 109, 10, 12), Color("#9bd3f0"))
+		"watch":
+			var legs := 190.0
+			for side in [-1.0, 1.0]:
+				n.draw_line(Vector2(x + side * 42, y), Vector2(x + side * 28, y - legs), INK, 9.0)
+				n.draw_line(Vector2(x + side * 42, y), Vector2(x + side * 28, y - legs), Color("#8a5a32"), 5.0)
+			for brace in [0.3, 0.65]:
+				var by: float = y - legs * brace
+				var half: float = 42.0 - 14.0 * brace
+				n.draw_line(Vector2(x - half, by), Vector2(x + half, by + 40), INK, 6.0)
+				n.draw_line(Vector2(x + half, by), Vector2(x - half, by + 40), INK, 6.0)
+				n.draw_line(Vector2(x - half, by), Vector2(x + half, by + 40), Color("#a06a3c"), 3.0)
+				n.draw_line(Vector2(x + half, by), Vector2(x - half, by + 40), Color("#a06a3c"), 3.0)
+			var deck := y - legs
+			n.draw_rect(Rect2(x - 52, deck - 6, 104, 14), INK)
+			n.draw_rect(Rect2(x - 49, deck - 3, 98, 9), Color("#b07a46"))
+			n.draw_rect(Rect2(x - 40, deck - 52, 80, 46), INK)
+			n.draw_rect(Rect2(x - 37, deck - 49, 74, 43), Color("#c9954f"))
+			n.draw_rect(Rect2(x - 12, deck - 40, 24, 18), Color("#1d2430"))
+			_poly(n, [Vector2(x - 54, deck - 50), Vector2(x, deck - 84), Vector2(x + 54, deck - 50)], INK)
+			_poly(n, [Vector2(x - 50, deck - 52), Vector2(x, deck - 80), Vector2(x + 50, deck - 52)], Color("#8a3b2e"))
+			n.draw_line(Vector2(x, deck - 82), Vector2(x, deck - 128), INK, 4.0)
+			_poly(n, [Vector2(x, deck - 128), Vector2(x + 34, deck - 120), Vector2(x + 4, deck - 108)], Color("#d93a34"))
+		"fall":
+			var w: float = d.w
+			var y0: float = d.y0
+			var y1: float = d.y1
+			var edge := Rect2(x - w * 0.5, y0, w, y1 - y0)
+			n.draw_rect(edge.grow(3), Color("#2c6c9a"))
+			n.draw_rect(edge, Color("#58b8ea"))
+			n.draw_rect(Rect2(edge.position, Vector2(w * 0.35, edge.size.y)), Color("#8bd6f6"))
+			var rng := RandomNumberGenerator.new()
+			rng.seed = int(x)
+			for k in range(14):
+				var sx := x - w * 0.5 + rng.randf_range(6, w - 6)
+				var sy := rng.randf_range(y0 + 10, y1 - 90)
+				n.draw_line(Vector2(sx, sy), Vector2(sx, sy + rng.randf_range(30, 80)), Color(1, 1, 1, 0.75), 3.0)
+			n.draw_texture_rect(Art.puff(), Rect2(x - 90, y1 - 70, 180, 90), false, Color(1, 1, 1, 0.8))
+			n.draw_texture_rect(Art.puff(), Rect2(x - 60, y0 - 16, 120, 40), false, Color(1, 1, 1, 0.6))
+		"pool":
+			var w: float = d.w
+			var top: float = d.y
+			var depth: float = d.d
+			n.draw_rect(Rect2(x, top, w, depth), Color("#3a9fdc", 0.62))
+			n.draw_rect(Rect2(x, top, w, 8), Color("#aee6ff", 0.8))
+			var k := x + 14.0
+			while k < x + w - 20:
+				n.draw_line(Vector2(k, top + 3), Vector2(k + 26, top + 3), Color(1, 1, 1, 0.8), 2.5)
+				n.draw_line(Vector2(k + 12, top + 17), Vector2(k + 40, top + 17), Color(1, 1, 1, 0.35), 2.0)
+				k += 70.0
+		"arch":
+			var w: float = d.w
+			var stone := Color("#8f949c")
+			n.draw_rect(Rect2(x - 2, y - 28, w + 4, 38), INK)
+			n.draw_rect(Rect2(x, y - 26, w, 34), stone)
+			for k in range(1, 9):
+				n.draw_line(Vector2(x + k * w / 9.0, y - 26), Vector2(x + k * w / 9.0, y + 8), stone.darkened(0.3), 2.0)
+			var cx := x + w * 0.5
+			n.draw_arc(Vector2(cx, y + 78), 64.0, PI, TAU, 24, INK, 28.0, true)
+			n.draw_arc(Vector2(cx, y + 78), 64.0, PI, TAU, 24, stone, 21.0, true)
+			for sx in [x, x + w - 34]:
+				n.draw_rect(Rect2(sx - 2, y + 8, 38, 104), INK)
+				n.draw_rect(Rect2(sx, y + 8, 34, 102), stone.darkened(0.05))
+			for k in range(7): # railing posts
+				n.draw_rect(Rect2(x + 4 + k * 34.0, y - 46, 6, 20), Color("#6e4527"))
+			n.draw_line(Vector2(x, y - 44), Vector2(x + w, y - 44), Color("#6e4527"), 4.0)
+		"cave":
+			var w: float = d.w
+			var y0: float = d.y0
+			var y1: float = d.y1
+			n.draw_rect(Rect2(x - 20, y0, w + 40, y1 - y0), Color("#2a2420"))
+			n.draw_rect(Rect2(x, y0, w, y1 - y0), Color("#1a1612"))
+			n.draw_texture_rect(Art.puff(), Rect2(x + 40, y1 - 260, w + 120, 300), false, Color("#ffb347", 0.5))
+			for k in range(4):
+				var lx := x + 40.0 + k * 70.0
+				n.draw_line(Vector2(lx, y0), Vector2(lx, y0 + 40 + k * 7.0), Color("#3a322c"), 6.0)
+				n.draw_circle(Vector2(lx, y0 + 46 + k * 7.0), 7.0, Color("#ffd27a"))
+				n.draw_texture_rect(Art.puff(), Rect2(lx - 30, y0 + 16 + k * 7.0, 60, 60), false, Color("#ffc24a", 0.45))
+		"crates":
+			for box in [Rect2(x - 70, y - 32, 32, 32), Rect2(x - 36, y - 26, 26, 26), Rect2(x - 62, y - 58, 26, 26)]:
+				n.draw_rect(box.grow(2.5), INK)
+				n.draw_rect(box, Color("#9a7040"))
+				n.draw_line(box.position, box.end, Color("#6a4a28"), 3.0)
+			n.draw_circle(Vector2(x + 20, y - 18), 14.0, Color("#f2cc2e")) # a heap of gold
+			n.draw_circle(Vector2(x + 38, y - 12), 11.0, Color("#e8b020"))
+			n.draw_circle(Vector2(x + 28, y - 28), 9.0, Color("#fff0a0"))
+
+func _draw_sails(n: Node2D) -> void:
+	n.draw_circle(Vector2.ZERO, 10.0, INK)
+	for k in range(4):
+		var a := k * PI * 0.5
+		var u := Vector2(cos(a), sin(a))
+		var side := u.orthogonal()
+		n.draw_line(Vector2.ZERO, u * 112.0, INK, 8.0)
+		n.draw_line(Vector2.ZERO, u * 112.0, Color("#9a6a3c"), 4.0)
+		var sail := PackedVector2Array([u * 22.0 + side * 3.0, u * 108.0 + side * 3.0, u * 108.0 + side * 30.0, u * 22.0 + side * 30.0])
+		n.draw_colored_polygon(sail, Color("#f3ecd8"))
+		n.draw_polyline(PackedVector2Array([sail[0], sail[1], sail[2], sail[3], sail[0]]), INK, 2.5, true)
+		n.draw_line(u * 65.0 + side * 3.0, u * 65.0 + side * 30.0, Color("#b9ad8f"), 2.0)
+	n.draw_circle(Vector2.ZERO, 6.0, Color("#c79a3c"))

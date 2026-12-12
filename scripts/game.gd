@@ -128,6 +128,7 @@ var map_index := 0
 var world := Vector2(2600, 1400)
 var solids: Array = []
 var bushes: Array = []
+var chute_style := 0 # parachute chosen in the vault
 var space := false # space station: the jetpack never runs dry
 var falls := false # no floor: leaving the bottom wraps to the top
 var scope := 1
@@ -2940,19 +2941,7 @@ func _view_rect() -> Rect2:
 	return Rect2(centre - half, half * 2.0)
 
 func _draw_chute(c: CanvasItem, s: Soldier) -> void:
-	var top := s.pos + Vector2(0, -92)
-	c.draw_line(top + Vector2(-34, 8), s.pos + Vector2(-5, -20), Color(0.1, 0.1, 0.1, 0.7), 1.6)
-	c.draw_line(top + Vector2(34, 8), s.pos + Vector2(5, -20), Color(0.1, 0.1, 0.1, 0.7), 1.6)
-	c.draw_line(top, s.pos + Vector2(0, -20), Color(0.1, 0.1, 0.1, 0.7), 1.6)
-	var canopy := PackedVector2Array()
-	for i in range(13):
-		var a := PI + i * PI / 12.0
-		canopy.append(top + Vector2(cos(a) * 42.0, sin(a) * 30.0 + 6.0))
-	var tint: Color = Data.HEROES[s.hero].color
-	c.draw_colored_polygon(canopy, tint.lightened(0.15))
-	c.draw_polyline(canopy, Art.INK, 3.0, true)
-	for k in range(1, 4):
-		c.draw_line(canopy[k * 3], top + Vector2(0, 8), Art.INK, 1.5)
+	Art.chute(c, s.pos + Vector2(0, -92), s.pos + Vector2(0, -20), Data.HEROES[s.hero].color, chute_style)
 
 func _draw_pools(c: CanvasItem, view: Rect2) -> void:
 	for pool in pools:

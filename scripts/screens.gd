@@ -72,6 +72,66 @@ static func _slider(app: Node, parent: Node, title: String, key: String, low: fl
 	)
 	parent.add_child(slider)
 
+# ---------------------------------------------------------------- vault
+
+## A small canvas that draws the classic parachute for the vault.
+class ChutePreview extends Control:
+	var tint := Color.WHITE
+	var style := 0
+	func _draw() -> void:
+		var c := size * 0.5
+		Art.chute(self, c + Vector2(0, -26), c + Vector2(0, 40), tint, style)
+		Art.soldier(self, c + Vector2(0, 52), Vector2(1, 0), tint, Color("#f2c94c"), -1, Wardrobe.default_look(), 0.0, false, 0.0, 1.0)
+
+## The vault: lobby music and the parachute for battle royale.
+static func vault(app: Node, back: Callable, tab := 0) -> void:
+	var root: VBoxContainer = app._new_screen("vault")
+	var profile: Dictionary = app.profile
+	app._label(root, "VAULT", 34, Color("#ffd23f"))
+	var tabs := app._row(root) as HBoxContainer
+	for i in range(2):
+		app._button(tabs, ["MUSIC", "PARACHUTE"][i], func(): vault(app, back, i), 52, GOLD if i == tab else Color("#3a5172"))
+	var list := VBoxContainer.new()
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 10)
+	root.add_child(list)
+	if tab == 0:
+		app._label(list, "LOBBY MUSIC - tap one to play it and use it in the lobby", 15, Color("#e8eefb"))
+		for t: Dictionary in Data.LOBBY_TRACKS:
+			var chosen: bool = profile.lobby_music == t.key
+			var row := app._row(list) as HBoxContainer
+			var card: Button = app._button(row, "%s%s\n%s" % [t.name, "   [IN USE]" if chosen else "", t.desc], func():
+				profile.lobby_music = t.key
+				app._save_profile()
+				app.sfx.lobby_choice = t.key
+				app.sfx.play_music("menu")
+				vault(app, back, 0)
+			, 74, Color("#4cae6a") if chosen else Color("#3a5172"))
+			card.add_theme_font_size_override("font_size", 18)
+		var note: Label = app._label(list, "More tracks will be added here later. Music can be switched off in SETTINGS.", 13)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	else:
+		app._label(list, "BATTLE ROYALE PARACHUTE", 15, Color("#e8eefb"))
+		for i in range(Data.CHUTES.size()):
+			var chosen: bool = profile.chute == i
+			var row := app._row(list) as HBoxContainer
+			var preview := ChutePreview.new()
+			preview.custom_minimum_size = Vector2(130, 130)
+			preview.tint = Data.HEROES[profile.hero].color
+			preview.style = i
+			row.add_child(preview)
+			var card: Button = app._button(row, "%s%s\n%s" % [Data.CHUTES[i].name, "   [IN USE]" if chosen else "", Data.CHUTES[i].desc], func():
+				profile.chute = i
+				app._save_profile()
+				app.apply_settings()
+				vault(app, back, 1)
+			, 0, Color("#4cae6a") if chosen else Color("#3a5172"))
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		app._label(list, "More parachutes will be added here later.", 13)
+	app._button(root, "BACK", back, 56)
+	app.back_action = back
+
 # ---------------------------------------------------------------- custom HUD
 
 ## A full-screen picture of the controls that can be dragged around.

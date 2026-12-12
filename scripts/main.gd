@@ -7,9 +7,10 @@ const Game := preload("res://scripts/game.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
+const LobbyAnim := preload("res://scripts/lobby_anim.gd")
 const Screens := preload("res://scripts/screens.gd")
 
-const VERSION := "4.9"
+const VERSION := "5.0"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -41,6 +42,16 @@ class MenuArt extends Control:
 			pts.append(Vector2(w, h))
 			draw_colored_polygon(pts, color)
 
+## One drawing pass of an animated portrait (behind the soldier, the soldier, in front).
+class AnimLayer extends Control:
+	var painter := Callable()
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	func _draw() -> void:
+		if painter.is_valid():
+			painter.call(self)
+
 class Portrait extends Control:
 	var accent := Color.WHITE
 	var look := {}
@@ -49,25 +60,69 @@ class Portrait extends Control:
 	var k := 3.0
 	var head_only := false # zoom in for wardrobe thumbnails
 	var focus := 0.0 # shift the view down the body, in soldier pixels
-	func _draw() -> void:
-		var tint: Color = Wardrobe.COLORS[look.color] if look.color > 0 else accent
-		var at := size * 0.5 + (Vector2(-2.0 * k, 25.0 * k) if head_only else Vector2(-8, 4 * k))
+	var animate := false # play the hero's lobby action (set before adding to the tree)
+	var _clock := 0.5
+	var _pose := {}
+	var _layers: Array[AnimLayer] = []
+	func _ready() -> void:
+		if not animate or hero < 0:
+			return
+		clip_contents = true
+		for painter in [_paint_back, _paint_body, _paint_front]:
+			var layer := AnimLayer.new()
+			layer.painter = painter
+			add_child(layer)
+			_layers.append(layer)
+		_pose = LobbyAnim.pose(hero, _clock)
+	func _origin() -> Vector2:
+		if animate and not _layers.is_empty(): # feet near the bottom, headroom for the effects above
+			return Vector2(size.x * 0.5 - 8.0, size.y - 30.0 * k - 8.0)
 		if focus != 0.0:
-			at = size * 0.5 + Vector2(0, -focus * k)
+			return size * 0.5 + Vector2(0, -focus * k)
+		return size * 0.5 + (Vector2(-2.0 * k, 25.0 * k) if head_only else Vector2(-8, 4 * k))
+	func _tint() -> Color:
+		return Wardrobe.COLORS[look.color] if look.color > 0 else accent
+	func _shown() -> Dictionary:
+		if hero == Data.AVA:
+			var cat: Dictionary = look.duplicate()
+			cat.cat = true
+			cat.skin = 5
+			return cat
+		return look
+	func _paint_back(c: CanvasItem) -> void:
+		var shift: Vector2 = _pose.shift
+		c.draw_texture_rect(Art.puff(), Rect2(size * 0.5 + Vector2(-30 * k, 28 * k - 4) + shift * k, Vector2(60 * k, 10 * k)), false, Color(0, 0, 0, 0.55))
+		LobbyAnim.back(c, hero, _clock, _origin(), k)
+	func _paint_body(c: CanvasItem) -> void:
+		var shift: Vector2 = _pose.shift
+		var at := _origin() + shift * k
+		for g: Dictionary in _pose.ghosts:
+			if g.a > 0.02:
+				c.draw_texture_rect(Art.puff(), Rect2(at + g.off * k - Vector2(22, 38) * k, Vector2(44, 76) * k), false, Color(accent, g.a))
+		var aim := Vector2(1, -0.08).normalized()
+		Art.soldier(c, at, aim, _tint(), Color("#f2c94c"), -1, _shown(), 0.0, false, Time.get_ticks_msec() * 0.001, k, _pose.lean, false, 0.0, Color.WHITE, 0.0, Vector2.RIGHT, false, _pose.hands)
+	func _paint_front(c: CanvasItem) -> void:
+		LobbyAnim.front(c, hero, _clock, _origin(), k, _pose.shift, _pose.hands)
+	func _draw() -> void:
+		if not _layers.is_empty():
+			return
+		var tint: Color = Wardrobe.COLORS[look.color] if look.color > 0 else accent
+		var at := _origin()
 		if not head_only and focus == 0.0:
 			draw_texture_rect(Art.puff(), Rect2(size * 0.5 + Vector2(-30 * k, 28 * k - 4), Vector2(60 * k, 10 * k)), false, Color(0, 0, 0, 0.55))
-		var shown := look
-		if hero == Data.AVA:
-			shown = look.duplicate()
-			shown.cat = true
-			shown.skin = 5
-		Art.soldier(self, at, Vector2(1, -0.08).normalized(), tint, Color("#f2c94c"), weapon, shown, 0.0, false, 0.0 if head_only else Time.get_ticks_msec() * 0.001, k)
-	func _process(_delta: float) -> void:
-		if not head_only:
+		Art.soldier(self, at, Vector2(1, -0.08).normalized(), tint, Color("#f2c94c"), weapon, _shown(), 0.0, false, 0.0 if head_only else Time.get_ticks_msec() * 0.001, k)
+	func _process(delta: float) -> void:
+		if not _layers.is_empty():
+			_clock += delta
+			_pose = LobbyAnim.pose(hero, _clock)
+			_layers[1].modulate.a = _pose.alpha
+			for layer in _layers:
+				layer.queue_redraw()
+		elif not head_only:
 			queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
-	"look": {}, "server": "", "lan_mode": 0, "music": true, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
+	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
 var game: Node2D
 var hud: Control
 var sfx: Node
@@ -167,6 +222,8 @@ func apply_settings() -> void:
 	Engine.max_fps = FPS_STEPS[clampi(profile.fps, 0, FPS_STEPS.size() - 1)]
 	sfx.enabled = profile.fx
 	sfx.music_enabled = profile.music
+	sfx.lobby_choice = profile.lobby_music
+	game.chute_style = clampi(profile.chute, 0, Data.CHUTES.size() - 1)
 	var quality: int = clampi(profile.graphics, 0, 2)
 	hud.sensitivity = profile.sensitivity
 	hud.layout = profile.hud
@@ -413,6 +470,7 @@ func show_heroes(back: Callable) -> void:
 		portrait.hero = i
 		portrait.look = profile.look
 		portrait.k = 1.5
+		portrait.animate = true
 		row.add_child(portrait)
 		var text := _column(row)
 		text.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -440,6 +498,8 @@ func show_home() -> void:
 	portrait.accent = Data.HEROES[profile.hero].color
 	portrait.hero = profile.hero
 	portrait.look = profile.look
+	portrait.animate = true
+	portrait.k = 2.3
 	left.add_child(portrait)
 	_label(left, "YOUR NAME", 13, Color("#ffd23f"))
 	_name_field(left, func(): pass)
@@ -460,6 +520,7 @@ func show_home() -> void:
 	_cycle(opts, "MAP", "map", _map_names())
 	var opts2 := _row(right)
 	_cycle(opts2, "BOTS", "difficulty", Data.DIFFICULTY.map(func(d): return d.name))
+	_button(opts2, "VAULT", Screens.vault.bind(self, show_home), 0, Color("#d9a441"))
 	_button(opts2, "SETTINGS", Screens.settings.bind(self, show_home))
 	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, 1-3 or T, E, R, Q, F, V punch, C scope, Esc.", 13, Color("#e8eefb"))
 
@@ -605,6 +666,7 @@ func show_lobby() -> void:
 		show_lobby()
 		_change_me("look", profile.look)
 	_button(me_row, "AVATAR", Screens.wardrobe.bind(self, back), 50, Color("#b06ad9"))
+	_button(me_row, "VAULT", Screens.vault.bind(self, back), 50, Color("#d9a441"))
 	_button(me_row, "SETTINGS", Screens.settings.bind(self, show_lobby), 50)
 	_roster_box = _row(root)
 	_roster_box.size_flags_vertical = Control.SIZE_EXPAND_FILL

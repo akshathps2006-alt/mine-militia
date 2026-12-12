@@ -112,7 +112,7 @@ static func _limb(c: CanvasItem, a: Vector2, knee: Vector2, b: Vector2, color: C
 
 ## pos is the centre of the soldier's collision box (feet at pos.y + 28).
 ## A weapon of -1 leaves the hands empty, so the wardrobe can show clothes.
-static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band: Color, weapon: int, look: Dictionary, walk: float, jet: bool, clock: float, size := 1.0, lean := 0.0, airborne := false, recoil := 0.0, flash := Color.WHITE, punch := 0.0, punch_dir := Vector2.RIGHT, dual := false) -> void:
+static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band: Color, weapon: int, look: Dictionary, walk: float, jet: bool, clock: float, size := 1.0, lean := 0.0, airborne := false, recoil := 0.0, flash := Color.WHITE, punch := 0.0, punch_dir := Vector2.RIGHT, dual := false, hands := PackedVector2Array()) -> void:
 	var f := 1.0 if aim.x >= 0.0 else -1.0
 	var base := Transform2D(0.0, Vector2(size, size), 0.0, pos)
 	var bob := absf(sin(walk)) * -2.0 if walk != 0.0 else sin(clock * 2.6 + pos.x * 0.02) * 0.9
@@ -164,7 +164,11 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 		for side in [-1.0, 1.0]:
 			var top := Vector2(side * 10, -7 + bob)
 			var hand := Vector2(side * 19, 7 + bob)
-			_limb(c, top, Vector2(side * 16, -1 + bob), hand, sleeve.darkened(0.12), 5.5)
+			var elbow := Vector2(side * 16, -1 + bob)
+			if hands.size() == 2: # a posed arm: the elbow bends down and out
+				hand = hands[0 if side < 0.0 else 1] + Vector2(0, bob)
+				elbow = top.lerp(hand, 0.5) + Vector2(side * 5.0, 5.0)
+			_limb(c, top, elbow, hand, sleeve.darkened(0.12), 5.5)
 			c.draw_circle(hand, 4.8, INK)
 			c.draw_circle(hand, 3.4, skin)
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -198,3 +202,17 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 			var side := punch_dir.orthogonal() * (k - 1) * 3.4
 			c.draw_line(near_hand + side, near_hand + side + punch_dir * 5.5, INK, 1.4)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+## A parachute canopy above `top`, lines down to `anchor`. Style 0 is the classic hero-coloured canopy.
+static func chute(c: CanvasItem, top: Vector2, anchor: Vector2, tint: Color, _style := 0) -> void:
+	c.draw_line(top + Vector2(-34, 8), anchor + Vector2(-5, 0), Color(0.1, 0.1, 0.1, 0.7), 1.6)
+	c.draw_line(top + Vector2(34, 8), anchor + Vector2(5, 0), Color(0.1, 0.1, 0.1, 0.7), 1.6)
+	c.draw_line(top, anchor, Color(0.1, 0.1, 0.1, 0.7), 1.6)
+	var canopy := PackedVector2Array()
+	for i in range(13):
+		var a := PI + i * PI / 12.0
+		canopy.append(top + Vector2(cos(a) * 42.0, sin(a) * 30.0 + 6.0))
+	c.draw_colored_polygon(canopy, tint.lightened(0.15))
+	c.draw_polyline(canopy, INK, 3.0, true)
+	for k in range(1, 4):
+		c.draw_line(canopy[k * 3], top + Vector2(0, 8), INK, 1.5)

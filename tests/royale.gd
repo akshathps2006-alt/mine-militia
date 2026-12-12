@@ -270,5 +270,50 @@ func _run() -> void:
 	for r in Data.MAPS[space_idx].solids:
 		if r.position.x < 0 or r.end.x > Data.MAPS[space_idx].size.x or r.end.y > Data.MAPS[space_idx].size.y:
 			check(false, "platform inside the world " + str(r))
+	# ---- v5.0: emerald falls, vault, lobby animations
+	var vale_idx := 6
+	check(Data.MAPS[vale_idx].name == "EMERALD FALLS", "EMERALD FALLS map is listed")
+	check(Data.MAPS[Data.ROYALE_MAP].get("royale", false), "the island is still the last map")
+	for r in Data.MAPS[vale_idx].solids:
+		if r.position.x < 0 or r.end.x > Data.MAPS[vale_idx].size.x or r.end.y > Data.MAPS[vale_idx].size.y:
+			check(false, "valley platform inside the world " + str(r))
+	var ro2: Array = [main._entry(1, main.profile, 0)]
+	main._add_bots(ro2, 3)
+	main._begin({"mode": Data.DEATHMATCH, "map": vale_idx, "difficulty": 1, "online": false, "my_id": 1, "roster": ro2})
+	for i in range(30):
+		await process_frame
+	check(main.game.running, "the valley map runs")
+	check(Data.LOBBY_TRACKS.size() == 2 and Data.CHUTES.size() == 1, "vault lists two lobby tracks and one parachute")
+	main.sfx.music_enabled = true
+	main.profile.lobby_music = "squad"
+	main.apply_settings()
+	check(main.sfx.lobby_choice == "squad", "the lobby track chosen in the vault is applied")
+	main.sfx.lobby_choice = "bogus"
+	check(main.sfx.lobby_choice == "menu", "an unknown track falls back to the classic one")
+	main.profile.lobby_music = "menu"
+	main.apply_settings()
+	var Anim = load("res://scripts/lobby_anim.gd")
+	for hero in range(Data.HEROES.size()):
+		var poses_ok := true
+		for step in range(0, 1200):
+			var pose: Dictionary = Anim.pose(hero, step * 0.01)
+			var hands: PackedVector2Array = pose.hands
+			if hands.size() != 2 or absf(hands[0].x) > 80 or absf(hands[1].x) > 80 or absf(hands[0].y) > 80 or absf(hands[1].y) > 80 or pose.alpha < 0.0 or pose.alpha > 1.0:
+				poses_ok = false
+		check(poses_ok, "hero %d lobby animation poses are sane" % hero)
+	var Screens = load("res://scripts/screens.gd")
+	main.show_home()
+	await process_frame
+	check(main.screen_name == "home", "home screen shows")
+	Screens.vault(main, main.show_home, 0)
+	await process_frame
+	check(main.screen_name == "vault", "vault screen opens")
+	Screens.vault(main, main.show_home, 1)
+	await process_frame
+	check(main.screen_name == "vault", "vault parachute tab opens")
+	main.show_heroes(main.show_home)
+	for i in range(20):
+		await process_frame
+	check(main.screen_name == "heroes", "hero screen with animated portraits opens")
 	print("ROYALE TEST ", "PASSED" if failures == 0 else "FAILED", " (", failures, " failures)")
 	quit(1 if failures > 0 else 0)
