@@ -29,7 +29,7 @@ const NAMES := {
 
 const COLORS := [Color.WHITE, Color("#d93a34"), Color("#f08a24"), Color("#f2cc2e"), Color("#4fae45"), Color("#2bb3a3"), Color("#3478e0"), Color("#8a52d9"), Color("#f06aae"), Color("#33363f"), Color("#e9ecf2")]
 const HAIR_COLORS := [Color("#25201e"), Color("#5a3825"), Color("#8a4a28"), Color("#e8c35a"), Color("#d96a28"), Color("#e8e6e0"), Color("#3a7be8"), Color("#f06aae")]
-const SKINS := [Color("#f4cba8"), Color("#e8b48a"), Color("#cf945f"), Color("#a86e45"), Color("#74482e"), Color("#f0903a")] # the last one is Ava's fur, not a choice
+const SKINS := [Color("#f4cba8"), Color("#e8b48a"), Color("#cf945f"), Color("#a86e45"), Color("#74482e"), Color("#f0903a"), Color("#fbf6ee")] # the last two are Ava's and Rish's fur, not choices
 
 static func default_look() -> Dictionary:
 	return {"hat": 0, "hair": 1, "hair_color": 1, "beard": 0, "glasses": 0, "mask": 0, "outfit": 0, "color": 0, "pants": 0, "shoes": 0, "skin": 1}

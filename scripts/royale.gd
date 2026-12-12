@@ -19,7 +19,22 @@ const PADS := [
 	[3480, 3860, 1500], [8050, 8250, 930], [6950, 7250, 1700], [10600, 11300, 1730],
 ]
 
+const CITY_WORLD := Vector2(24000, 2600)
+const PARK := Vector2(8200, 9800) # the green park in New York (no buildings)
+const CITY_PROFILE := [
+	[0, 2330], [900, 2330], [1500, 2150], [1900, 1830], [2000, 1810], [3200, 1810], [3500, 2100],
+	[3700, 2250], [4000, 2150], [4300, 1800], [4500, 1790], [23000, 1790], [23400, 1900],
+	[23800, 2300], [24000, 2330],
+]
+const AVENGERS_X := 13000.0
+const LIBERTY_X := 2450.0
+
 static var _cache := {}
+static var _city_cache := {}
+
+## The level for a battle royale map index.
+static func level(map: int) -> Dictionary:
+	return city() if map == Data.NYC_MAP else island()
 
 static func ground(heights: PackedFloat32Array, x: float) -> float:
 	var f := clampf(x / STEP, 0.0, heights.size() - 1.001)
@@ -31,11 +46,11 @@ static func island() -> Dictionary:
 		_cache = _build()
 	return _cache
 
-static func _base_height(x: float) -> float:
+static func _base_height(x: float, table: Array = PROFILE) -> float:
 	var y := 1660.0
-	for i in range(PROFILE.size() - 1):
-		var a: Array = PROFILE[i]
-		var b: Array = PROFILE[i + 1]
+	for i in range(table.size() - 1):
+		var a: Array = table[i]
+		var b: Array = table[i + 1]
 		if x >= a[0] and x <= b[0]:
 			var t: float = (x - a[0]) / float(b[0] - a[0])
 			t = t * t * (3.0 - 2.0 * t)
@@ -256,3 +271,174 @@ static func _flatten(heights: PackedFloat32Array, x0: float, x1: float, y: float
 			w = 1.0 - (i - to) / float(blend + 1)
 		w = w * w * (3.0 - 2.0 * w)
 		heights[i] = lerpf(heights[i], y, clampf(w, 0.0, 1.0))
+
+
+# ---------------------------------------------------------------- New York
+
+static func city() -> Dictionary:
+	if _city_cache.is_empty():
+		_city_cache = _build_city()
+	return _city_cache
+
+static func _build_city() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1010101
+	var count := int(CITY_WORLD.x / STEP) + 2
+	var heights := PackedFloat32Array()
+	heights.resize(count)
+	for i in range(count):
+		var x := i * STEP
+		var y := _base_height(x, CITY_PROFILE)
+		var land := clampf((2250.0 - y) / 400.0, 0.0, 1.0)
+		y += (sin(x * 0.011) * 5.0 + sin(x * 0.0043 + 1.3) * 9.0) * land
+		heights[i] = y
+	var solids: Array = []
+	var structures: Array = []
+	var houses: Array = []
+	var spots: Array = []
+	var taken: Array = [[LIBERTY_X - 120.0, LIBERTY_X + 520.0], [AVENGERS_X - 80.0, AVENGERS_X + 460.0], [PARK.x, PARK.y]]
+	_flatten(heights, LIBERTY_X - 100.0, LIBERTY_X + 500.0, 1810.0)
+	_flatten(heights, AVENGERS_X - 60.0, AVENGERS_X + 440.0, 1790.0)
+	# ---- the city blocks
+	var x := 4500.0
+	while x < CITY_WORLD.x - 800.0:
+		if _overlaps(taken, x, x + 60.0):
+			x += 60.0
+			continue
+		var tall := rng.randf() < 0.5
+		var w := float(rng.randi_range(190, 270)) if tall else float(rng.randi_range(210, 260))
+		var gy := (ground(heights, x) + ground(heights, x + w)) * 0.5
+		if gy > Data.ROYALE_WATER - 30.0 or _overlaps(taken, x - 4.0, x + w + 4.0):
+			x += 140.0
+			continue
+		_flatten(heights, x, x + w, gy)
+		var n0 := solids.size()
+		if tall:
+			_office(solids, structures, houses, spots, x, gy, w, float(rng.randi_range(380, 1150)), rng)
+		else:
+			_house(solids, structures, houses, spots, x, gy, w, float(rng.randi_range(150, 185)), rng.randi_range(-1, 1), rng)
+		structures[-1].parts = solids.slice(n0)
+		taken.append([x, x + w])
+		x += w + rng.randf_range(10.0, 45.0)
+	# ---- landmarks
+	var n1 := solids.size()
+	_avengers_tower(solids, structures, houses, spots, AVENGERS_X, 1790.0)
+	structures[-1].parts = solids.slice(n1)
+	n1 = solids.size()
+	_liberty(solids, structures, spots, LIBERTY_X, 1810.0)
+	structures[-1].parts = solids.slice(n1)
+	var balloons: Array = []
+	for at in [Vector2(6600, 900), Vector2(18400, 820)]:
+		n1 = solids.size()
+		_balloon(solids, structures, spots, at)
+		structures[-1].parts = solids.slice(n1)
+		balloons.append(at)
+	# only every other building with a room hides the soldiers inside (marked with a leaf sign)
+	var room_buildings: Array = structures.filter(func(st: Dictionary): return st.kind in ["house", "office", "avengers"])
+	var hiding_rooms: Array = []
+	for i in range(room_buildings.size()):
+		var hides := i % 2 == 0
+		room_buildings[i].hides = hides
+		if hides:
+			hiding_rooms.append(houses[i])
+	houses = hiding_rooms
+	# ---- hiding grass: street bushes and the park
+	var bushes: Array = []
+	x = 1850.0
+	while x < CITY_WORLD.x - 120.0:
+		x += rng.randf_range(24.0, 60.0) if (x > PARK.x and x < PARK.y) else rng.randf_range(40.0, 110.0)
+		var gy2 := ground(heights, x)
+		if gy2 > Data.ROYALE_WATER - 20.0 or _overlaps(taken.slice(0, 2), x - 40.0, x + 40.0):
+			continue
+		bushes.append(Vector2(x, gy2 + 2.0))
+	var trees: Array = []
+	x = 1900.0
+	while x < CITY_WORLD.x - 60.0:
+		var in_park := x > PARK.x and x < PARK.y
+		x += rng.randf_range(60.0, 130.0) if in_park else rng.randf_range(260.0, 520.0)
+		var gy3 := ground(heights, x)
+		if gy3 > Data.ROYALE_WATER - 10.0 or _overlaps(taken.slice(3), x - 60.0, x + 60.0) and not in_park:
+			continue
+		trees.append({"pos": Vector2(x, gy3 + 4.0), "kind": 1 if (in_park or x > 4400.0) else 0, "size": rng.randf_range(0.8, 1.3)})
+	var loot: Array = []
+	for spot in spots:
+		loot.append(spot)
+	x = 1900.0
+	while x < CITY_WORLD.x - 100.0:
+		x += 170.0 * rng.randf_range(0.6, 1.4)
+		var gy4 := ground(heights, x)
+		if gy4 < Data.ROYALE_WATER - 10.0:
+			loot.append([x, gy4 - 30.0])
+	loot = loot.filter(func(spot): return not solids.any(func(r: Rect2): return r.grow(6.0).has_point(Vector2(spot[0], spot[1]))))
+	return {"heights": heights, "solids": solids, "structures": structures, "houses": houses, "bushes": bushes, "trees": trees, "loot": loot, "balloons": balloons, "rng_seed": rng.seed}
+
+## An office block: walls with a doorway, floors with alternating gaps, a roof.
+static func _office(solids: Array, structures: Array, houses: Array, spots: Array, x: float, gy: float, w: float, h: float, rng: RandomNumberGenerator) -> void:
+	var t := 16.0
+	solids.append(Rect2(x, gy - h, t, h - 96.0))
+	solids.append(Rect2(x + w - t, gy - h, t, h - 96.0))
+	var floors := int(h / 130.0)
+	for i in range(1, floors + 1):
+		var fy := gy - i * 130.0
+		var gap := 80.0
+		if i % 2 == 0:
+			solids.append(Rect2(x + t, fy, w - t * 2.0 - gap, 12.0))
+		else:
+			solids.append(Rect2(x + t + gap, fy, w - t * 2.0 - gap, 12.0))
+		if i % 2 == 1:
+			spots.append([x + w * 0.5, fy - 30.0])
+	solids.append(Rect2(x - 14.0, gy - h - 16.0, w + 28.0, 20.0))
+	var mast := rng.randf() < 0.4
+	if mast:
+		solids.append(Rect2(x + w * 0.5 - 4.0, gy - h - 190.0, 8.0, 172.0))
+	houses.append(Rect2(x + t, gy - h, w - 2.0 * t, h))
+	structures.append({"kind": "office", "rect": Rect2(x - 14.0, gy - h - (200.0 if mast else 20.0), w + 28.0, h + (200.0 if mast else 20.0)), "tone": rng.randi() % 5, "mast": mast})
+	spots.append([x + w * 0.5, gy - 30.0])
+	spots.append([x + w * 0.5 - 20.0, gy - h - 40.0])
+
+## Avengers Tower: a wide stepped tower with a big A on its face.
+static func _avengers_tower(solids: Array, structures: Array, houses: Array, spots: Array, x: float, gy: float) -> void:
+	var w := 380.0
+	var h := 1300.0
+	var t := 18.0
+	solids.append(Rect2(x, gy - h, t, h - 110.0))
+	solids.append(Rect2(x + w - t, gy - h, t, h - 110.0))
+	var floors := int(h / 140.0)
+	for i in range(1, floors + 1):
+		var fy := gy - i * 140.0
+		var gap := 110.0
+		if i % 2 == 0:
+			solids.append(Rect2(x + t, fy, w - t * 2.0 - gap, 12.0))
+		else:
+			solids.append(Rect2(x + t + gap, fy, w - t * 2.0 - gap, 12.0))
+		spots.append([x + w * 0.5, fy - 30.0])
+	solids.append(Rect2(x - 20.0, gy - h - 18.0, w + 40.0, 22.0)) # roof
+	solids.append(Rect2(x + 60.0, gy - h - 110.0, 260.0, 16.0)) # the crown ring on top
+	houses.append(Rect2(x + t, gy - h, w - 2.0 * t, h))
+	structures.append({"kind": "avengers", "rect": Rect2(x - 20.0, gy - h - 130.0, w + 40.0, h + 130.0)})
+	spots.append([x + w * 0.5, gy - 30.0])
+	spots.append([x + w * 0.5, gy - h - 134.0])
+	spots.append([x + w * 0.5 + 60.0, gy - h - 40.0])
+
+## The Statue of Liberty on her island: a pedestal, a column of robe, the crown and the torch to stand on.
+static func _liberty(solids: Array, structures: Array, spots: Array, x: float, gy: float) -> void:
+	solids.append(Rect2(x - 40.0, gy - 40.0, 320.0, 40.0)) # star fort base
+	solids.append(Rect2(x + 20.0, gy - 300.0, 200.0, 260.0)) # pedestal
+	solids.append(Rect2(x, gy - 316.0, 240.0, 18.0)) # pedestal ledge
+	solids.append(Rect2(x + 85.0, gy - 640.0, 70.0, 326.0)) # robe
+	solids.append(Rect2(x + 70.0, gy - 800.0, 100.0, 14.0)) # crown
+	solids.append(Rect2(x + 170.0, gy - 980.0, 70.0, 12.0)) # torch platform
+	structures.append({"kind": "liberty", "rect": Rect2(x - 40.0, gy - 1100.0, 320.0, 1100.0)})
+	spots.append([x + 120.0, gy - 346.0])
+	spots.append([x + 120.0, gy - 830.0])
+	spots.append([x + 205.0, gy - 1010.0])
+	spots.append([x + 120.0, gy - 70.0])
+
+## A hot-air balloon: the basket is a platform players can stand in.
+static func _balloon(solids: Array, structures: Array, spots: Array, at: Vector2) -> void:
+	solids.append(Rect2(at.x - 56.0, at.y, 112.0, 12.0))
+	solids.append(Rect2(at.x - 56.0, at.y - 46.0, 8.0, 46.0))
+	solids.append(Rect2(at.x + 48.0, at.y - 46.0, 8.0, 46.0))
+	structures.append({"kind": "balloon", "rect": Rect2(at.x - 150.0, at.y - 420.0, 300.0, 440.0), "at": at})
+	spots.append([at.x, at.y - 30.0])
+	spots.append([at.x + 20.0, at.y - 30.0])

@@ -17,10 +17,12 @@ const THEMES := [
 	{"far": Color("#142a66"), "mid": Color("#0e2050"), "near": Color("#0a1840"), "rock": Color("#8a93a8"), "top": Color("#7fd23c"), "cloud": Color(0.6, 0.7, 1.0, 0.2), "mote": Color(0.7, 0.85, 1.0, 0.6), "fall": 0.0},
 	{"far": Color("#7ea3c9"), "mid": Color("#6a9fa8"), "near": Color("#4a8a64"), "rock": Color("#7a5a3c"), "top": Color("#59b536"), "cloud": Color(1, 1, 1, 0.9), "mote": Color(1.0, 0.97, 0.7, 0.55), "fall": 12.0},
 	{"far": Color("#86b4c8"), "mid": Color("#5f9a7e"), "near": Color("#3d7a52"), "rock": Color("#7a6a52"), "top": Color("#6fbf3f"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.6, 0.6), "fall": 18.0},
+	{"far": Color("#9fb3c8"), "mid": Color("#7c8ea6"), "near": Color("#5b6b82"), "rock": Color("#6a6e78"), "top": Color("#8f9399"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.8, 0.4), "fall": 10.0},
 ]
 const KEEP := 4 # SKYFALL KEEP, the bottomless fortress
 const VALE := 6 # EMERALD FALLS, the green valley with waterfalls
 const ISLE := 7 # SUNSPIRE ISLE, the battle royale island
+const NYC := 8 # NEW YORK, the big city battle royale map
 const SPACE := 5 # SPACE STATION, painted backdrop
 
 var map_index := 0
@@ -84,7 +86,7 @@ func build(index: int, cam: Camera2D) -> void:
 				tile.draw.connect(_draw_keep_layer.bind(tile, i, k))
 				holder.add_child(tile)
 			_layers.append(holder)
-		elif map_index == ISLE:
+		elif map_index == ISLE or map_index == NYC:
 			# Sliced into many small canvas items so the ones off screen are skipped.
 			var holder := Node2D.new()
 			add_child(holder)
@@ -101,7 +103,7 @@ func build(index: int, cam: Camera2D) -> void:
 	_blocks = Node2D.new()
 	add_child(_blocks)
 	_blocks.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	if map_index == ISLE:
+	if map_index == ISLE or map_index == NYC:
 		_build_isle()
 		_motes = _node(_draw_motes)
 		_mote_list.clear()
@@ -159,7 +161,7 @@ func _draw_sky(n: Node2D) -> void:
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
 	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
-	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0")][map_index]
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0"), Color("#fff1c8")][map_index]
 	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
 	n.draw_circle(sun, 46.0, glow.lightened(0.4))
 	if map_index == 0:
@@ -202,7 +204,19 @@ func _draw_isle_layer(n: Node2D, i: int, lo: float, hi: float) -> void:
 		if x < lo or x >= hi:
 			continue
 		rng.seed = 9100 + i * 100003 + k * 7919
-		if i == 0: # mountains with lit faces
+		if map_index == NYC: # a hazy skyline
+			var bw := step * rng.randf_range(0.7, 1.0)
+			var bh := rng.randf_range(130, 430) * (1.0 + i * 0.12)
+			n.draw_rect(Rect2(x, base - bh, bw, bh + 2.0), color)
+			n.draw_rect(Rect2(x, base - bh, bw, 6.0), color.lightened(0.12))
+			if rng.randf() < 0.3:
+				n.draw_rect(Rect2(x + bw * 0.45, base - bh - 50.0, 5.0, 50.0), color.darkened(0.1))
+			if i > 0:
+				for wx in range(int(bw / 24.0)):
+					for wy in range(int(bh / 34.0)):
+						if rng.randf() < 0.22:
+							n.draw_rect(Rect2(x + 8 + wx * 24, base - bh + 14 + wy * 34, 8, 12), Color("#ffe9a8", 0.25 + i * 0.1))
+		elif i == 0: # mountains with lit faces
 			var h := rng.randf_range(200, 390)
 			var w := rng.randf_range(240, 380)
 			var peak := Vector2(x + rng.randf_range(-40, 40), base - h)
@@ -643,7 +657,7 @@ func _props(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> v
 # ---------------------------------------------------------------- the island
 
 func _build_isle() -> void:
-	var isle: Dictionary = Royale.island()
+	var isle: Dictionary = Royale.level(map_index)
 	var heights: PackedFloat32Array = isle.heights
 	var chunk := 600.0
 	for k in range(int(ceil(world.x / chunk))):
@@ -664,6 +678,16 @@ func _build_isle() -> void:
 		var piece := Node2D.new()
 		piece.draw.connect(_draw_structure.bind(piece, st))
 		_blocks.add_child(piece)
+
+func _gtop(y: float, x: float) -> Color:
+	if map_index == NYC and y < Data.ROYALE_WATER - 50.0:
+		return Color("#74c24a") if x > Royale.PARK.x and x < Royale.PARK.y else Color("#9a9ea6")
+	return _ground_top(y)
+
+func _gbody(y: float) -> Color:
+	if map_index == NYC and y < Data.ROYALE_WATER - 50.0:
+		return Color("#5f626b")
+	return _ground_body(y)
 
 static func _ground_top(y: float) -> Color:
 	if y > Data.ROYALE_WATER - 50.0:
@@ -687,7 +711,7 @@ func _draw_ground(n: Node2D, heights: PackedFloat32Array, x0: float, x1: float, 
 	var cols := PackedColorArray()
 	for i in range(i0, i1 + 1):
 		pts.append(Vector2(i * step, heights[i]))
-		cols.append(_ground_body(heights[i]))
+		cols.append(_gbody(heights[i]))
 	for i in range(i1, i0 - 1, -1):
 		pts.append(Vector2(i * step, world.y))
 		cols.append(Color("#3a2c22"))
@@ -697,7 +721,7 @@ func _draw_ground(n: Node2D, heights: PackedFloat32Array, x0: float, x1: float, 
 	var strata := PackedVector2Array()
 	for i in range(i0, i1 + 1):
 		top.append(Vector2(i * step, heights[i]))
-		top_cols.append(_ground_top(heights[i]))
+		top_cols.append(_gtop(heights[i], i * step))
 		strata.append(Vector2(i * step, heights[i] + 46.0 + sin(i * 0.4) * 5.0))
 	n.draw_polyline(top, INK, 24.0, true)
 	n.draw_polyline_colors(top, top_cols, 17.0, true)
@@ -709,8 +733,10 @@ func _draw_ground(n: Node2D, heights: PackedFloat32Array, x0: float, x1: float, 
 		var x := i * step
 		if y > Data.ROYALE_WATER - 30.0 and y < Data.ROYALE_WATER + 120.0:
 			continue
+		if map_index == NYC and (x < Royale.PARK.x or x > Royale.PARK.y):
+			continue
 		if rng.randf() < 0.55:
-			var c := _ground_top(y).darkened(0.2)
+			var c := _gtop(y, x).darkened(0.2)
 			for b in range(3):
 				var bx := x + b * 5.0
 				n.draw_line(Vector2(bx, y - 6.0), Vector2(bx + rng.randf_range(-3, 3), y - rng.randf_range(10, 19)), c, 2.2, true)
@@ -769,6 +795,119 @@ func _draw_structure_body(n: Node2D, st: Dictionary) -> void:
 	var r: Rect2 = st.rect
 	var parts: Array = st.get("parts", [])
 	match st.kind:
+		"office":
+			var cols: Array = [Color("#8aa6bd"), Color("#b5a58f"), Color("#9aa3ad"), Color("#a9b8a0"), Color("#b98a7a")]
+			var body: Color = cols[st.tone]
+			var top_y: float = r.position.y + (180.0 if st.get("mast", false) else 0.0) + 20.0
+			var shell := Rect2(r.position.x, top_y - 20.0, r.size.x, r.end.y - top_y + 20.0)
+			n.draw_rect(shell, body.darkened(0.45))
+			for wy in range(int((shell.size.y - 30.0) / 52.0)):
+				for wx in range(int((shell.size.x - 30.0) / 40.0)):
+					var lit := (wx * 7 + wy * 13 + int(shell.position.x)) % 5 == 0
+					n.draw_rect(Rect2(shell.position.x + 22.0 + wx * 40.0, shell.position.y + 34.0 + wy * 52.0, 22.0, 30.0), Color("#ffe9a8") if lit else Color("#bfe0f5"))
+			for part: Rect2 in parts:
+				if part.size.y > 100.0 and part.size.x < 30.0 and part.size.y < 220.0 and part.position.y < top_y - 4.0:
+					n.draw_rect(part, Color("#c9d0d8")) # antenna
+				else:
+					_box(n, part, body)
+			n.draw_rect(Rect2(shell.position.x - 4.0, shell.position.y - 4.0, shell.size.x + 8.0, 12.0), INK)
+			if st.get("mast", false):
+				n.draw_circle(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 4.0), 5.0, Color("#ff5f4d"))
+		"avengers":
+			var glass := Color("#6f8fb0")
+			var shell := Rect2(r.position.x + 20.0, r.position.y + 130.0, r.size.x - 40.0, r.size.y - 130.0)
+			n.draw_rect(shell, Color("#33455c"))
+			for wy in range(int((shell.size.y - 40.0) / 46.0)):
+				for wx in range(int((shell.size.x - 30.0) / 34.0)):
+					var lit := (wx * 5 + wy * 3) % 4 == 0
+					n.draw_rect(Rect2(shell.position.x + 22.0 + wx * 34.0, shell.position.y + 40.0 + wy * 46.0, 18.0, 28.0), Color("#fff1b8") if lit else Color("#9cc4e4"))
+			for part: Rect2 in parts:
+				if part.size.y > 100.0 and part.size.x < 40.0:
+					_box(n, part, glass)
+				elif part.size.y < 20.0 and part.position.y < r.position.y + 150.0:
+					_box(n, part, Color("#d7e2ee"))
+				else:
+					_box(n, part, glass.lightened(0.1))
+			# the crown, stepped
+			var cx := r.position.x + r.size.x * 0.5
+			var ty := r.position.y + 130.0
+			_box(n, Rect2(cx - 150.0, ty - 14.0, 300.0, 20.0), Color("#d7e2ee"))
+			for ring in [[130.0, 70.0], [80.0, 80.0]]:
+				_box(n, Rect2(cx - ring[0], ty - 14.0 - ring[1] * 0.5, ring[0] * 2.0, 10.0), Color("#c8d6e6"))
+			# the big A
+			var ac := Vector2(cx, shell.position.y + 330.0)
+			var glow := 0.9
+			n.draw_texture_rect(Art.puff(), Rect2(ac - Vector2(170, 170), Vector2(340, 340)), false, Color("#8fd8ff", 0.35 * glow))
+			var apex := ac + Vector2(0, -130)
+			var l_foot := ac + Vector2(-100, 130)
+			var r_foot := ac + Vector2(100, 130)
+			for pass_i in range(2):
+				var wdt := 34.0 if pass_i == 0 else 20.0
+				var col := INK if pass_i == 0 else Color("#e9f6ff")
+				n.draw_line(l_foot, apex, col, wdt)
+				n.draw_line(r_foot, apex, col, wdt)
+				n.draw_line(ac + Vector2(-52, 52), ac + Vector2(52, 52), col, wdt * 0.8)
+			n.draw_circle(ac + Vector2(0, 90), 11.0, Color("#8fd8ff", glow))
+		"liberty":
+			var x0 := r.position.x + 40.0
+			var gy := r.end.y
+			var stone := Color("#b9b2a2")
+			var green := Color("#62b39e")
+			var dark := Color("#3f7f70")
+			var polys: Array = [[Vector2(x0 - 40, gy), Vector2(x0 + 20, gy - 40), Vector2(x0 + 220, gy - 40), Vector2(x0 + 280, gy)]]
+			_poly(n, polys[0], stone.darkened(0.15))
+			_poly(n, [Vector2(x0 + 20, gy - 40), Vector2(x0 + 20, gy - 300), Vector2(x0 + 220, gy - 300), Vector2(x0 + 220, gy - 40)], stone)
+			n.draw_rect(Rect2(x0 + 20, gy - 300, 200, 260), INK, false, 4.0)
+			for row in range(1, 6):
+				n.draw_line(Vector2(x0 + 20, gy - 40 - row * 43), Vector2(x0 + 220, gy - 40 - row * 43), Color(0, 0, 0, 0.16), 2.0)
+			n.draw_rect(Rect2(x0, gy - 316, 240, 18), stone.lightened(0.1))
+			n.draw_rect(Rect2(x0, gy - 316, 240, 18), INK, false, 3.0)
+			var cx := x0 + 120.0
+			var by := gy - 316.0
+			# robe
+			_poly(n, [Vector2(cx - 62, by), Vector2(cx - 40, by - 330), Vector2(cx + 40, by - 330), Vector2(cx + 62, by)], green)
+			n.draw_polyline(PackedVector2Array([Vector2(cx - 62, by), Vector2(cx - 40, by - 330), Vector2(cx + 40, by - 330), Vector2(cx + 62, by)]), INK, 4.0, true)
+			for fold in [-30.0, -8.0, 16.0, 36.0]:
+				n.draw_line(Vector2(cx + fold, by - 8), Vector2(cx + fold * 0.6, by - 300), dark, 3.0)
+			# torch arm raised
+			n.draw_polyline(PackedVector2Array([Vector2(cx + 34, by - 300), Vector2(cx + 74, by - 420), Vector2(cx + 82, by - 640)]), INK, 26.0, true)
+			n.draw_polyline(PackedVector2Array([Vector2(cx + 34, by - 300), Vector2(cx + 74, by - 420), Vector2(cx + 82, by - 640)]), green, 18.0, true)
+			_box(n, Rect2(cx + 50, by - 666, 64, 12), Color("#d9a441"))
+			_poly(n, [Vector2(cx + 60, by - 666), Vector2(cx + 82, by - 740), Vector2(cx + 104, by - 666)], Color("#ffb03a"))
+			_poly(n, [Vector2(cx + 70, by - 666), Vector2(cx + 82, by - 712), Vector2(cx + 94, by - 666)], Color("#fff0a0"))
+			n.draw_texture_rect(Art.puff(), Rect2(cx + 82 - 80, by - 700 - 80, 160, 160), false, Color("#ffcf5a", 0.3))
+			# tablet on the left arm
+			_box(n, Rect2(cx - 78, by - 250, 34, 70), Color("#8fc9b6"))
+			# head and crown
+			n.draw_circle(Vector2(cx, by - 358), 34.0, INK)
+			n.draw_circle(Vector2(cx, by - 358), 30.0, green)
+			for ray in range(7):
+				var a := -PI + 0.25 + ray * (PI - 0.5) / 6.0
+				var tip := Vector2(cx, by - 372) + Vector2(cos(a), sin(a)) * 70.0
+				n.draw_line(Vector2(cx, by - 372) + Vector2(cos(a), sin(a)) * 28.0, tip, INK, 9.0)
+				n.draw_line(Vector2(cx, by - 372) + Vector2(cos(a), sin(a)) * 28.0, tip, green.lightened(0.15), 5.0)
+			n.draw_rect(Rect2(cx - 36, by - 384, 72, 12), Color("#7fcab4"))
+			n.draw_rect(Rect2(cx - 36, by - 384, 72, 12), INK, false, 2.5)
+			n.draw_circle(Vector2(cx - 10, by - 354), 3.0, INK)
+			n.draw_circle(Vector2(cx + 10, by - 354), 3.0, INK)
+		"balloon":
+			var at: Vector2 = st.at
+			var env := at + Vector2(0, -250)
+			for rope in [-44.0, -14.0, 14.0, 44.0]:
+				n.draw_line(at + Vector2(rope, -46), env + Vector2(rope * 2.2, 100), Color("#6b4a2e"), 3.0)
+			n.draw_circle(env, 142.0, INK)
+			var stripes: Array = [Color("#e0453a"), Color("#f4c542"), Color("#3a86d6"), Color("#f4f0e6")]
+			n.draw_circle(env, 138.0, Color("#e0453a"))
+			for k in range(4):
+				var sx: float = -100.0 + k * 66.0
+				var chord := sqrt(maxf(1.0, 138.0 * 138.0 - sx * sx))
+				var col: Color = stripes[(k + 1) % 4]
+				n.draw_colored_polygon(PackedVector2Array([env + Vector2(sx, -chord * 0.95), env + Vector2(sx + 50, -sqrt(maxf(1.0, 138.0 * 138.0 - (sx + 50) * (sx + 50))) * 0.95), env + Vector2(sx + 50, 90), env + Vector2(sx, 90)]), col)
+			n.draw_circle(env + Vector2(-44, -50), 36.0, Color(1, 1, 1, 0.16))
+			n.draw_arc(env, 138.0, 0.0, TAU, 40, INK, 4.0)
+			for part: Rect2 in parts:
+				_box(n, part, Color("#9a6b3c"))
+			n.draw_rect(Rect2(at.x - 56, at.y - 46, 112, 46), Color("#7a5430", 0.6))
 		"house":
 			var walls: Array = [Color("#d6a468"), Color("#cfd7b0"), Color("#e2c3aa"), Color("#a9c4d4")]
 			var roofs: Array = [Color("#a8483a"), Color("#4f6c90"), Color("#7a5a3a"), Color("#4d804a"), ]

@@ -10,7 +10,7 @@ const Wardrobe := preload("res://scripts/wardrobe.gd")
 const LobbyAnim := preload("res://scripts/lobby_anim.gd")
 const Screens := preload("res://scripts/screens.gd")
 
-const VERSION := "5.1"
+const VERSION := "5.2"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -83,12 +83,7 @@ class Portrait extends Control:
 	func _tint() -> Color:
 		return Wardrobe.COLORS[look.color] if look.color > 0 else accent
 	func _shown() -> Dictionary:
-		if hero == Data.AVA:
-			var cat: Dictionary = look.duplicate()
-			cat.cat = true
-			cat.skin = 5
-			return cat
-		return look
+		return Art.cat_look(look, hero)
 	func _paint_back(c: CanvasItem) -> void:
 		var shift: Vector2 = _pose.shift
 		c.draw_texture_rect(Art.puff(), Rect2(size * 0.5 + Vector2(-30 * k, 28 * k - 4) + shift * k, Vector2(60 * k, 10 * k)), false, Color(0, 0, 0, 0.55))
@@ -136,6 +131,7 @@ var hosting := false
 var fill_bots := true
 var status := ""
 var last_address := ""
+var last_br_map := Data.ROYALE_MAP # the battle royale map picked last, for PLAY AGAIN
 var _roster_box: HBoxContainer
 var _status_label: Label
 var _first_run := false
@@ -401,6 +397,19 @@ func show_title() -> void:
 		var title := _label(root, "MINE MILITIA", 78, Color("#ffd23f"))
 		title.add_theme_color_override("font_outline_color", Color("#3a1d10"))
 		title.add_theme_constant_override("outline_size", 18)
+	if found != "": # the game's name across the top of the picture
+		var name_label := Label.new()
+		name_label.text = "MINE MILITIA"
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.add_theme_font_size_override("font_size", 64)
+		name_label.add_theme_color_override("font_color", Color("#ffd23f"))
+		name_label.add_theme_color_override("font_outline_color", Color("#3a1d10"))
+		name_label.add_theme_constant_override("outline_size", 16)
+		name_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		name_label.offset_top = 30
+		name_label.offset_bottom = 120
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.add_child(name_label)
 	var tap := Label.new()
 	tap.text = "TAP TO BEGIN"
 	tap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -446,7 +455,7 @@ func show_heroes(back: Callable) -> void:
 	var root := _new_screen("heroes")
 	_label(root, "CHOOSE YOUR HERO", 30, Color("#ffd23f"))
 	var grid := GridContainer.new()
-	grid.columns = 5
+	grid.columns = 4
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
@@ -512,7 +521,7 @@ func show_home() -> void:
 	var gold := Color("#c79a3c")
 	_button(right, "QUICK PLAY", func(): start_solo(profile.mode), 68, gold)
 	_button(right, "SURVIVAL", func(): start_solo(Data.SURVIVAL), 68, gold)
-	_button(right, "BATTLE ROYALE", start_solo_royale, 68, Color("#3fa7d6"))
+	_button(right, "BATTLE ROYALE", show_br_maps, 68, Color("#3fa7d6"))
 	_button(right, "ONLINE PLAY", show_online, 68, Color("#4cae6a"))
 	_button(right, "LAN MULTIPLAYER", show_lobby, 68)
 	var opts := _row(right)
@@ -547,12 +556,27 @@ func start_solo(mode: int) -> void:
 		_add_bots(roster, 6)
 	_begin({"mode": mode, "map": profile.map, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
 
-## Offline battle royale: you and 29 bots of mixed difficulty on Sunspire Isle.
-func start_solo_royale() -> void:
+## Offline battle royale: you and 29 bots of mixed difficulty on the Bermuda Triangle.
+## Battle royale map choice: Bermuda Triangle or New York.
+func show_br_maps() -> void:
+	var root := _new_screen("br_maps")
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
+	_label(root, "BATTLE ROYALE  •  CHOOSE A MAP", 30, Color("#ffd76a"))
+	var row := _row(root)
+	for entry in [[Data.ROYALE_MAP, "1.  BERMUDA TRIANGLE", "A jungle island: beaches, a clock tower, a factory, a snowy peak and a bunker.", Color("#3fa7d6")], [Data.NYC_MAP, "2.  NEW YORK", "A huge city twice as wide: Avengers Tower, the Statue of Liberty, a hot-air balloon and mystery drones.", Color("#c79a3c")]]:
+		var col := _column(row)
+		_button(col, entry[1], start_solo_royale.bind(entry[0]), 80, entry[3])
+		var note := _label(col, entry[2], 14, Color("#dbe3ee"))
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(root, "BACK", show_home)
+
+func start_solo_royale(map: int = Data.ROYALE_MAP) -> void:
+	last_br_map = map
 	_leave_network("", false)
 	var roster: Array = [_entry(1, profile, 0)]
 	_add_bots(roster, Data.ROYALE_PLAYERS, true)
-	_begin({"mode": Data.ROYALE, "map": Data.ROYALE_MAP, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
+	_begin({"mode": Data.ROYALE, "map": map, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
 
 func _begin(cfg: Dictionary) -> void:
 	if screen != null:
@@ -632,7 +656,10 @@ func _on_match_ended(result: Dictionary) -> void:
 		_button(row, "PLAY AGAIN", func():
 			var mode: int = result.mode
 			_end_game()
-			start_solo(mode)
+			if mode == Data.ROYALE:
+				start_solo_royale(last_br_map)
+			else:
+				start_solo(mode)
 		, 60, Color("#c79a3c"))
 	_button(row, "MAIN MENU", _back_to_home, 60)
 
@@ -891,7 +918,7 @@ func net_return() -> void:
 # ---------------------------------------------------------------- public online play
 
 const MODES_ONLINE := [
-	{"key": "br", "name": "BATTLE ROYALE", "desc": "30 fighters on Sunspire Isle. Searching takes 30 s, then bots fill the empty slots.", "color": Color("#3fa7d6")},
+	{"key": "br", "name": "BATTLE ROYALE", "desc": "30 fighters on the Bermuda Triangle. Searching takes 30 s, then bots fill the empty slots.", "color": Color("#3fa7d6")},
 	{"key": "team", "name": "TEAM DEATH MATCH", "desc": "Blue against Red. Searching takes 30 s, bots fill to 4 v 4.", "color": Color("#c79a3c")},
 	{"key": "solo", "name": "SOLO PLAY", "desc": "Free for all, first to the kill limit. Searching takes 30 s, bots fill to 8.", "color": Color("#b06ad9")},
 ]

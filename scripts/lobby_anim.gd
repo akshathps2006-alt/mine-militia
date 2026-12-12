@@ -14,8 +14,8 @@ const REST_L := Vector2(-19, 7)
 const REST_R := Vector2(19, 7)
 const INK := Color("#1a1d24")
 
-## Seconds per loop, by hero index (VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA).
-const CYCLE := [7.0, 6.5, 5.5, 6.0, 5.5, 6.5, 6.5, 5.5, 6.5, 11.0]
+## Seconds per loop, by hero index (VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH).
+const CYCLE := [7.0, 6.5, 5.5, 6.0, 5.5, 6.5, 6.5, 5.5, 6.5, 11.0, 8.0]
 
 static func _ease(x: float) -> float:
 	return x * x * (3.0 - 2.0 * x)
@@ -200,7 +200,50 @@ static func pose(hero: int, time: float) -> Dictionary:
 				lean = -0.12 * _e(t, 2.4, 3.0)
 			if t > 5.8 and t < 6.4:
 				lean = 0.14 * sin(_p(t, 5.8, 6.4) * PI)
+	if hero == Data.RISH:
+		var rp := _rish_pose(t)
+		l = rp[0]
+		r = rp[1]
+		lean = rp[2]
 	return {"hands": PackedVector2Array([l, r]), "lean": lean, "alpha": alpha, "shift": shift, "ghosts": ghosts}
+
+## Rish: takes a gun in each hand, the guns turn to green flame, a snap, and "HP +" bursts out.
+static func _rish_pose(t: float) -> Array:
+	var l := REST_L
+	var r := REST_R
+	var lean := 0.0
+	if t < 0.6:
+		pass
+	elif t < 1.5: # both hands draw a pistol
+		var u := _e(t, 0.6, 1.3)
+		l = REST_L.lerp(Vector2(8, -6), u)
+		r = REST_R.lerp(Vector2(26, -9), u)
+	elif t < 2.7: # the guns burn away in his hands
+		l = Vector2(8, -6).lerp(Vector2(-6, -12), _e(t, 1.6, 2.4))
+		r = Vector2(26, -9).lerp(Vector2(28, -12), _e(t, 1.6, 2.4))
+	elif t < 3.7: # flames held out
+		var wob := sin(t * 8.0) * 1.2
+		l = Vector2(-6, -12 + wob)
+		r = Vector2(28, -12 - wob)
+	elif t < 4.3: # hands draw together
+		var u := _e(t, 3.7, 4.2)
+		l = Vector2(-6, -12).lerp(Vector2(12, -14), u)
+		r = Vector2(28, -12).lerp(Vector2(22, -14), u)
+		lean = 0.05 * u
+	elif t < 4.7: # the snap
+		var u := _e(t, 4.3, 4.45)
+		l = Vector2(12, -14)
+		r = Vector2(22, -14).lerp(Vector2(24, -22), u) + Vector2(0, sin((t - 4.3) * 40.0) * 2.0)
+		lean = 0.08
+	elif t < 6.3:
+		var u := _e(t, 4.7, 5.5)
+		l = Vector2(12, -14).lerp(REST_L, u)
+		r = Vector2(24, -22).lerp(Vector2(26, -4), u)
+	elif t < 7.2:
+		var u := _e(t, 6.3, 7.2)
+		l = REST_L
+		r = Vector2(26, -4).lerp(REST_R, u)
+	return [l, r, lean]
 
 ## Ava's bottle hand (before the fireball part): reach, drink, wind up and smash.
 static func _ava_right(t: float) -> Vector2:
@@ -238,6 +281,10 @@ static func _fire(c: CanvasItem, p: Vector2, r: float, t: float, hue := 0) -> vo
 	var outer := Color("#ff6a1a")
 	var mid := Color("#ffb12e")
 	var core := Color("#fff3b0")
+	if hue == 3:
+		outer = Color("#1fae4a")
+		mid = Color("#6be26a")
+		core = Color("#eaffd0")
 	if hue == 2:
 		outer = Color("#ff2f8a")
 		mid = Color("#ff74b5")
@@ -508,6 +555,8 @@ static func front(c: CanvasItem, hero: int, time: float, at: Vector2, k: float, 
 			pass
 		Data.AVA:
 			_ava_front(c, t, origin, k, hands)
+		Data.RISH:
+			_rish_front(c, t, origin, k, hands)
 
 static func _fire_spark(c: CanvasItem, p: Vector2, t: float, col: Color, f: float) -> void:
 	for i in range(3):
@@ -609,3 +658,53 @@ static func _ava_front(c: CanvasItem, t: float, origin: Vector2, k: float, hands
 						var rr := lerpf(14.0, 5.0, uu / 1.4) * (1.0 - trail * 0.12)
 						_fire(c, pp, rr * (1.0 - life * 0.6), t + i * 1.1 + trail * 0.3, 0)
 				_reset(c)
+
+static func _rish_front(c: CanvasItem, t: float, origin: Vector2, k: float, hands: PackedVector2Array) -> void:
+	var l: Vector2 = hands[0]
+	var r: Vector2 = hands[1]
+	# a pistol in each hand, then it dissolves into green flame
+	if t > 0.8 and t < 2.4:
+		var show := _e(t, 0.8, 1.2) * (1.0 - _e(t, 1.6, 2.4))
+		var tex := Art.gun_texture(Data.PISTOL)
+		for hand in [l, r]:
+			c.draw_set_transform_matrix(Transform2D(-0.12, Vector2(k, k) * (0.75 * show + 0.05), 0.0, origin + (hand + Vector2(2, -2)) * k))
+			c.draw_texture_rect(tex, Rect2(-14, -13, 60, 26), false, Color(1, 1, 1, show))
+		_reset(c)
+	var burn := _e(t, 1.5, 2.2)
+	if t > 1.5 and t < 4.3:
+		var fade := 1.0 - _e(t, 4.0, 4.3)
+		_xf(c, origin, k)
+		_fire(c, l + Vector2(2, -8), 11.0 * burn * fade, t, 3)
+		_fire(c, r + Vector2(2, -8), 11.0 * burn * fade, t + 1.1, 3)
+		_reset(c)
+	if t > 4.3 and t < 4.5: # last bit of flame between the hands before the snap
+		_xf(c, origin, k)
+		_fire(c, (l + r) * 0.5 + Vector2(0, -8), 12.0 * (1.0 - _p(t, 4.3, 4.5)), t, 3)
+		_reset(c)
+	if t > 4.45 and t < 7.0: # the burst and the green flaming label
+		var u := t - 4.45
+		var at := Vector2(24, -26)
+		_xf(c, origin, k, at)
+		if u < 0.5:
+			var f := u / 0.5
+			c.draw_arc(Vector2.ZERO, 6.0 + f * 40.0, 0.0, TAU, 28, Color("#6bff9a", 1.0 - f), 4.0)
+			c.draw_arc(Vector2.ZERO, 3.0 + f * 24.0, 0.0, TAU, 24, Color("#eaffd0", 1.0 - f), 2.0)
+			for i in range(8):
+				var a := i * TAU / 8.0 + 0.3
+				_fire(c, Vector2(cos(a), sin(a)) * (6.0 + f * 36.0), 5.0 * (1.0 - f), t + i, 3)
+		_reset(c)
+		var rise := minf(u * 40.0, 34.0)
+		var alpha := 1.0 - _e(t, 6.2, 7.0)
+		var pop := minf(1.0, u * 5.0)
+		var label_at := origin + (at + Vector2(10, -16 - rise)) * k
+		var font := ThemeDB.fallback_font
+		var size := int(15.0 * k * (0.6 + 0.4 * pop))
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		c.draw_string_outline(font, label_at + Vector2(-size * 1.1, 0), "HP +", HORIZONTAL_ALIGNMENT_LEFT, -1, size, int(size * 0.28), Color("#0e3a1c", alpha))
+		c.draw_string(font, label_at + Vector2(-size * 1.1, 0), "HP +", HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("#7dff9d", alpha))
+		_xf(c, origin, k)
+		for i in range(5): # green flames licking the label
+			var fx := at.x + 10.0 - 22.0 + i * 11.0
+			var wob := sin(t * 12.0 + i * 1.7)
+			_fire(c, Vector2(fx, at.y - 16.0 - rise - 11.0 + wob), (3.6 + wob * 0.6) * alpha * pop, t + i, 3)
+		_reset(c)

@@ -3,7 +3,7 @@ extends RefCounted
 
 enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER }
 enum { DEATHMATCH, TEAM, SURVIVAL, ROYALE }
-enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA }
+enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH }
 enum { FRAG, SMOKE, HOLE, SENSOR, WEB, SPIDER, ICE }
 
 const NADE_NAMES := ["FRAG", "SMOKE", "BLACK HOLE", "SENSOR", "WEB BOMB", "SPIDER", "ICE WALL"]
@@ -59,6 +59,10 @@ const CHUTES := [
 
 const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL", "BATTLE ROYALE"]
 
+# Rish: for a few seconds half of every hit he takes heals him instead of hurting.
+const RISH_TIME := 3.0
+const RISH_SHARE := 0.5
+
 # Ava throws a bottle of alcohol that bursts into a pool of fire.
 const AVA_FLAME_TIME := 7.0
 const AVA_FLAME_DAMAGE := 9.0 # HP per second while standing in it
@@ -66,7 +70,8 @@ const AVA_FLAME_HALF := 150.0 # half the width of the fire
 const AVA_FLAME_HEIGHT := 95.0
 
 # ---- battle royale ----
-const ROYALE_MAP := 7
+const ROYALE_MAP := 7 # Bermuda Triangle (online and LAN battle royale use this one)
+const NYC_MAP := 8 # New York, offline battle royale only
 ## Default matchmaking server (host:port). Empty means the player types one in.
 const ONLINE_SERVER := ""
 const ROYALE_HP := 200.0 # every fighter in battle royale
@@ -118,6 +123,7 @@ const HEROES := [
 	{"name": "INVI", "ability": "VANISH", "desc": "Invisible for 2.5s", "color": Color("#b9c6dc"), "cooldown": 50.0},
 	{"name": "G-ON", "ability": "SHOCK", "desc": "Hit: no jetpack and -1 HP/s for 5s", "color": Color("#f5d21f"), "cooldown": 40.0},
 	{"name": "AVA", "ability": "ALCOHOLIC BLAST", "desc": "Throw alcohol: 7s of flame on the ground", "color": Color("#f08a24"), "cooldown": 45.0},
+	{"name": "RISH", "ability": "GREEN LIFE", "desc": "3s: half the damage you take heals you instead", "color": Color("#5fd88a"), "cooldown": 30.0},
 ]
 
 const DIFFICULTY := [
@@ -328,11 +334,19 @@ const MAPS := [
 		],
 	},
 	{
-		"name": "SUNSPIRE ISLE",
+		"name": "BERMUDA TRIANGLE",
 		"size": Vector2(12000, 2600),
 		"royale": true,
 		"grass": [], "solids": [], "spawns": [Vector2(2400, 1700)], "pickups": [],
 		"sky": [Color("#2f86d6"), Color("#bfe6f5")], "ridge": Color("#5e8f9a"),
 		"rock": Color("#7a6a52"), "top": Color("#6fbf3f"),
+	},
+	{
+		"name": "NEW YORK",
+		"size": Vector2(24000, 2600),
+		"royale": true, "city": true,
+		"grass": [], "solids": [], "spawns": [Vector2(2400, 1700)], "pickups": [],
+		"sky": [Color("#3a78c4"), Color("#d4e6f2")], "ridge": Color("#7a8aa0"),
+		"rock": Color("#6a6e78"), "top": Color("#8f9399"),
 	},
 ]
