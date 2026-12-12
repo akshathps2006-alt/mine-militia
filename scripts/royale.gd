@@ -97,6 +97,15 @@ static func _build() -> Dictionary:
 	structures[-1].parts = solids.slice(n1)
 	for i in range(int(4560 / STEP), int(4690 / STEP)):
 		heights[i] = 1790.0
+	# only every other building hides the soldiers inside (marked with a leaf sign)
+	var room_buildings: Array = structures.filter(func(st: Dictionary): return st.kind in ["house", "factory", "tower", "bunker"])
+	var hiding_rooms: Array = []
+	for i in range(room_buildings.size()):
+		var hides := i % 2 == 0
+		room_buildings[i].hides = hides
+		if hides:
+			hiding_rooms.append(houses[i])
+	houses = hiding_rooms
 	# ---- hiding grass (big bushes) on land
 	var bushes: Array = []
 	x = 1650.0

@@ -33,7 +33,7 @@ func _run() -> void:
 	game = main.game
 	var isle: Dictionary = Royale.island()
 	check(Data.MAPS[Data.ROYALE_MAP].size.x >= 10000.0, "the island is very big")
-	check(isle.solids.size() > 60 and isle.houses.size() > 10, "the island has houses and landmarks (%d solids)" % isle.solids.size())
+	check(isle.solids.size() > 60 and isle.houses.size() > 5, "the island has houses and landmarks (%d solids)" % isle.solids.size())
 	check(isle.bushes.size() > 60, "the island has plenty of hiding grass (%d)" % isle.bushes.size())
 	check(isle.loot.size() >= 80, "loot is spread across the island (%d spots)" % isle.loot.size())
 	main.start_solo_royale()
@@ -270,6 +270,23 @@ func _run() -> void:
 	for r in Data.MAPS[space_idx].solids:
 		if r.position.x < 0 or r.end.x > Data.MAPS[space_idx].size.x or r.end.y > Data.MAPS[space_idx].size.y:
 			check(false, "platform inside the world " + str(r))
+	# ---- v5.1: only about half of the buildings hide soldiers
+	var rooms: Array = isle.structures.filter(func(st): return st.kind in ["house", "factory", "tower", "bunker"])
+	var hiding: Array = rooms.filter(func(st): return st.get("hides", false))
+	var open_house: Dictionary = {}
+	for st: Dictionary in rooms:
+		if st.kind == "house" and not st.get("hides", false):
+			open_house = st
+			break
+	check(not open_house.is_empty(), "some houses do not hide you")
+	if not open_house.is_empty():
+		var inside: Vector2 = open_house.rect.get_center() + Vector2(0, 10)
+		var covered := false
+		for hr: Rect2 in isle.houses:
+			covered = covered or hr.has_point(inside)
+		check(not covered, "standing in a non-hiding house keeps you visible")
+	check(hiding.size() == isle.houses.size(), "every hiding building has a hiding room (%d)" % hiding.size())
+	check(hiding.size() >= rooms.size() / 2 - 1 and hiding.size() <= rooms.size() / 2 + 1, "about half the buildings hide you (%d of %d)" % [hiding.size(), rooms.size()])
 	# ---- v5.0: emerald falls, vault, lobby animations
 	var vale_idx := 6
 	check(Data.MAPS[vale_idx].name == "EMERALD FALLS", "EMERALD FALLS map is listed")

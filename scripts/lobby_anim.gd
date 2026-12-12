@@ -15,7 +15,7 @@ const REST_R := Vector2(19, 7)
 const INK := Color("#1a1d24")
 
 ## Seconds per loop, by hero index (VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA).
-const CYCLE := [7.0, 6.5, 5.5, 6.0, 5.5, 6.5, 6.0, 5.5, 6.5, 11.0]
+const CYCLE := [7.0, 6.5, 5.5, 6.0, 5.5, 6.5, 6.5, 5.5, 6.5, 11.0]
 
 static func _ease(x: float) -> float:
 	return x * x * (3.0 - 2.0 * x)
@@ -121,16 +121,36 @@ static func pose(hero: int, time: float) -> Dictionary:
 			l = REST_L.lerp(Vector2(-24, -14), f)
 			r = REST_R.lerp(Vector2(24, -14), f)
 			lean = -0.05 * f
-		Data.LUKE:
-			var k := fposmod(t, 2.0)
-			if t < 5.8:
-				if k < 0.6:
-					r = REST_R.lerp(Vector2(11, -21), _e(k, 0.0, 0.6))
-				elif k < 1.1:
-					r = Vector2(11, -21).lerp(Vector2(30, -18), _e(k, 0.6, 1.1))
-					lean = 0.05
-				else:
-					r = Vector2(30, -18).lerp(REST_R, _e(k, 1.1, 1.8))
+		Data.LUKE: # knuckle crack, charged ground slam, power aura, then a "come on" beckon
+			if t < 0.8:
+				var guard := _e(t, 0.2, 0.6)
+				l = REST_L.lerp(Vector2(-6, -6), guard)
+				r = REST_R.lerp(Vector2(14, -8), guard) + Vector2(0, sin(t * 30.0) * 1.2 * guard)
+			elif t < 1.8:
+				var charge := _e(t, 0.8, 1.4)
+				l = Vector2(-6, -6).lerp(Vector2(-18, 6), charge)
+				r = Vector2(14, -8).lerp(Vector2(18, -46), charge)
+				lean = -0.12 * charge
+			elif t < 2.1:
+				var slam := _e(t, 1.8, 2.05)
+				l = Vector2(-18, 6)
+				r = Vector2(18, -46).lerp(Vector2(24, 27), slam)
+				lean = -0.12 + 0.32 * slam
+			elif t < 2.9:
+				var rec := _e(t, 2.1, 2.9)
+				l = Vector2(-18, 6).lerp(Vector2(-19, 2), rec)
+				r = Vector2(24, 27).lerp(Vector2(19, 2), rec)
+				lean = 0.2 * (1.0 - rec) + sin(t * 50.0) * 0.02 * (1.0 - _p(t, 2.1, 2.5))
+			elif t < 4.8:
+				l = Vector2(-19, 2 + sin(t * 5.0) * 1.0)
+				r = Vector2(19, 2 - sin(t * 5.0) * 1.0)
+			elif t < 6.0:
+				var u := _e(t, 4.8, 5.2)
+				l = Vector2(-19, 2).lerp(REST_L, u)
+				r = Vector2(19, 2).lerp(Vector2(28, -12), u) + Vector2(0, sin((t - 5.0) * 10.0) * 5.0 * u)
+			else:
+				l = REST_L
+				r = Vector2(28, -12).lerp(REST_R, _e(t, 6.0, 6.5))
 		Data.INVI:
 			var cross := _e(t, 0.3, 0.9) * (1.0 - _e(t, 3.3, 3.8))
 			l = REST_L.lerp(Vector2(9, -9), cross)
@@ -218,6 +238,10 @@ static func _fire(c: CanvasItem, p: Vector2, r: float, t: float, hue := 0) -> vo
 	var outer := Color("#ff6a1a")
 	var mid := Color("#ffb12e")
 	var core := Color("#fff3b0")
+	if hue == 2:
+		outer = Color("#ff2f8a")
+		mid = Color("#ff74b5")
+		core = Color("#ffe6f2")
 	if hue == 1:
 		outer = Color("#1f55ff")
 		mid = Color("#46a8ff")
@@ -273,9 +297,17 @@ static func back(c: CanvasItem, hero: int, time: float, at: Vector2, k: float) -
 						_fire(c, Vector2(cos(a) * 42.0, 14.0 + sin(a) * 9.0), 7.0 * f, t + i, 1)
 				_reset(c)
 		Data.LUKE:
-			var pulse := 0.5 + 0.5 * sin(t * 3.0)
+			var aura := _e(t, 0.8, 1.6) * (1.0 - _e(t, 4.4, 5.2))
+			if t > 2.1 and t < 3.2:
+				aura = minf(aura * 1.5, 1.4)
 			_xf(c, at, k)
-			c.draw_texture_rect(Art.puff(), Rect2(-58, 12, 116, 34), false, Color("#ff6fae", 0.22 + 0.18 * pulse))
+			var pulse := 0.5 + 0.5 * sin(t * 6.0)
+			c.draw_texture_rect(Art.puff(), Rect2(-60, 10, 120, 38), false, Color("#ff3d94", (0.15 + 0.3 * pulse) * aura))
+			if aura > 0.02:
+				for i in range(9):
+					var a := i * TAU / 9.0 + t * 1.2
+					var wob := sin(t * 9.0 + i * 1.7)
+					_fire(c, Vector2(cos(a) * 24.0, 4.0 + sin(a) * 30.0 + wob * 3.0), (6.5 + wob) * aura, t + i, 2)
 			_reset(c)
 		Data.GON:
 			if t > 3.9 and t < 4.5: # sky bolt
@@ -389,15 +421,58 @@ static func front(c: CanvasItem, hero: int, time: float, at: Vector2, k: float, 
 					_fire(c, h + Vector2(0, -6), 8.0 * f, t * 1.3, 1)
 				_reset(c)
 		Data.LUKE:
-			if t < 5.8:
-				var k2 := fposmod(t, 2.0)
-				if k2 > 0.9:
-					var u := (k2 - 0.9) / 1.1
-					var base := Vector2(30, -18)
-					var hp := base + Vector2(u * 44.0, -u * 34.0 + sin(u * 9.0) * 3.0)
-					_xf(c, origin, k, hp)
-					_heart(c, 5.0 + (1.0 - u) * 3.0, Color("#ff6fae", 1.0 - u * 0.85))
-					_reset(c)
+			if t > 0.8 and t < 1.8: # energy gathers in the raised fist
+				var g := _e(t, 0.8, 1.4)
+				_xf(c, origin, k, hands[1])
+				for i in range(6):
+					var a := t * 8.0 + i * 1.05
+					var rr := (22.0 - fposmod(t * 30.0 + i * 5.0, 22.0)) * g
+					c.draw_circle(Vector2(cos(a), sin(a)) * rr, 2.0, Color("#ffd0e6", 0.9))
+				_fire(c, Vector2(0, -4), 6.0 * g, t, 2)
+				_reset(c)
+			if t > 2.05 and t < 3.6: # the slam: shockwave rings, cracks, light pillar and flying rock
+				var u := t - 2.05
+				c.draw_set_transform_matrix(Transform2D(0.0, Vector2(k, k * 0.22), 0.0, origin + Vector2(24, 28) * k))
+				for ring in range(3):
+					var rad := u * 230.0 - ring * 32.0
+					if rad > 2.0:
+						c.draw_arc(Vector2.ZERO, rad, 0.0, TAU, 44, Color("#ff4fa0", maxf(0.0, 0.9 - u * 0.7)), 5.0)
+						c.draw_arc(Vector2.ZERO, rad, 0.0, TAU, 44, Color("#ffe6f2", maxf(0.0, 0.7 - u * 0.6)), 2.0)
+				var rng := RandomNumberGenerator.new()
+				rng.seed = 5
+				for i in range(8):
+					var dir := -1.0 if i % 2 == 0 else 1.0
+					var length := minf(u * 260.0, 55.0 + rng.randf_range(0.0, 40.0))
+					var pts := PackedVector2Array([Vector2.ZERO])
+					var y := 0.0
+					for j in range(1, 5):
+						y += rng.randf_range(-9.0, 9.0)
+						pts.append(Vector2(dir * length * j / 4.0, y))
+					c.draw_polyline(pts, Color("#ffd0e6", maxf(0.0, 1.0 - u * 0.5)), 3.0)
+				_reset(c)
+				_xf(c, origin, k, Vector2(24, 28))
+				if u < 0.8:
+					var wdt := 20.0 * (1.0 - u / 0.8)
+					c.draw_rect(Rect2(-wdt, -170.0, wdt * 2.0, 170.0), Color("#ff4fa0", 0.45))
+					c.draw_rect(Rect2(-wdt * 0.4, -170.0, wdt * 0.8, 170.0), Color(1, 1, 1, 0.8))
+					c.draw_texture_rect(Art.puff(), Rect2(-50, -40, 100, 60), false, Color(1, 0.9, 0.95, 0.8 * (1.0 - u / 0.8)))
+				var rng2 := RandomNumberGenerator.new()
+				rng2.seed = 31
+				for i in range(9):
+					var v := Vector2(rng2.randf_range(-90, 90), rng2.randf_range(-130, -50))
+					var pp := v * u + Vector2(0, 220.0 * u * u)
+					if pp.y < 0.0:
+						var sz := rng2.randf_range(2.5, 5.0)
+						c.draw_colored_polygon(PackedVector2Array([pp + Vector2(-sz, 0), pp + Vector2(0, -sz), pp + Vector2(sz, sz * 0.3)]), Color("#6a6270", maxf(0.0, 1.0 - u * 0.65)))
+				_reset(c)
+			if t > 2.9 and t < 4.9: # sparks rising off him
+				var f := _e(t, 2.9, 3.3) * (1.0 - _e(t, 4.4, 4.9))
+				_xf(c, origin, k)
+				for i in range(10):
+					var ph := fposmod(t * 0.9 + i * 0.1, 1.0)
+					var sx := -26.0 + fposmod(i * 17.0, 52.0)
+					c.draw_rect(Rect2(sx - 2.0, 26.0 - ph * 80.0 - 2.0, 4.0, 4.0), Color("#ffb0d6", (1.0 - ph) * f))
+				_reset(c)
 		Data.INVI:
 			if t > 1.0 and t < 3.6:
 				var f := _e(t, 1.0, 1.4) * (1.0 - _e(t, 3.0, 3.6))

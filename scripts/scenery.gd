@@ -756,6 +756,16 @@ static func _box(n: Node2D, r: Rect2, fill: Color, line := INK, width := 3.0) ->
 	n.draw_rect(r, line, false, width)
 
 func _draw_structure(n: Node2D, st: Dictionary) -> void:
+	_draw_structure_body(n, st)
+	if st.get("hides", false): # a leaf sign: soldiers inside cannot be seen from outside
+		var rr: Rect2 = st.rect
+		var at := Vector2(rr.position.x + rr.size.x * 0.5, rr.position.y - (84.0 if st.kind == "house" else 26.0))
+		n.draw_circle(at, 15.0, INK)
+		n.draw_circle(at, 12.0, Color("#3f9a3c"))
+		n.draw_colored_polygon(PackedVector2Array([at + Vector2(-8, 4), at + Vector2(-2, -8), at + Vector2(8, -6), at + Vector2(4, 4), at + Vector2(-2, 8)]), Color("#b8f06a"))
+		n.draw_line(at + Vector2(-8, 8), at + Vector2(3, -3), Color("#2a6a2a"), 2.0)
+
+func _draw_structure_body(n: Node2D, st: Dictionary) -> void:
 	var r: Rect2 = st.rect
 	var parts: Array = st.get("parts", [])
 	match st.kind:
