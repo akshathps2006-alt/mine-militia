@@ -10,7 +10,7 @@ const Wardrobe := preload("res://scripts/wardrobe.gd")
 const LobbyAnim := preload("res://scripts/lobby_anim.gd")
 const Screens := preload("res://scripts/screens.gd")
 
-const VERSION := "5.3"
+const VERSION := "5.4"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -531,7 +531,82 @@ func show_home() -> void:
 	_cycle(opts2, "BOTS", "difficulty", Data.DIFFICULTY.map(func(d): return d.name))
 	_button(opts2, "VAULT", Screens.vault.bind(self, show_home), 0, Color("#d9a441"))
 	_button(opts2, "SETTINGS", Screens.settings.bind(self, show_home))
+	_weapons_button()
 	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, 1-3 or T, E, R, Q, F, V punch, C scope, Esc.", 13, Color("#e8eefb"))
+
+## A round gun button on the left of the home screen opens the weapon list.
+func _weapons_button() -> void:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(84, 84)
+	b.size = Vector2(84, 84)
+	b.focus_mode = Control.FOCUS_NONE
+	for state in ["normal", "hover", "pressed"]:
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#172235") if state != "hover" else Color("#223350")
+		st.set_corner_radius_all(42)
+		st.set_border_width_all(4)
+		st.border_color = Color("#d9a441") if state != "pressed" else Color("#8fd4ff")
+		b.add_theme_stylebox_override(state, st)
+	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	b.offset_left = 14
+	b.offset_right = 98
+	b.offset_top = -10
+	b.offset_bottom = 74
+	var icon := TextureRect.new()
+	icon.texture = Art.gun_texture(Data.ASSAULT)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 10
+	icon.offset_right = -10
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(icon)
+	b.pressed.connect(show_weapons.bind(show_home))
+	screen.add_child(b)
+
+## Every weapon in the game with its numbers.
+func show_weapons(back: Callable) -> void:
+	var root := _new_screen("weapons")
+	_label(root, "WEAPONS  •  %d GUNS" % Data.WEAPONS.size(), 30, Color("#ffd23f"))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	scroll.add_child(grid)
+	for i in range(Data.WEAPONS.size()):
+		var w: Dictionary = Data.WEAPONS[i]
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", _style(Color("#172235"), w.color))
+		grid.add_child(card)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		card.add_child(row)
+		var pic := TextureRect.new()
+		pic.texture = Art.gun_texture(i)
+		pic.custom_minimum_size = Vector2(130, 70)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(pic)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(col)
+		_label(col, w.name, 20, w.color, false)
+		var info: String
+		if w.get("stream", 0) > 0:
+			info = "%s beam  •  %d rounds  •  reload %.1fs" % ["Flame" if w.stream == 1 else "Laser", w.mag, w.reload]
+		else:
+			var shots := ("%d x %d dmg" % [w.pellets, int(w.damage)]) if w.pellets > 1 else ("%d dmg" % int(w.damage))
+			info = "%s  •  %.1f shots/s\n%d rounds  •  reload %.1fs" % [shots, 1.0 / w.delay, w.mag, w.reload]
+		var l := _label(col, info, 13, Color("#dbe4f2"), false)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_button(root, "BACK", back, 48)
+	back_action = back
 
 # ---------------------------------------------------------------- starting matches
 
