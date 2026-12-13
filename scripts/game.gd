@@ -142,6 +142,8 @@ var falls := false # no floor: leaving the bottom wraps to the top
 var scope := 1
 var walls: Array[Dictionary] = [] # ice walls: {id, rect, hp, life}
 var royale := false
+var story := {} # story level data (waves, boss) when playing story mode
+var story_boss_id := 0
 var squad := 1 # battle royale team size: 1 solo, 2 duo, 4 squad
 var terrain := PackedFloat32Array() # battle royale ground height every Royale.STEP pixels
 var houses: Array = [] # rooms where soldiers cannot be seen from outside
@@ -253,6 +255,8 @@ func me() -> Soldier:
 func start(cfg: Dictionary) -> void:
 	mode = cfg.mode
 	map_index = cfg.map
+	story = cfg.get("story", {})
+	story_boss_id = 0
 	difficulty = cfg.difficulty
 	online = cfg.online
 	my_id = cfg.my_id
@@ -1734,14 +1738,16 @@ func _show_results(title: String) -> void:
 	if royale and mine != null:
 		var squad_won := squad > 1 and _groups_alive() == 1 and soldiers.values().any(func(o: Soldier): return o.alive and o.team == mine.team)
 		title = ("SQUAD CHAMPIONS!" if squad > 2 else "DUO CHAMPIONS!") if squad_won and squad > 1 else "CHAMPION!" if mine.alive else "ELIMINATED  •  #%d OF %d" % [mine.place, Data.ROYALE_PLAYERS]
-	match_ended.emit({"title": title, "rows": rows, "mode": mode, "wave": wave, "kills": mine.kills if mine else 0, "teams": team_score, "place": mine.place if mine else 0})
+	match_ended.emit({"title": title, "rows": rows, "mode": mode, "wave": wave, "kills": mine.kills if mine else 0, "teams": team_score, "place": mine.place if mine else 0, "story": story, "story_win": title == "LEVEL COMPLETE"})
 
 func _update_rules(delta: float) -> void:
 	if royale:
 		_update_royale(delta)
 		_update_pickups(delta)
 		return
-	if mode == Data.SURVIVAL:
+	if mode == Data.SURVIVAL and not story.is_empty():
+		_update_story(delta)
+	elif mode == Data.SURVIVAL:
 		_update_survival(delta)
 	else:
 		time_left = maxf(0.0, time_left - delta)
@@ -1816,6 +1822,50 @@ func net_spawn(id: int, at: Vector2, life: int) -> void:
 	for w in range(Data.WEAPONS.size()):
 		s.mags[w] = Data.WEAPONS[w].mag
 
+## Story level: a few scripted waves, then the boss. Killing the boss wins the level.
+func _update_story(delta: float) -> void:
+	var player := me()
+	if lives <= 0 and not player.alive:
+		_finish("MISSION FAILED")
+		return
+	for id in soldiers.keys():
+		if soldiers[id].bot and not soldiers[id].alive:
+			soldiers.erase(id)
+	if story_boss_id != 0 and not soldiers.has(story_boss_id):
+		_finish("LEVEL COMPLETE")
+		return
+	if enemies_left <= 0 and wave_to_spawn <= 0 and story_boss_id == 0:
+		wave_timer -= delta
+		if wave_timer <= 0.0:
+			wave += 1
+			var waves: Array = story.get("waves", [])
+			player.grenades = mini(5, player.grenades + 1)
+			_sound("wave", player.pos)
+			if wave > waves.size():
+				var boss: Dictionary = story.get("boss", {})
+				_spawn_enemy(true)
+				story_boss_id = _next_bot_id + 1
+				var b: Soldier = soldiers[story_boss_id]
+				b.name = str(boss.get("name", "WARDEN"))
+				b.max_hp = float(boss.get("hp", 500.0))
+				b.hp = b.max_hp
+				wave_to_spawn = 3
+				enemies_left = 3
+				wave_timer = 4.0
+				_say(str(boss.get("say", "BOSS")), 4.0)
+			else:
+				wave_to_spawn = int(waves[wave - 1].get("count", 3))
+				enemies_left = wave_to_spawn
+				wave_timer = 4.0
+				_say(str(waves[wave - 1].get("say", "WAVE %d" % wave)), 4.0)
+		return
+	var alive := soldiers.size() - 1
+	wave_timer -= delta
+	if wave_to_spawn > 0 and alive < mini(2 + wave / 2, 6) and wave_timer <= 3.2:
+		wave_timer = 4.0
+		_spawn_enemy(false)
+		wave_to_spawn -= 1
+
 func _update_survival(delta: float) -> void:
 	var player := me()
 	if lives <= 0 and not player.alive:
@@ -1849,6 +1899,8 @@ func _spawn_enemy(boss: bool) -> void:
 	var s := _add_soldier({"id": _next_bot_id, "name": "HEAVY" if boss else Data.BOT_NAMES.pick_random(), "team": 1, "hero": randi() % Data.HEROES.size(), "look": ENEMY_LOOKS.pick_random(), "bot": true})
 	_next_bot_id -= 1
 	s.boss = boss
+	if not story.is_empty() and not boss:
+		s.name = "IRON CHOIR"
 	s.max_hp = 260.0 + wave * 15.0 if boss else 40.0 + wave * 6.0
 	s.hp = s.max_hp
 	if boss:

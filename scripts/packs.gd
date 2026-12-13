@@ -133,5 +133,5 @@ static func map_from_json(j: Variant, pack_id := "") -> Dictionary:
 		"sky": [Color(str(sky[0])), Color(str(sky[1]))],
 		"ridge": _col(j.get("ridge"), Color("#3a2a5c")), "rock": _col(j.get("rock"), Color("#4a3b6a")), "top": _col(j.get("top"), Color("#b79cff")),
 		"solids": solids, "spawns": spawns, "pickups": pickups,
-		"theme": clampi(int(j.get("theme", 4)), 0, 8), "pack": pack_id,
+		"theme": clampi(int(j.get("theme", 4)), 0, 8), "pack": pack_id, "hidden": bool(j.get("hidden", false)),
 	}

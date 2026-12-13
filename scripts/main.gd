@@ -10,8 +10,9 @@ const Wardrobe := preload("res://scripts/wardrobe.gd")
 const LobbyAnim := preload("res://scripts/lobby_anim.gd")
 const Screens := preload("res://scripts/screens.gd")
 const Packs := preload("res://scripts/packs.gd")
+const Story := preload("res://scripts/story.gd")
 
-const VERSION := "5.9"
+const VERSION := "6.0"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -132,6 +133,7 @@ var hosting := false
 var fill_bots := true
 var status := ""
 var last_address := ""
+var story_level := 1
 var last_br_squad := 1 # 1 solo, 2 duo, 4 squad
 var last_br_map := Data.ROYALE_MAP # the battle royale map picked last, for PLAY AGAIN
 var _roster_box: HBoxContainer
@@ -337,12 +339,12 @@ func _column(parent: Node) -> VBoxContainer:
 func _real_map(n: int) -> int:
 	var list: Array = []
 	for i in range(Data.MAPS.size()):
-		if not Data.MAPS[i].get("royale", false):
+		if not Data.MAPS[i].get("royale", false) and not Data.MAPS[i].get("hidden", false):
 			list.append(i)
 	return list[clampi(n, 0, list.size() - 1)]
 
 func _map_names() -> Array:
-	return Data.MAPS.filter(func(m): return not m.get("royale", false)).map(func(m): return m.name)
+	return Data.MAPS.filter(func(m): return not m.get("royale", false) and not m.get("hidden", false)).map(func(m): return m.name)
 
 # ---------------------------------------------------------------- names and heroes
 
@@ -575,6 +577,7 @@ func _weapons_button() -> void:
 	b.pressed.connect(show_weapons.bind(show_home))
 	screen.add_child(b)
 	_cloud_button()
+	_story_button()
 
 ## A round cloud button under the weapons button opens the DOWNLOADS screen.
 func _cloud_button() -> void:
@@ -603,6 +606,70 @@ func _cloud_button() -> void:
 	b.add_child(icon)
 	b.pressed.connect(show_downloads.bind(show_home))
 	screen.add_child(b)
+
+## Round book button under the cloud button: opens the story, or the downloads if the story is not installed yet.
+func _story_button() -> void:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	for state in ["normal", "hover", "pressed"]:
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#2a1b2e") if state != "hover" else Color("#3d2742")
+		st.set_corner_radius_all(42)
+		st.set_border_width_all(4)
+		st.border_color = Color("#ff8a4c") if state != "pressed" else Color("#ffd23f")
+		b.add_theme_stylebox_override(state, st)
+	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	b.offset_left = 14
+	b.offset_right = 98
+	b.offset_top = 190
+	b.offset_bottom = 274
+	var icon := TextureRect.new()
+	icon.texture = Art.svg("story_icon", 64, 56, '<path d="M8 12 Q20 6 32 14 Q44 6 56 12 L56 46 Q44 40 32 48 Q20 40 8 46Z" fill="#f6e7c1" stroke="#14161c" stroke-width="2.5"/><path d="M32 14 L32 48" stroke="#14161c" stroke-width="2.5"/><path d="M36 24 L50 22 M36 31 L50 29 M36 38 L50 36" stroke="#b5651d" stroke-width="2.5"/><path d="M14 24 L28 26 M14 31 L28 33" stroke="#b5651d" stroke-width="2.5"/>')
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 12
+	icon.offset_right = -12
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(icon)
+	b.pressed.connect(open_story)
+	screen.add_child(b)
+
+func open_story() -> void:
+	if Story.installed():
+		start_story(1, true)
+	else:
+		show_downloads(show_home)
+
+func start_story(n: int, intro: bool) -> void:
+	var level := Story.load_level(n)
+	var idx := Story.map_index(level)
+	if level.is_empty() or idx < 0:
+		show_downloads(show_home)
+		return
+	story_level = n
+	_leave_network("", false)
+	sfx.story_stream = Story.music()
+	var cfg := {"mode": Data.SURVIVAL, "map": idx, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": [_entry(1, profile, 0)], "story": level}
+	var go := func() -> void:
+		_begin(cfg)
+		sfx.play_music("story")
+		game._say(str(level.get("title", "")), 3.0)
+	if intro:
+		_play_cutscene(level, "intro", go)
+	else:
+		go.call()
+
+func _play_cutscene(level: Dictionary, key: String, done: Callable) -> void:
+	_new_screen("story_scene")
+	sfx.story_stream = Story.music()
+	sfx.play_music("story")
+	var scene := Story.Cutscene.new()
+	scene.beats = level.get(key, [])
+	scene.cast = Story.build_cast(level, profile)
+	scene.me_name = str(profile.name)
+	ui.add_child(scene)
+	scene.finished.connect(done)
 
 ## Extra content (new maps and other big files) that players download when they want it.
 func show_downloads(back: Callable) -> void:
@@ -866,16 +933,29 @@ func _on_match_ended(result: Dictionary) -> void:
 	profile.xp += result.kills * 10
 	if result.mode == Data.ROYALE:
 		profile.xp += maxi(0, 31 - result.place) * 3
-	if result.mode == Data.SURVIVAL:
+	if result.mode == Data.SURVIVAL and result.get("story", {}).is_empty():
 		profile.xp += result.wave * 15
 		profile.best_wave = maxi(profile.best_wave, result.wave)
 	_save_profile()
 	game.paused = false
 	hud.visible = false
+	if result.get("story_win", false):
+		profile.xp += 100
+		_save_profile()
+		_play_cutscene(result.story, "outro", func() -> void: _results_screen(result))
+		return
+	_results_screen(result)
+
+func _results_screen(result: Dictionary) -> void:
 	var root := _new_screen("results", true)
 	root.alignment = BoxContainer.ALIGNMENT_CENTER
 	_label(root, result.title, 40, Color("#ffd76a"))
-	if result.mode == Data.SURVIVAL:
+	if result.get("story_win", false):
+		var done_note := _label(root, str(result.story.get("complete_text", "")), 18, Color("#dbe3ee"))
+		done_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif result.mode == Data.SURVIVAL and not result.get("story", {}).is_empty():
+		_label(root, "The fortress holds. Try again.", 18)
+	elif result.mode == Data.SURVIVAL:
 		_label(root, "Best wave: %d" % profile.best_wave, 20)
 	elif result.mode == Data.TEAM:
 		_label(root, "BLUE %d  -  %d RED" % [result.teams[0], result.teams[1]], 22)
@@ -897,7 +977,9 @@ func _on_match_ended(result: Dictionary) -> void:
 		_button(row, "PLAY AGAIN", func():
 			var mode: int = result.mode
 			_end_game()
-			if mode == Data.ROYALE:
+			if not result.get("story", {}).is_empty():
+				start_story(story_level, false)
+			elif mode == Data.ROYALE:
 				start_solo_royale(last_br_map)
 			else:
 				start_solo(mode)

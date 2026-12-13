@@ -12,6 +12,7 @@ var lobby_choice := "menu":
 		_update_music()
 
 var enabled := true
+var story_stream: AudioStream # the story pack's own music, set once it is downloaded
 var music_enabled := true:
 	set(value):
 		music_enabled = value
@@ -72,6 +73,11 @@ func play_music(name: String) -> void:
 
 func _update_music() -> void:
 	if _music == null:
+		return
+	if track == "story" and story_stream != null and music_enabled:
+		if _music.stream != story_stream or not _music.playing:
+			_music.stream = story_stream
+			_music.play()
 		return
 	if not music_enabled or not TRACKS.has(track):
 		_music.stop()

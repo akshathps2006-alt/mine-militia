@@ -1,0 +1,42 @@
+{
+"title":"LEVEL 1  •  THE OUTER GATE",
+"map":"THE OUTER GATE",
+"complete_text":"THE OUTER GATE IS OPEN.  Level 2 is coming in a future update.",
+"waves":[
+ {"count":3,"say":"ORI: Contacts on the wall! Hold the gate!"},
+ {"count":4,"say":"LUKE: They keep coming... and they're wearing OUR colours?!"},
+ {"count":5,"say":"AVA: Anyone else notice they salute before they shoot?"}
+],
+"boss":{"name":"WARDEN KAEL","hp":560,"say":"WARDEN KAEL: ...Again. You came back. Again."},
+"cast":{
+ "HALE":{"name":"COMMANDER HALE","hero":"TITAN","tint":"#7d8696","look":{"beard":1,"glasses":1}},
+ "KAEL":{"name":"WARDEN KAEL","hero":"VIPER","tint":"#8a2b2b","look":{"mask":1}},
+ "KAEL2":{"name":"WARDEN KAEL","hero":"VIPER","tint":"#8a2b2b","look":{"mask":0}}
+},
+"intro":[
+ {"bg":"night","title":"MINE MILITIA","sub":"THE ENDLESS FORTRESS","auto":4.0,"fade":true},
+ {"bg":"night","text":"Three nights ago, a fortress rose out of the clouds above the Mine Fields.","who":"","fade":true},
+ {"bg":"night","text":"Nobody built it. Nobody saw it arrive. And every time someone attacked it... it grew another floor.","who":""},
+ {"bg":"night","text":"They called it the ENDLESS FORTRESS. Only one team was ever brave enough to try.","who":"","fx":"shake"},
+ {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"HALE","text":"Listen up, Militia. That is the Endless Fortress. Reach the Core at the very top, shut it down, and the sky is ours again.","fade":true},
+ {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"LUKE","text":"Endless fortress. Great. I love a staircase that never ends. Said nobody, ever."},
+ {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"AVA","text":"Fine. But if I break a nail in there, somebody is paying for it."},
+ {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"ORI","text":"Stay sharp. The Outer Gate is the only way in, and it is guarded."},
+ {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"HALE","text":"The guards are called the Iron Choir. They do not talk. They do not retreat. Do not hesitate, {me}."},
+ {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"ME","text":"Understood, Commander. Squad, jetpacks on. We drop on my mark."},
+ {"bg":"ship","chars":[{"id":"ME","x":0.5}],"who":"","text":"DROP IN 3... 2... 1...","fx":"flash"},
+ {"bg":"gate","chars":[{"id":"ME","x":0.3,"weapon":1},{"id":"ORI","x":0.45,"weapon":1},{"id":"LUKE","x":0.58,"weapon":1},{"id":"AVA","x":0.7,"weapon":1}],"who":"ORI","text":"There is the gate. Breach it. Everything else is behind it.","fx":"shake","fade":true}
+],
+"outro":[
+ {"bg":"gate_broken","chars":[{"id":"KAEL","x":0.7,"flip":true},{"id":"ME","x":0.3,"weapon":1},{"id":"ORI","x":0.15,"weapon":1}],"who":"","text":"The Warden falls to one knee. His mask cracks in half.","fx":"shake","fade":true},
+ {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15}],"who":"KAEL2","text":"A hundred and... first. A hundred and first time. You never remember."},
+ {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15}],"who":"ME","text":"Remember what? We have never been here before."},
+ {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15},{"id":"LUKE","x":0.05}],"who":"KAEL2","text":"The gate always opens, soldier. That is what it WANTS. Look at my arm."},
+ {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15},{"id":"LUKE","x":0.05}],"who":"ORI","text":"That patch... SQUAD SEVEN. That is OUR badge. That is the Militia badge!"},
+ {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15},{"id":"LUKE","x":0.05}],"who":"LUKE","text":"Wait. If the Iron Choir wear our colours... who exactly have we been shooting?"},
+ {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15},{"id":"LUKE","x":0.05}],"who":"KAEL2","text":"Ask the one who sent you. Ask HIM why the fortress never ends.","fx":"shake"},
+ {"bg":"gate_broken","chars":[{"id":"ME","x":0.4},{"id":"ORI","x":0.25},{"id":"LUKE","x":0.12},{"id":"AVA","x":0.55}],"who":"HALE","text":"[radio crackle]  Good work, Militia. The gate is open. Right on schedule.","fx":"flash"},
+ {"bg":"gate_broken","chars":[{"id":"ME","x":0.4},{"id":"ORI","x":0.25},{"id":"LUKE","x":0.12},{"id":"AVA","x":0.55}],"who":"LUKE","text":"...Schedule?"},
+ {"bg":"black","title":"LEVEL 1 COMPLETE","sub":"THE OUTER GATE","auto":4.5,"fade":true}
+]
+}
