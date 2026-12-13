@@ -127,11 +127,6 @@ func _run() -> void:
 	run_for(4.0)
 	check(foe.hp < 100.0, "the orange blast hurts everyone within 20 m (hp %.0f)" % foe.hp)
 	check(game.sg_balls.is_empty() and me.sg_stage == 0, "orange is spent, back to red")
-	# passive: bullets slow near him
-	game.bullets.clear()
-	game.bullets.append({"pos": me.pos + Vector2(120, 0), "vel": Vector2(-1200, 0), "owner": -1, "weapon": Data.PISTOL, "life": 1.0})
-	game._update_bullets(STEP)
-	check(game.bullets.size() == 0 or absf(game.bullets[0].vel.x) < 1100.0, "bullets slow down near SG")
 	print("guns done, %d failures" % failures)
 	quit(1 if failures > 0 else 0)
 

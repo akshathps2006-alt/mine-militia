@@ -10,6 +10,5 @@ New hero SG (white hair, blindfold, dark uniform), power LIMITLESS, cooldown 27 
 - RED: a red ball that repels (and slightly hurts) whoever it hits.
 - YELLOW: next use throws a yellow ball about 10 m that becomes a golden black hole pulling players in.
 - SUPREME ORANGE: if you have not used the power for 60 s, the next one is an orange ball that passes through blocks, buildings, trees and grass, repels everyone near its path, then blasts a 20 m radius for heavy damage.
-- Passive INFINITY: bullets slow to a crawl when they come close to him.
 - Lobby animation: yellow and red balls merge into orange, then a T-pose.
 - Wardrobe gets a BLINDFOLD glasses option.

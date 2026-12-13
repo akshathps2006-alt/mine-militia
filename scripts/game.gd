@@ -1311,13 +1311,9 @@ func _update_zones(delta: float) -> void:
 # ---------------------------------------------------------------- projectiles
 
 func _update_bullets(delta: float) -> void:
-	var guards: Array = soldiers.values().filter(func(o: Soldier): return o.alive and o.hero == Data.SG and not o.aboard)
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
 		b.life -= delta
-		for g: Soldier in guards: # SG's passive: bullets slow to a crawl close to him
-			if g.id != b.owner and g.pos.distance_to(b.pos) < Data.SG_INFINITY and b.weapon != Data.ROCKET:
-				b.vel = b.vel.normalized() * maxf(b.vel.length() * 0.86, 150.0)
 		var step: Vector2 = b.vel * delta
 		var parts := int(step.length() / 12.0) + 1
 		var dead: bool = b.life <= 0.0
@@ -2538,9 +2534,8 @@ func _draw_actors() -> void:
 			c.draw_circle(centre, 45.0, Color(0.45, 0.85, 1.0, 0.14))
 			c.draw_arc(centre, 45.0, 0.0, TAU, 40, Color(0.6, 0.93, 1.0, 0.85), 3.0, true)
 			c.draw_arc(centre, 38.0, clock * 3.0, clock * 3.0 + 1.4, 12, Color(1, 1, 1, 0.6), 3.0, true)
-		if s.alive and not s.hidden() and s.hero == Data.SG: # a faint shimmer: bullets slow down in here
+		if s.alive and not s.hidden() and s.hero == Data.SG:
 			var inf := s.pos + Vector2(0, -8)
-			c.draw_arc(inf, Data.SG_INFINITY, 0.0, TAU, 48, Color(0.5, 0.75, 1.0, 0.16 + 0.05 * sin(clock * 3.0)), 3.0, true)
 			if s.sg_stage == 2: # the supreme orange is ready
 				c.draw_arc(inf, 52.0, clock * 2.0, clock * 2.0 + 4.2, 24, Color(1.0, 0.6, 0.15, 0.9), 3.0, true)
 		if s.alive and not s.hidden() and s.absorb > 0.0: # Rish: a ring of green flame

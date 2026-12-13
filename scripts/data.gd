@@ -75,7 +75,6 @@ const SG_ORANGE_RANGE := 1500.0
 const SG_ORANGE_REPEL := 190.0 # everyone this close to the orange ball is thrown away from it
 const SG_ORANGE_RADIUS := 1000.0 # about 20 m
 const SG_ORANGE_DAMAGE := 90.0
-const SG_INFINITY := 130.0 # passive: bullets slow to a crawl this close to him
 
 # Ava throws a bottle of alcohol that bursts into a pool of fire.
 const AVA_FLAME_TIME := 7.0
@@ -151,7 +150,7 @@ const HEROES := [
 	{"name": "G-ON", "ability": "SHOCK", "desc": "Hit: no jetpack and -1 HP/s for 5s", "color": Color("#f5d21f"), "cooldown": 40.0},
 	{"name": "AVA", "ability": "ALCOHOLIC BLAST", "desc": "Throw alcohol: 7s of flame on the ground", "color": Color("#f08a24"), "cooldown": 45.0},
 	{"name": "RISH", "ability": "GREEN LIFE", "desc": "3s: half the damage you take heals you instead", "color": Color("#5fd88a"), "cooldown": 30.0},
-	{"name": "SG", "ability": "LIMITLESS", "desc": "Red repels, yellow pulls. Unused for 60s: SUPREME ORANGE. Passive: bullets slow near him", "color": Color("#58a8ff"), "cooldown": 27.0},
+	{"name": "SG", "ability": "LIMITLESS", "desc": "Red repels, yellow pulls. Unused for 60s: SUPREME ORANGE", "color": Color("#58a8ff"), "cooldown": 27.0},
 ]
 
 const DIFFICULTY := [
