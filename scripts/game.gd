@@ -31,7 +31,11 @@ class Soldier:
 	var vel := Vector2.ZERO
 	var aim := Vector2.RIGHT
 	var hp := 100.0
-	var dual := false # holding two pistols
+	var dual := false # holding two of the gun named by dual_w
+	var dual_w := -1
+	var sg_stage := 0 # SG: 0 red, 1 yellow, 2 supreme orange
+	var sg_idle := 0.0 # seconds since SG last used his power
+	var knock := Vector2.ZERO # velocity of a shove from a power
 	var max_hp := 100.0
 	var fuel := 100.0
 	var alive := true
@@ -39,7 +43,7 @@ class Soldier:
 	var jetting := false
 	var slots: Array[int] = [1, 0]
 	var slot := 0
-	var mags: Array[int] = [12, 30, 6, 5, 2, 5, 140, 160]
+	var mags: Array[int] = [12, 30, 6, 5, 2, 5, 140, 160, 8, 150, 8, 25, 30, 7]
 	var grenades := 3
 	var smokes := 0
 	var holes := 0
@@ -183,6 +187,7 @@ var bullets: Array[Dictionary] = []
 var grenades: Array[Dictionary] = []
 var zones: Array[Dictionary] = [] # smoke clouds and black holes
 var orbs: Array[Dictionary] = [] # G-ON shock balls
+var sg_balls: Array[Dictionary] = [] # SG red, yellow and orange energy balls
 var pickups: Array[Dictionary] = []
 var fx: Array[Dictionary] = []
 var feed: Array[Dictionary] = []
@@ -255,6 +260,7 @@ func start(cfg: Dictionary) -> void:
 	grenades.clear()
 	zones.clear()
 	orbs.clear()
+	sg_balls.clear()
 	fx.clear()
 	feed.clear()
 	pickups.clear()
@@ -436,6 +442,7 @@ func _process(delta: float) -> void:
 	_update_grenades(delta)
 	_update_zones(delta)
 	_update_orbs(delta)
+	_update_sg(delta)
 	if is_authority() and not over:
 		_update_effects(delta)
 	_update_fx(delta)
@@ -469,6 +476,15 @@ func _tick_timers(s: Soldier, delta: float) -> void:
 	s.ring = maxf(0.0, s.ring - delta)
 	s.vanish = maxf(0.0, s.vanish - delta)
 	s.shock = maxf(0.0, s.shock - delta)
+	if s.hero == Data.SG:
+		s.sg_idle += delta
+		if s.sg_idle >= Data.SG_IDLE:
+			s.sg_stage = 2
+	if s.knock.length_squared() > 25.0:
+		_push(s, s.knock * delta)
+		s.knock *= pow(0.03, delta)
+	else:
+		s.knock = Vector2.ZERO
 	if s.reload > 0.0:
 		s.reload = maxf(0.0, s.reload - delta)
 		if s.reload == 0.0:
@@ -742,14 +758,14 @@ func try_fire(s: Soldier) -> void:
 	var data: Dictionary = Data.WEAPONS[w]
 	s.mags[w] -= 1
 	s.protect = 0.0
-	s.fire_cd = data.delay * (0.65 if s.boost > 0.0 else 1.0) * (1.15 if w == Data.PISTOL and s.dual else 1.0)
+	s.fire_cd = data.delay * (0.65 if s.boost > 0.0 else 1.0) * (1.15 if is_dual(s, w) else 1.0)
 	if s.bot:
 		s.fire_cd *= _diff(s).fire_scale
 	var origin := s.pos + Vector2(0, -6)
 	var seed_value := randi()
 	_spawn_shot(s.id, origin, s.aim, w, seed_value)
 	if s.id == my_id:
-		shake = maxf(shake, 6.0 if w in [Data.SHOTGUN, Data.SNIPER, Data.ROCKET, Data.AWM] else (0.0 if Data.WEAPONS[w].has("stream") else 2.0))
+		shake = maxf(shake, 6.0 if w in [Data.SHOTGUN, Data.SNIPER, Data.ROCKET, Data.AWM, Data.SPAS, Data.DEAGLE] else (0.0 if Data.WEAPONS[w].has("stream") else 2.0))
 	if online:
 		if multiplayer.is_server():
 			net_shot.rpc(s.id, origin, s.aim, w, seed_value)
@@ -769,16 +785,16 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 	if data.has("stream"):
 		_spawn_stream(owner_id, origin, dir, w)
 		return
-	var twin: bool = w == Data.PISTOL and soldiers.has(owner_id) and soldiers[owner_id].dual
+	var twin: bool = soldiers.has(owner_id) and is_dual(soldiers[owner_id], w)
 	for i in range(data.pellets):
 		var d := dir.rotated(rng.randf_range(-data.spread, data.spread))
-		bullets.append({"pos": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN else 1.6})
+		bullets.append({"pos": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN or w == Data.SPAS else 1.6})
 		if twin: # the second pistol fires beside the first
 			var d2 := dir.rotated(rng.randf_range(-data.spread, data.spread))
 			bullets.append({"pos": origin + d2 * 14.0 + dir.orthogonal() * 9.0, "vel": d2 * data.speed, "owner": owner_id, "weapon": w, "life": 1.6})
-	_fx("flash", muzzle, dir, 0.08, data.color, 30.0 if w >= Data.SHOTGUN else 19.0)
+	_fx("flash", muzzle, dir, 0.08, data.color, 19.0 if w in [Data.PISTOL, Data.ASSAULT, Data.UZI, Data.MP5] else 30.0)
 	_fx("smoke", muzzle, dir * 60.0, 0.3, Color(0.9, 0.9, 0.9, 0.35), 6.0)
-	if w != Data.ROCKET:
+	if w != Data.ROCKET and w != Data.ARC:
 		_fx("casing", origin + dir * 8.0, Vector2(-signf(dir.x) * randf_range(60, 130), randf_range(-220, -140)), 0.8, Color("#e8b84a"), 3.0)
 	_sound("shot%d" % w, origin)
 
@@ -1045,11 +1061,107 @@ func _apply_power(s: Soldier, origin: Vector2, dir: Vector2) -> void:
 		Data.GON: orbs.append({"pos": origin + dir * 24.0, "vel": dir * 850.0, "owner": s.id, "life": 1.1})
 		Data.AVA: _throw_alcohol(s, origin, dir)
 		Data.RISH: s.absorb = Data.RISH_TIME
+		Data.SG:
+			var kind := s.sg_stage
+			var speed: float = [Data.SG_RED_SPEED, Data.SG_YELLOW_SPEED, Data.SG_ORANGE_SPEED][kind]
+			sg_balls.append({"pos": origin + dir * 30.0, "vel": dir * speed, "owner": s.id, "kind": kind, "dist": 0.0})
+			s.sg_idle = 0.0
+			s.sg_stage = 1 if kind == 0 else 0
 	_fx("ring", s.pos, Vector2.ZERO, 0.35, Data.HEROES[s.hero].color, 60.0)
 	if s.hero in [Data.WU, Data.INVI]:
 		for i in range(10):
 			_fx("smoke", s.pos, Vector2.from_angle(randf() * TAU) * randf_range(30, 120), 0.5, Color(0.9, 0.95, 0.9, 0.7), 16.0)
 	_sound("power", s.pos)
+
+## What the power button says for this soldier (SG changes between three powers).
+func power_label(s: Soldier) -> String:
+	if s.hero == Data.SG:
+		return ["RED", "YELLOW", "SUPREME"][s.sg_stage]
+	return Data.HEROES[s.hero].ability
+
+## Shove a soldier. Each player's own device moves them, bots move on the host.
+func _knock(s: Soldier, v: Vector2) -> void:
+	if not online or s.id == my_id or (s.bot and is_authority()):
+		s.knock = v
+
+## SG's energy balls. Red and yellow stop on walls; the supreme orange ball goes through everything.
+func _update_sg(delta: float) -> void:
+	for i in range(sg_balls.size() - 1, -1, -1):
+		var b: Dictionary = sg_balls[i]
+		var shooter: Soldier = soldiers.get(b.owner)
+		var limit: float = [Data.SG_RED_RANGE, Data.SG_YELLOW_RANGE, Data.SG_ORANGE_RANGE][b.kind]
+		var step: Vector2 = b.vel * delta
+		var done := false
+		for part in range(4):
+			b.pos += step * 0.25
+			b.dist += step.length() * 0.25
+			if b.pos.x < 0.0 or b.pos.x > world.x or b.pos.y < 0.0 or b.pos.y > world.y or b.dist >= limit:
+				done = true
+			elif b.kind != 2 and solid_at(b.pos):
+				done = true
+			for s: Soldier in soldiers.values():
+				if not s.alive or s.aboard or s.id == b.owner or (shooter != null and not enemies(shooter, s)):
+					continue
+				var d: float = s.pos.distance_to(b.pos)
+				if b.kind != 2 and d < 38.0:
+					done = true
+				elif b.kind == 2 and d < Data.SG_ORANGE_REPEL: # thrown out of its way
+					var away: Vector2 = (s.pos - b.pos).normalized() if d > 1.0 else Vector2.UP
+					_knock(s, away * 1500.0 + Vector2(0, -250))
+			if done:
+				break
+		var colour: Color = [Color("#ff3b30"), Color("#ffd23f"), Color("#ff8a1f")][b.kind]
+		_fx("spark", b.pos, Vector2.from_angle(randf() * TAU) * randf_range(60, 200), 0.3, colour, 3.0)
+		if b.kind == 2 and randf() < 0.6:
+			_fx("fire", b.pos + Vector2.from_angle(randf() * TAU) * 20.0, Vector2.from_angle(randf() * TAU) * 120.0, 0.35, Color("#ff9a2e"), 22.0)
+		if done:
+			_sg_burst(b)
+			sg_balls.remove_at(i)
+
+func _sg_burst(b: Dictionary) -> void:
+	var shooter: Soldier = soldiers.get(b.owner)
+	var mine := me()
+	if b.kind == 0: # red: push everyone close away
+		_fx("ring", b.pos, Vector2.ZERO, 0.4, Color("#ff3b30"), Data.SG_RED_RADIUS)
+		_fx("flash", b.pos, Vector2.ZERO, 0.2, Color("#ff8a7a"), 120.0)
+		_spark(b.pos, Color("#ff5a4a"), 16)
+		_sound("boom", b.pos)
+		for s: Soldier in soldiers.values():
+			var d := s.pos.distance_to(b.pos)
+			if not s.alive or s.aboard or s.id == b.owner or d > Data.SG_RED_RADIUS or (shooter != null and not enemies(shooter, s)):
+				continue
+			var away: Vector2 = (s.pos - b.pos).normalized() if d > 1.0 else Vector2.UP
+			_knock(s, away * 2000.0 + Vector2(0, -350))
+			if is_authority():
+				damage_soldier(s, Data.SG_RED_DAMAGE, b.owner, "RED")
+	elif b.kind == 1: # yellow: a pulling black hole
+		_fx("ring", b.pos, Vector2.ZERO, 0.3, Color("#ffd23f"), 120.0)
+		if is_authority():
+			if online:
+				net_zone.rpc(Data.HOLE, b.pos, b.owner)
+			net_zone(Data.HOLE, b.pos, b.owner)
+	else: # supreme orange: a huge blast
+		_sound("boom", b.pos)
+		for k in range(3):
+			_fx("ring", b.pos, Vector2.ZERO, 0.35 + k * 0.18, Color("#ffa23a"), Data.SG_ORANGE_RADIUS * (0.45 + k * 0.28))
+		_fx("flash", b.pos, Vector2.ZERO, 0.35, Color("#ffe0a0"), 420.0)
+		for k in range(28):
+			var out := Vector2.from_angle(randf() * TAU) * randf_range(80, 700)
+			_fx("fire", b.pos + out * 0.1, out, randf_range(0.4, 0.9), Color("#ff9a2e"), randf_range(26, 60))
+		_spark(b.pos, Color("#ffcf6b"), 30)
+		if mine != null:
+			shake = maxf(shake, 22.0 * clampf(1.2 - mine.pos.distance_to(b.pos) / 1400.0, 0.0, 1.0))
+		for s: Soldier in soldiers.values():
+			var d := s.pos.distance_to(b.pos)
+			if not s.alive or s.aboard or s.id == b.owner or d > Data.SG_ORANGE_RADIUS or (shooter != null and not enemies(shooter, s)):
+				continue
+			var away: Vector2 = (s.pos - b.pos).normalized() if d > 1.0 else Vector2.UP
+			_knock(s, away * (2400.0 - 1200.0 * d / Data.SG_ORANGE_RADIUS) + Vector2(0, -300))
+			if is_authority():
+				var scale := 1.0
+				if shooter != null and shooter.bot:
+					scale = _diff(shooter).damage_scale
+				damage_soldier(s, lerpf(Data.SG_ORANGE_DAMAGE, Data.SG_ORANGE_DAMAGE * 0.35, d / Data.SG_ORANGE_RADIUS) * scale, b.owner, "SUPREME ORANGE")
 
 ## G-ON's shock ball. Only the authority decides whether it hit.
 func _update_orbs(delta: float) -> void:
@@ -1199,9 +1311,13 @@ func _update_zones(delta: float) -> void:
 # ---------------------------------------------------------------- projectiles
 
 func _update_bullets(delta: float) -> void:
+	var guards: Array = soldiers.values().filter(func(o: Soldier): return o.alive and o.hero == Data.SG and not o.aboard)
 	for i in range(bullets.size() - 1, -1, -1):
 		var b: Dictionary = bullets[i]
 		b.life -= delta
+		for g: Soldier in guards: # SG's passive: bullets slow to a crawl close to him
+			if g.id != b.owner and g.pos.distance_to(b.pos) < Data.SG_INFINITY and b.weapon != Data.ROCKET:
+				b.vel = b.vel.normalized() * maxf(b.vel.length() * 0.86, 150.0)
 		var step: Vector2 = b.vel * delta
 		var parts := int(step.length() / 12.0) + 1
 		var dead: bool = b.life <= 0.0
@@ -1523,7 +1639,7 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 	_spark(s.pos, Color("#ffcf5c"), 14)
 	var look := _look(s)
 	var shoe := Art.boot(s.look.shoes, s.look.skin)
-	var parts := [(Art.rish_head() if s.hero == Data.RISH else Art.cat_head()) if s.hero == Data.AVA or s.hero == Data.RISH else Art.head(look[0], look[1], s.look), Art.torso(look[0], look[1], s.look.outfit, s.look.skin), Art.pack(), shoe, shoe, Art.gun_texture(s.weapon())]
+	var parts := [(Art.rish_head() if s.hero == Data.RISH else Art.cat_head()) if s.hero == Data.AVA or s.hero == Data.RISH else Art.head(look[0], look[1], Art.cat_look(s.look, s.hero)), Art.torso(look[0], look[1], s.look.outfit, s.look.skin), Art.pack(), shoe, shoe, Art.gun_texture(s.weapon())]
 	for i in range(parts.size()):
 		_fx("part", s.pos + Vector2(0, -18 + i * 6), Vector2(randf_range(-190, 190), randf_range(-480, -200)), 1.4, Color.WHITE, randf_range(-11, 11))
 		fx[-1].tex = parts[i]
@@ -1693,6 +1809,7 @@ func net_spawn(id: int, at: Vector2, life: int) -> void:
 	s.slots = [Data.ASSAULT, Data.PISTOL]
 	s.slot = 0
 	s.dual = false
+	s.dual_w = -1
 	for w in range(Data.WEAPONS.size()):
 		s.mags[w] = Data.WEAPONS[w].mag
 
@@ -1746,9 +1863,13 @@ func _spawn_enemy(boss: bool) -> void:
 
 var _grounded: Array = []
 
-## Magazine size: two pistols hold twice as much.
+## True when the soldier holds two of weapon w.
+func is_dual(s: Soldier, w: int) -> bool:
+	return s.dual and s.dual_w == w
+
+## Magazine size: two guns of one kind hold twice as much.
 func mag_max(s: Soldier, w: int) -> int:
-	return Data.WEAPONS[w].mag * (2 if w == Data.PISTOL and s.dual else 1)
+	return Data.WEAPONS[w].mag * (2 if is_dual(s, w) else 1)
 
 var _pick_acc := 0.0
 var _pick_tick := 0
@@ -1795,8 +1916,8 @@ func _auto_takes(s: Soldier, kind: Variant) -> bool:
 			"ice": return s.extras[3] < 2
 		return s.grenades < 5
 	if s.slots.has(kind):
-		if kind == Data.PISTOL: # a spare pistol: bots pair up at once, players press DUAL
-			return s.mags[kind] < mag_max(s, kind) if s.dual else s.bot
+		if kind in Data.DUALABLE: # a spare copy: bots pair up at once, players press DUAL
+			return s.mags[kind] < mag_max(s, kind) if is_dual(s, kind) else s.bot
 		return s.mags[kind] < Data.WEAPONS[kind].mag
 	return s.slots.has(Data.PISTOL)
 
@@ -1822,15 +1943,16 @@ func net_taken(index: int, id: int) -> void:
 			"ice": s.extras[3] = mini(2, s.extras[3] + 1)
 			_: s.grenades = mini(5, s.grenades + 2)
 	else:
-		if kind == Data.PISTOL and s.slots.has(Data.PISTOL):
-			s.dual = true # a second pistol: one in each hand
-			s.slot = s.slots.find(Data.PISTOL)
+		if kind in Data.DUALABLE and s.slots.has(kind):
+			s.dual = true # a second copy: one in each hand
+			s.dual_w = kind
+			s.slot = s.slots.find(kind)
 		elif not s.slots.has(kind):
 			var drop := s.slots.find(Data.PISTOL)
 			s.slot = drop if drop >= 0 else s.slot
 			s.slots[s.slot] = kind
 			s.reload = 0.0
-			if drop >= 0:
+			if not s.slots.has(s.dual_w):
 				s.dual = false
 		s.mags[kind] = mag_max(s, kind)
 	if id == my_id:
@@ -1870,7 +1992,7 @@ func swappable_pickup() -> int:
 		return -1
 	for i in range(pickups.size()):
 		var p: Dictionary = pickups[i]
-		if p.timer <= 0.0 and not p.kind is String and (not s.slots.has(p.kind) or (p.kind == Data.PISTOL and not s.dual)) and s.pos.distance_to(p.pos) <= 50.0:
+		if p.timer <= 0.0 and not p.kind is String and (not s.slots.has(p.kind) or (p.kind in Data.DUALABLE and not is_dual(s, p.kind))) and s.pos.distance_to(p.pos) <= 50.0:
 			return i
 	return -1
 
@@ -1921,6 +2043,7 @@ func _bot_power(s: Soldier, target: Soldier, visible_now: bool) -> void:
 		Data.ORI: use = visible_now and near < Data.FLAME_RADIUS
 		Data.GON: use = visible_now and near < 500.0
 		Data.AVA: use = visible_now and near < 560.0 and near > 120.0
+		Data.SG: use = visible_now and near < 650.0
 		Data.RISH: use = s.since_hit < 0.4 and s.hp < s.max_hp * 0.85
 	if use:
 		use_power(s)
@@ -1943,7 +2066,7 @@ func _control_bot(s: Soldier, delta: float) -> void:
 		s.target = _pick_target(s)
 		var t: Soldier = soldiers.get(s.target)
 		if t != null:
-			var keep := 140.0 if s.weapon() == Data.SHOTGUN else 330.0
+			var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS] else 330.0
 			var side := signf(s.pos.x - t.pos.x)
 			s.wander = t.pos + Vector2((side if side != 0.0 else 1.0) * keep + randf_range(-90, 90), randf_range(-110, 20))
 		if mode != Data.SURVIVAL and s.hp < 45.0:
@@ -2327,10 +2450,10 @@ func _draw_actors() -> void:
 			_draw_puff(c, s.pos + Vector2(0, 29), 20.0 * size, Color(0, 0, 0, 0.3))
 		if s.chute:
 			_draw_chute(c, s)
-		if (s.hero == Data.AVA or s.hero == Data.RISH) and s.cat_look.is_empty():
+		if s.hero in [Data.AVA, Data.RISH, Data.SG] and s.cat_look.is_empty():
 			s.cat_look = Art.cat_look(s.look, s.hero)
 		if s.flame <= 0.0: # while on fire ORI is only the burning circle
-			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.cat_look if s.hero == Data.AVA or s.hero == Data.RISH else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir, s.dual and s.weapon() == Data.PISTOL)
+			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.cat_look if s.hero in [Data.AVA, Data.RISH, Data.SG] else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir, is_dual(s, s.weapon()))
 		if s.shock > 0.0:
 			_draw_arcs(c, s.pos + Vector2(0, -8), 34.0 * size, Color("#fff36b"))
 		if s.web > 0.0:
@@ -2388,6 +2511,15 @@ func _draw_actors() -> void:
 				var text := str(int(e.size))
 				c.draw_string_outline(font, e.pos - Vector2(30, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, 6, Color(Art.INK, t))
 				c.draw_string(font, e.pos - Vector2(30, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 60, 19, Color(e.color, minf(1.0, t * 2.0)))
+	for b in sg_balls:
+		var big: float = [13.0, 15.0, 24.0][b.kind]
+		var col: Color = [Color("#ff3b30"), Color("#ffd23f"), Color("#ff8a1f")][b.kind]
+		c.draw_circle(b.pos, big + 4.0, Color(col, 0.35))
+		c.draw_circle(b.pos, big, col)
+		c.draw_circle(b.pos, big * 0.5, Color(1, 1, 0.9))
+		if b.kind == 2:
+			_draw_arcs(c, b.pos, 40.0, Color("#fff0a0"))
+			_draw_arcs(c, b.pos, 30.0, Color("#ff5a1f"))
 	for o in orbs:
 		c.draw_circle(o.pos, 11.0, Color("#2b3a6b"))
 		c.draw_circle(o.pos, 7.0, Color("#fff9b0"))
@@ -2406,6 +2538,11 @@ func _draw_actors() -> void:
 			c.draw_circle(centre, 45.0, Color(0.45, 0.85, 1.0, 0.14))
 			c.draw_arc(centre, 45.0, 0.0, TAU, 40, Color(0.6, 0.93, 1.0, 0.85), 3.0, true)
 			c.draw_arc(centre, 38.0, clock * 3.0, clock * 3.0 + 1.4, 12, Color(1, 1, 1, 0.6), 3.0, true)
+		if s.alive and not s.hidden() and s.hero == Data.SG: # a faint shimmer: bullets slow down in here
+			var inf := s.pos + Vector2(0, -8)
+			c.draw_arc(inf, Data.SG_INFINITY, 0.0, TAU, 48, Color(0.5, 0.75, 1.0, 0.16 + 0.05 * sin(clock * 3.0)), 3.0, true)
+			if s.sg_stage == 2: # the supreme orange is ready
+				c.draw_arc(inf, 52.0, clock * 2.0, clock * 2.0 + 4.2, 24, Color(1.0, 0.6, 0.15, 0.9), 3.0, true)
 		if s.alive and not s.hidden() and s.absorb > 0.0: # Rish: a ring of green flame
 			var mid := s.pos + Vector2(0, -8)
 			c.draw_circle(mid, 46.0, Color(0.3, 0.95, 0.5, 0.13))
@@ -2534,6 +2671,16 @@ func _draw_smoke(c: CanvasItem, z: Dictionary) -> void:
 
 func _draw_hole(c: CanvasItem, z: Dictionary) -> void:
 	var k: float = clampf(minf((z.max - z.life) * 5.0, z.life * 4.0), 0.0, 1.0)
+	var maker: Soldier = soldiers.get(z.owner)
+	if maker != null and maker.hero == Data.SG: # SG's yellow ball pulls like a golden black hole
+		_draw_puff(c, z.pos, 105.0 * k, Color(0.9, 0.6, 0.05, 0.75))
+		for i in range(4):
+			var a := clock * 7.0 + i * TAU / 4.0
+			for n in range(3):
+				c.draw_arc(z.pos, (30.0 + n * 17.0) * k, a - n * 0.7, a - n * 0.7 + 1.1, 14, Color("#ffe27a", 0.95 - n * 0.25), 6.0 - n * 1.4, true)
+		c.draw_circle(z.pos, 26.0 * k, Color("#3a2200"))
+		c.draw_arc(z.pos, 27.0 * k, 0.0, TAU, 40, Color("#fff0b0"), 2.5, true)
+		return
 	_draw_puff(c, z.pos, 105.0 * k, Color(0.25, 0.05, 0.45, 0.75))
 	for i in range(4):
 		var a := clock * 7.0 + i * TAU / 4.0
@@ -2569,6 +2716,9 @@ func _draw_glow() -> void:
 		c.draw_line(beam.from, beam.to, Color(1.0, 0.45, 0.6, 0.95), 5.5, true)
 		c.draw_line(beam.from, beam.to, Color(1, 1, 1, 1), 2.2, true)
 		_draw_puff(c, beam.to, 20.0, Color(1.0, 0.3, 0.45, 0.8))
+	for b in sg_balls:
+		var gc: Color = [Color(1.0, 0.2, 0.15, 0.7), Color(1.0, 0.85, 0.2, 0.7), Color(1.0, 0.5, 0.1, 0.85)][b.kind]
+		_draw_puff(c, b.pos, [60.0, 64.0, 130.0][b.kind], gc)
 	for o in orbs:
 		_draw_puff(c, o.pos, 38.0, Color(1.0, 0.9, 0.2, 0.8))
 	for b in bullets:
@@ -2577,7 +2727,15 @@ func _draw_glow() -> void:
 		if b.weapon == Data.ROCKET:
 			_draw_puff(c, b.pos - dir * 22.0, 22.0, Color(1.0, 0.55, 0.2, 0.85))
 			continue
-		var length := 60.0 if b.weapon == Data.SNIPER or b.weapon == Data.AWM else 28.0
+		if b.weapon == Data.ARC: # a crackling ball of electricity
+			_draw_puff(c, b.pos, 26.0, Color(0.5, 0.9, 1.0, 0.55))
+			_draw_puff(c, b.pos, 11.0, Color(1, 1, 1, 0.95))
+			for k in range(4):
+				var a := randf() * TAU
+				var mid: Vector2 = b.pos + Vector2.from_angle(a) * randf_range(8, 14) + dir.orthogonal() * randf_range(-5, 5)
+				c.draw_polyline(PackedVector2Array([b.pos, mid, b.pos + Vector2.from_angle(a + randf_range(-0.7, 0.7)) * randf_range(16, 26)]), Color(0.7, 0.95, 1.0, 0.9), 2.0)
+			continue
+		var length := 60.0 if b.weapon == Data.SNIPER or b.weapon == Data.AWM else (40.0 if b.weapon == Data.DEAGLE else 28.0)
 		c.draw_polyline_colors(PackedVector2Array([b.pos - dir * length, b.pos]), PackedColorArray([Color(color, 0.0), color]), 4.5)
 		_draw_puff(c, b.pos, 9.0, Color(color, 0.8))
 	for e in fx:
@@ -2598,7 +2756,7 @@ func _draw_glow() -> void:
 
 # ---------------------------------------------------------------- battle royale
 
-const LOOT_TABLE := [[Data.PISTOL, 8], [Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
+const LOOT_TABLE := [[Data.PISTOL, 8], [Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], [Data.ARC, 3], [Data.MINIGUN, 2], [Data.SPAS, 6], [Data.UZI, 8], [Data.MP5, 8], [Data.DEAGLE, 6], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
 
 ## The plane crosses any map in the same 28 seconds, so a bigger map means a faster plane.
 func plane_speed() -> float:
@@ -2827,7 +2985,7 @@ func net_drop_landed(x: float, y: float, uid: int) -> void:
 			drops.remove_at(i)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9000 + uid
-	var guns := [Data.AWM, Data.LASER, Data.FLAMER, Data.ROCKET, Data.SNIPER]
+	var guns := [Data.AWM, Data.LASER, Data.FLAMER, Data.ROCKET, Data.SNIPER, Data.MINIGUN, Data.ARC]
 	guns.shuffle()
 	var kinds: Array = [guns[0], guns[1], "health", ["ice", "web", "spider", "hole"][rng.randi() % 4]]
 	if guns.size() > 2 and rng.randf() < 0.5:
@@ -2938,7 +3096,7 @@ func _royale_target_goal(s: Soldier) -> Vector2:
 			continue
 		var useful := true
 		if p.kind is int:
-			useful = not s.slots.has(p.kind) and (s.slots.has(Data.PISTOL) or p.kind in [Data.AWM, Data.LASER, Data.FLAMER, Data.ROCKET])
+			useful = not s.slots.has(p.kind) and (s.slots.has(Data.PISTOL) or p.kind in [Data.AWM, Data.LASER, Data.FLAMER, Data.ROCKET, Data.MINIGUN, Data.ARC])
 		elif p.kind == "health":
 			useful = s.hp < 90.0
 		if not useful:
@@ -2992,7 +3150,7 @@ func _control_bot_royale(s: Soldier, delta: float) -> void:
 		s.wander = _royale_target_goal(s)
 		var t: Soldier = soldiers.get(s.target)
 		if t != null:
-			var keep := 140.0 if s.weapon() == Data.SHOTGUN else (520.0 if s.weapon() in [Data.SNIPER, Data.AWM] else 330.0)
+			var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS] else (520.0 if s.weapon() in [Data.SNIPER, Data.AWM] else 330.0)
 			var side := signf(s.pos.x - t.pos.x)
 			s.wander = Vector2(t.pos.x + (side if side != 0.0 else 1.0) * keep + randf_range(-90, 90), t.pos.y - 40.0)
 	if s.pos.y + 40.0 > Data.ROYALE_WATER + 40.0 and not s.grounded:

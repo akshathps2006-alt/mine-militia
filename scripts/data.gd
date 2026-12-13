@@ -1,9 +1,9 @@
 extends RefCounted
 ## Static game data: weapons, heroes, difficulty levels and maps.
 
-enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER }
+enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER, ARC, MINIGUN, SPAS, UZI, MP5, DEAGLE }
 enum { DEATHMATCH, TEAM, SURVIVAL, ROYALE }
-enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH }
+enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH, SG }
 enum { FRAG, SMOKE, HOLE, SENSOR, WEB, SPIDER, ICE }
 
 const NADE_NAMES := ["FRAG", "SMOKE", "BLACK HOLE", "SENSOR", "WEB BOMB", "SPIDER", "ICE WALL"]
@@ -46,7 +46,7 @@ const PUNCH_DELAY := 0.55
 const PUNCH_TIME := 0.22
 const REVEAL_TIME := 1.0 # how long attacking gives away your hiding place
 # Highest scope step for each weapon (pistol, assault, shotgun, sniper, rocket).
-const SCOPE_MAX := [3, 4, 4, 7, 6, 7, 4, 5]
+const SCOPE_MAX := [3, 4, 4, 7, 6, 7, 4, 5, 3, 3, 3, 2, 3, 3]
 
 # Vault: lobby music and parachutes the player can pick from.
 const LOBBY_TRACKS := [
@@ -62,6 +62,20 @@ const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL", "BATTLE ROYALE
 # Rish: for a few seconds half of every hit he takes heals him instead of hurting.
 const RISH_TIME := 3.0
 const RISH_SHARE := 0.5
+# SG: red repels, yellow pulls, and after 60 s without the power a supreme orange blast is ready
+const SG_IDLE := 60.0
+const SG_RED_SPEED := 1000.0
+const SG_RED_RANGE := 1400.0
+const SG_RED_RADIUS := 300.0
+const SG_RED_DAMAGE := 14.0
+const SG_YELLOW_SPEED := 700.0
+const SG_YELLOW_RANGE := 520.0 # about 10 m
+const SG_ORANGE_SPEED := 520.0
+const SG_ORANGE_RANGE := 1500.0
+const SG_ORANGE_REPEL := 190.0 # everyone this close to the orange ball is thrown away from it
+const SG_ORANGE_RADIUS := 1000.0 # about 20 m
+const SG_ORANGE_DAMAGE := 90.0
+const SG_INFINITY := 130.0 # passive: bullets slow to a crawl this close to him
 
 # Ava throws a bottle of alcohol that bursts into a pool of fire.
 const AVA_FLAME_TIME := 7.0
@@ -110,7 +124,20 @@ const WEAPONS := [
 	# "stream" weapons hit instantly along a line: 1 flame (hurts most up close), 2 laser (steady beam)
 	{"name": "FLAMER", "damage": 3.0, "delay": 0.05, "speed": 0.0, "mag": 140, "reload": 2.2, "spread": 0.0, "pellets": 1, "len": 30.0, "color": Color("#ff9a2e"), "stream": 1},
 	{"name": "LASER", "damage": 2.0, "delay": 0.05, "speed": 0.0, "mag": 160, "reload": 2.0, "spread": 0.0, "pellets": 1, "len": 34.0, "color": Color("#ff3d6a"), "stream": 2},
+	# ARC GUN: every shot throws 3 electric balls of 15 damage
+	{"name": "ARC GUN", "damage": 15.0, "delay": 0.55, "speed": 1000.0, "mag": 8, "reload": 1.8, "spread": 0.1, "pellets": 3, "len": 30.0, "color": Color("#7fe8ff"), "electric": true},
+	# MINIGUN: the rare heavy machine gun, a wall of bullets
+	{"name": "MINIGUN", "damage": 8.0, "delay": 0.045, "speed": 1400.0, "mag": 150, "reload": 3.4, "spread": 0.07, "pellets": 1, "len": 38.0, "color": Color("#ffc46b"), "rare": true},
+	{"name": "SPAS-12", "damage": 10.0, "delay": 0.45, "speed": 1100.0, "mag": 8, "reload": 2.0, "spread": 0.15, "pellets": 8, "len": 30.0, "color": Color("#ffb066")},
+	{"name": "UZI", "damage": 8.0, "delay": 0.065, "speed": 1250.0, "mag": 25, "reload": 1.1, "spread": 0.09, "pellets": 1, "len": 18.0, "color": Color("#ffe39a")},
+	{"name": "MP5", "damage": 10.0, "delay": 0.085, "speed": 1300.0, "mag": 30, "reload": 1.3, "spread": 0.05, "pellets": 1, "len": 24.0, "color": Color("#ffd9a0")},
+	{"name": "DESERT EAGLE", "damage": 38.0, "delay": 0.5, "speed": 1500.0, "mag": 7, "reload": 1.6, "spread": 0.01, "pellets": 1, "len": 22.0, "color": Color("#fff0b0")},
 ]
+
+## Guns you can hold two of (a second copy goes in the other hand).
+const DUALABLE := [PISTOL, UZI, MP5, DEAGLE]
+## Small guns held close to the body, and guns with a small muzzle flash.
+const SMALL_GUNS := [PISTOL, UZI, DEAGLE]
 
 const HEROES := [
 	{"name": "VIPER", "ability": "OVERDRIVE", "desc": "4s speed + fire-rate boost", "color": Color("#38c7ea"), "cooldown": 14.0},
@@ -124,6 +151,7 @@ const HEROES := [
 	{"name": "G-ON", "ability": "SHOCK", "desc": "Hit: no jetpack and -1 HP/s for 5s", "color": Color("#f5d21f"), "cooldown": 40.0},
 	{"name": "AVA", "ability": "ALCOHOLIC BLAST", "desc": "Throw alcohol: 7s of flame on the ground", "color": Color("#f08a24"), "cooldown": 45.0},
 	{"name": "RISH", "ability": "GREEN LIFE", "desc": "3s: half the damage you take heals you instead", "color": Color("#5fd88a"), "cooldown": 30.0},
+	{"name": "SG", "ability": "LIMITLESS", "desc": "Red repels, yellow pulls. Unused for 60s: SUPREME ORANGE. Passive: bullets slow near him", "color": Color("#58a8ff"), "cooldown": 27.0},
 ]
 
 const DIFFICULTY := [

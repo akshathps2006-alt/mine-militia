@@ -42,6 +42,19 @@ static func rish_head() -> Texture2D:
 
 ## The look dictionary a cat hero is drawn with (Ava orange, Rish white); other heroes keep their own look.
 static func cat_look(look: Dictionary, hero: int) -> Dictionary:
+	if hero == Data.SG: # white spiky hair, a black blindfold and a dark uniform
+		var sg: Dictionary = look.duplicate()
+		sg.hair = 2
+		sg.hair_color = 5
+		sg.hat = 3
+		sg.beard = 0
+		sg.glasses = 12
+		sg.mask = 0
+		sg.outfit = 14
+		sg.color = 9
+		sg.pants = 2
+		sg.shoes = 1
+		return sg
 	if hero != Data.AVA and hero != Data.RISH:
 		return look
 	var cat: Dictionary = look.duplicate()
@@ -81,6 +94,18 @@ static func gun_texture(w: int) -> Texture2D:
 		'<path d="M10 14 L17 14 L16 23 L10 22Z" fill="url(#w)"/><rect x="2" y="3" width="17" height="11" rx="5" fill="#c4322b"/><rect x="4" y="5" width="4" height="7" rx="2" fill="#ff9d94" stroke-width="0"/><rect x="18" y="9" width="24" height="7" rx="2" fill="url(#m)"/><rect x="41" y="7.5" width="12" height="10" rx="3" fill="#39414c"/><rect x="52" y="9" width="5" height="7" fill="#2c333d"/><path d="M57 12.5 Q60 8 59 5 Q61 10 60 13Z" fill="#ffb03a" stroke-width="0.8"/><path d="M10 7 Q10 -1 20 2 Q30 4 30 10" fill="none" stroke-width="2.2"/>',
 		# laser rifle: sleek body, glowing red lens and a power cell
 		'<path d="M3 9 L12 9 L12 16 L6 18 L3 17Z" fill="#3a4a62"/><path d="M14 15 L19 15 L18 23 L13 22Z" fill="#2c333d"/><rect x="10" y="6.5" width="30" height="9.5" rx="4" fill="#d9e4f2"/><rect x="38" y="9" width="16" height="5" rx="2" fill="#4a5a76"/><rect x="53" y="8" width="5" height="7" rx="2" fill="#ff3d6a"/><rect x="16" y="9" width="14" height="3.5" rx="1.7" fill="#ff3d6a" stroke-width="0"/><rect x="21" y="1.5" width="12" height="5" rx="2" fill="#2f3742"/><circle cx="33" cy="4" r="2" fill="#ff8aa6" stroke-width="1"/>',
+		# ARC GUN: a coil gun with a glowing blue core
+		'<path d="M12 14 L18 14 L17 23 L11 22Z" fill="url(#w)"/><rect x="6" y="6" width="30" height="10" rx="4" fill="#3a4a62"/><rect x="35" y="8" width="19" height="6" rx="2" fill="#4a5a76"/><path d="M38 6 L38 16 M43 6 L43 16 M48 6 L48 16" stroke="#7fe8ff" stroke-width="2"/><circle cx="53" cy="11" r="4" fill="#bff4ff"/><path d="M10 11 L14 8 L17 13 L21 8 L25 12" stroke="#7fe8ff" stroke-width="1.6" fill="none"/>',
+		# MINIGUN: six barrels, a big feed box
+		'<path d="M10 14 L17 14 L16 23 L10 22Z" fill="url(#w)"/><rect x="4" y="9" width="16" height="12" rx="2" fill="url(#o)"/><rect x="10" y="5" width="20" height="10" rx="3" fill="url(#m)"/><rect x="29" y="5" width="26" height="3.2" fill="#4a535e"/><rect x="29" y="9" width="28" height="3.2" fill="#39414c"/><rect x="29" y="13" width="26" height="3.2" fill="#4a535e"/><rect x="53" y="4" width="5" height="14" rx="1" fill="#2c333d"/><path d="M20 12 L40 12" stroke="#e8c14c" stroke-width="1.2"/>',
+		# SPAS-12: black combat shotgun with a pistol grip and a folded stock
+		'<path d="M1 9 L10 8 L10 15 L1 17Z" fill="#2c333d"/><path d="M14 15 L20 15 L19 23 L13 22Z" fill="#2c333d"/><rect x="9" y="6.5" width="22" height="9" rx="2" fill="url(#m)"/><rect x="30" y="6.5" width="26" height="4.5" fill="#39414c"/><rect x="30" y="12" width="22" height="3.5" fill="#2c333d"/><rect x="32" y="11" width="14" height="6" rx="2" fill="#4a535e"/><rect x="55" y="6" width="3" height="6" fill="#1a1d24"/>',
+		# UZI: short boxy submachine gun with a long magazine
+		'<path d="M10 14 L17 14 L16 22 L10 21Z" fill="#2c333d"/><path d="M24 15 L30 15 L29 27 L23 27Z" fill="#2c333d"/><rect x="8" y="6" width="28" height="9" rx="2" fill="url(#m)"/><rect x="35" y="8" width="10" height="4" fill="#2c333d"/><path d="M12 8.5 L30 8.5" stroke="#e8f0f8" stroke-width="1"/><path d="M8 7 L2 9 L2 12 L8 13" fill="#4a535e"/>',
+		# MP5: submachine gun with a curved magazine and a handguard
+		'<path d="M0 8 L9 8 L9 15 L2 16Z" fill="#2c333d"/><path d="M12 15 L18 15 L17 23 L11 22Z" fill="#2c333d"/><path d="M24 15 L30 15 L32 25 L26 26Z" fill="#2c333d"/><rect x="8" y="6" width="26" height="9" rx="2" fill="url(#m)"/><rect x="33" y="7" width="15" height="7.5" rx="2" fill="#39414c"/><rect x="47" y="9" width="9" height="3.4" fill="#2c333d"/><circle cx="55" cy="10.7" r="2" fill="#1a1d24"/>',
+		# DESERT EAGLE: a big chrome pistol
+		'<path d="M12 13 L19 13 L17 23 L11 22Z" fill="url(#w)"/><rect x="9" y="6" width="30" height="9" rx="2" fill="#c9d3dc"/><rect x="36" y="8" width="8" height="5.5" fill="#8fa0b0"/><path d="M13 8 L33 8" stroke="#ffffff" stroke-width="1.4"/><path d="M26 6 L26 15" stroke="#6b7a89" stroke-width="1.2"/><rect x="43" y="9.5" width="3" height="3" fill="#2c333d"/>',
 	]
 	return svg("gun%d" % w, 60, 26, defs + parts[w] + "</g>")
 
@@ -190,7 +215,7 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 		return
 	var shoulder := Vector2(-f * 3, -7 + bob)
 	var hold := shoulder + aim * (11.0 - recoil * 60.0) + Vector2(0, 3)
-	var front := hold + aim * (6.0 if weapon == Data.PISTOL else 19.0)
+	var front := hold + aim * (6.0 if weapon in Data.SMALL_GUNS else 19.0)
 	c.draw_set_transform_matrix(base)
 	_limb(c, Vector2(f * 8, -8 + bob), Vector2(f * 8, 3 + bob), front, sleeve.darkened(0.25), 5.0)
 	c.draw_set_transform_matrix(base * Transform2D(aim.angle(), Vector2(1, f), 0.0, hold))

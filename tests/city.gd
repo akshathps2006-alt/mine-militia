@@ -72,9 +72,14 @@ func _run() -> void:
 	run_for(1.0)
 	check(game.drones.size() == 1, "a mystery drone appears")
 	var d: Dictionary = game.drones[0]
+	d.pos = Vector2(8900, 1000)
+	d.base_y = 1000.0
+	d.life = 60.0
 	var me = game.me()
 	me.aboard = false
 	me.alive = true
+	me.max_hp = 1e6
+	me.hp = 1e6
 	me.pos = Vector2(d.pos.x, d.pos.y - 200.0)
 	me.vel = Vector2.ZERO
 	me.chute = false

@@ -281,7 +281,7 @@ func _draw() -> void:
 			effects.append("%s %.1fs" % item)
 	_text(Vector2(14, 190), "   ".join(effects), 15, Color("#9fe8ff"))
 	var hero: Dictionary = Data.HEROES[s.hero]
-	_text(Vector2(20, 128), "%s: %s" % [hero.ability, "READY" if s.power_cd <= 0.0 else "%ds" % int(ceil(s.power_cd))], 14, hero.color)
+	_text(Vector2(20, 128), "%s: %s" % [game.power_label(s), "READY" if s.power_cd <= 0.0 else "%ds" % int(ceil(s.power_cd))], 14, hero.color)
 
 	var head := ""
 	if game.royale:
@@ -321,7 +321,7 @@ func _draw() -> void:
 		var r: float = list[key][1]
 		var enabled: bool = not (key == "grenade" and s.nade_count(s.nade) <= 0) and not (key == "power" and s.power_cd > 0.0) and not (key == "punch" and s.punch_cd > 0.0)
 		var alpha := 1.0 if key == "pause" else button_alpha
-		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "scope": game.scope, "take": _take_label()})
+		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "power_label": game.power_label(s), "scope": game.scope, "take": _take_label()})
 	if use_touch:
 		var all := _all_controls()
 		draw_stick(self, all.move[0], _move, Color("#bfe4ff"), "MOVE / UP = JET", button_alpha)
@@ -359,7 +359,7 @@ static func draw_button(c: CanvasItem, key: String, at: Vector2, r: float, alpha
 	c.draw_circle(at, r, Color(0.06, 0.09, 0.13, 0.55 * alpha))
 	c.draw_circle(at, r * 0.82, Color(accent, (0.28 if enabled else 0.08) * alpha))
 	c.draw_arc(at, r, 0.0, TAU, 40, Color(accent, (0.9 if enabled else 0.3) * alpha), 4.0, true)
-	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": hero.ability, "take": info.get("take", "PICK UP"), "jump": "JUMP"}[key]
+	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": info.get("power_label", hero.ability), "take": info.get("take", "PICK UP"), "jump": "JUMP"}[key]
 	_label_on(c, at + Vector2(-r, 6), label, 15 if label.length() <= 9 else (11 if label.length() <= 12 else 9), Color(1, 1, 1, (1.0 if enabled else 0.4) * alpha), r * 2.0)
 
 static func draw_stick(c: CanvasItem, origin: Vector2, value: Vector2, color: Color, hint: String, alpha := 1.0) -> void:
@@ -429,6 +429,6 @@ func _royale_map(at: Vector2) -> void:
 
 func _take_label() -> String:
 	var i: int = game.swappable_pickup()
-	if i >= 0 and game.pickups[i].kind is int and game.pickups[i].kind == Data.PISTOL:
+	if i >= 0 and game.pickups[i].kind is int and game.pickups[i].kind in Data.DUALABLE:
 		return "DUAL"
 	return "PICK UP"

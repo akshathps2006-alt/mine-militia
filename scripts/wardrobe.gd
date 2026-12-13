@@ -18,7 +18,7 @@ const NAMES := {
 	"hair": ["BALD", "SHORT", "SPIKY", "SIDE SWEEP", "LONG", "PONYTAIL", "AFRO", "MOHAWK", "CURLY", "MAN BUN", "BOB", "FLAT TOP"],
 	"hair_color": ["BLACK", "BROWN", "CHESTNUT", "BLONDE", "GINGER", "WHITE", "BLUE", "PINK"],
 	"beard": ["CLEAN", "STUBBLE", "GOATEE", "FULL", "LONG", "MOUSTACHE", "HANDLEBAR", "CHIN STRAP", "SOUL PATCH"],
-	"glasses": ["NONE", "SHADES", "AVIATOR", "ROUND", "RED LENS", "3D", "STAR", "VISOR", "GOGGLES", "MONOCLE", "HEART", "EYE PATCH"],
+	"glasses": ["NONE", "SHADES", "AVIATOR", "ROUND", "RED LENS", "3D", "STAR", "VISOR", "GOGGLES", "MONOCLE", "HEART", "EYE PATCH", "BLINDFOLD"],
 	"mask": ["NONE", "BANDANA", "SURGICAL", "NINJA", "GAS MASK", "SKULL", "RESPIRATOR", "WAR PAINT", "CLOWN NOSE"],
 	"outfit": ["SOLDIER", "T-SHIRT", "HOODIE", "SUIT", "LEATHER", "JERSEY", "TANK TOP", "ARMOUR", "HAWAIIAN", "LAB COAT", "CAMO", "KURTA", "SWEATER", "TRACKSUIT", "NINJA GI", "PIRATE VEST"],
 	"color": ["HERO", "RED", "ORANGE", "YELLOW", "GREEN", "TEAL", "BLUE", "PURPLE", "PINK", "BLACK", "WHITE"],
@@ -124,6 +124,7 @@ static func _glasses(i: int) -> String:
 		8: return _l("M12 22 L39 22", "#3a2c20", 3.0) + _c(25, 24, 5.6, "#8fe3ff", 2.4) + _c(34.5, 24, 4.2, "#8fe3ff", 2.4)
 		9: return '<circle cx="33" cy="25" r="5" fill="#cdeeff" fill-opacity="0.35" stroke="#d8b34a" stroke-width="2"/>' + _l("M37 28 Q36 36 28 40", "#d8b34a", 1.0)
 		10: return arm + _p("M25 31 Q17 26 19 22 Q22 19 25 23 Q28 19 31 22 Q32 26 25 31Z M35 30 Q30 26 31 23 Q33 21 35 23 Q37 21 39 23 Q40 26 35 30Z", "#ff4f8a", 1.4)
+		12: return _p("M8 20 Q22 17 38 21 L38 30 Q22 28 8 30Z", "#15171c", 1.6) + _l("M12 22 L34 23", "#3a3f4c", 1.2)
 		11: return _l("M9 20 L37 22", INK, 1.8) + _p("M20 21 L31 22 Q30 31 25 31 Q20 29 20 21Z", "#15171c", 1.6)
 	return ""
 

@@ -15,7 +15,7 @@ const REST_R := Vector2(19, 7)
 const INK := Color("#1a1d24")
 
 ## Seconds per loop, by hero index (VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH).
-const CYCLE := [7.0, 6.5, 5.5, 6.0, 5.5, 6.5, 6.5, 5.5, 6.5, 11.0, 8.0]
+const CYCLE := [7.0, 6.5, 5.5, 6.0, 5.5, 6.5, 6.5, 5.5, 6.5, 11.0, 8.0, 9.5]
 
 static func _ease(x: float) -> float:
 	return x * x * (3.0 - 2.0 * x)
@@ -205,7 +205,50 @@ static func pose(hero: int, time: float) -> Dictionary:
 		l = rp[0]
 		r = rp[1]
 		lean = rp[2]
+	if hero == Data.SG:
+		var sp := _sg_pose(t)
+		l = sp[0]
+		r = sp[1]
+		lean = sp[2]
 	return {"hands": PackedVector2Array([l, r]), "lean": lean, "alpha": alpha, "shift": shift, "ghosts": ghosts}
+
+## SG: a yellow ball in one hand and a red one in the other come together into the supreme orange, then the T-pose.
+static func _sg_pose(t: float) -> Array:
+	var l := REST_L
+	var r := REST_R
+	var lean := 0.0
+	const OUT_L := Vector2(-34, -12)
+	const OUT_R := Vector2(34, -12)
+	const MID_L := Vector2(10, -16)
+	const MID_R := Vector2(24, -16)
+	if t < 0.8:
+		pass
+	elif t < 2.2: # arms spread, a ball grows in each hand
+		var u := _e(t, 0.8, 1.6)
+		l = REST_L.lerp(OUT_L, u)
+		r = REST_R.lerp(OUT_R, u)
+	elif t < 3.8: # the hands draw together
+		var u := _e(t, 2.2, 3.8)
+		l = OUT_L.lerp(MID_L, u)
+		r = OUT_R.lerp(MID_R, u)
+		lean = 0.05 * u
+	elif t < 6.0: # holding the orange ball
+		l = MID_L + Vector2(sin(t * 20.0) * 0.8, 0)
+		r = MID_R + Vector2(0, sin(t * 20.0) * 0.8)
+		lean = 0.07
+	elif t < 7.2: # the ball bursts and the arms fly out into a T-pose
+		var u := _e(t, 6.0, 6.7)
+		l = MID_L.lerp(OUT_L, u)
+		r = MID_R.lerp(OUT_R, u)
+		lean = 0.07 * (1.0 - u)
+	elif t < 8.8:
+		l = OUT_L
+		r = OUT_R
+	else:
+		var u := _e(t, 8.8, 9.5)
+		l = OUT_L.lerp(REST_L, u)
+		r = OUT_R.lerp(REST_R, u)
+	return [l, r, lean]
 
 ## Rish: takes a gun in each hand, the guns turn to green flame, a snap, and "HP +" bursts out.
 static func _rish_pose(t: float) -> Array:
@@ -557,6 +600,8 @@ static func front(c: CanvasItem, hero: int, time: float, at: Vector2, k: float, 
 			_ava_front(c, t, origin, k, hands)
 		Data.RISH:
 			_rish_front(c, t, origin, k, hands)
+		Data.SG:
+			_sg_front(c, t, origin, k, hands)
 
 static func _fire_spark(c: CanvasItem, p: Vector2, t: float, col: Color, f: float) -> void:
 	for i in range(3):
@@ -708,3 +753,51 @@ static func _rish_front(c: CanvasItem, t: float, origin: Vector2, k: float, hand
 			var wob := sin(t * 12.0 + i * 1.7)
 			_fire(c, Vector2(fx, at.y - 16.0 - rise - 11.0 + wob), (3.6 + wob * 0.6) * alpha * pop, t + i, 3)
 		_reset(c)
+
+static func _sg_ball(c: CanvasItem, p: Vector2, r: float, col: Color, t: float) -> void:
+	c.draw_texture_rect(Art.puff(), Rect2(p - Vector2(r, r) * 2.2, Vector2(r, r) * 4.4), false, Color(col, 0.5))
+	c.draw_circle(p, r, col)
+	c.draw_circle(p, r * 0.55, Color(1, 1, 0.9))
+	c.draw_arc(p, r * 1.3, t * 5.0, t * 5.0 + 2.2, 12, Color(col, 0.9), 1.6)
+
+static func _sg_front(c: CanvasItem, t: float, origin: Vector2, k: float, hands: PackedVector2Array) -> void:
+	var l: Vector2 = hands[0]
+	var r: Vector2 = hands[1]
+	_xf(c, origin, k)
+	var red := Color("#ff3b30")
+	var yellow := Color("#ffd23f")
+	var orange := Color("#ff8a1f")
+	if t > 0.9 and t < 3.6: # yellow in the left hand, red in the right, growing then drawing together
+		var grow := _e(t, 0.9, 2.0)
+		_sg_ball(c, l + Vector2(0, -12), 3.0 + 7.0 * grow, yellow, t)
+		_sg_ball(c, r + Vector2(0, -12), 3.0 + 7.0 * grow, red, t)
+	elif t >= 3.6 and t < 4.4: # they spiral into each other
+		var u := _e(t, 3.6, 4.4)
+		var mid := (l + r) * 0.5 + Vector2(0, -14)
+		var a := t * 18.0
+		_sg_ball(c, mid + Vector2.from_angle(a) * 9.0 * (1.0 - u), 10.0 - 3.0 * u, yellow, t)
+		_sg_ball(c, mid - Vector2.from_angle(a) * 9.0 * (1.0 - u), 10.0 - 3.0 * u, red, t)
+	if t > 4.2 and t < 4.6: # the merge flash
+		c.draw_texture_rect(Art.puff(), Rect2(Vector2(5, -40), Vector2(60, 60)), false, Color(1, 0.95, 0.7, 0.9 * (1.0 - _p(t, 4.2, 4.6))))
+	if t >= 4.4 and t < 6.2: # supreme orange with a little lightning
+		var big := 12.0 + 5.0 * _e(t, 4.4, 5.2) + 2.0 * sin(t * 14.0)
+		var at := (l + r) * 0.5 + Vector2(0, -16)
+		_sg_ball(c, at, big, orange, t)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(t * 16.0)
+		for i in range(5):
+			var a := rng.randf() * TAU
+			var pts := PackedVector2Array([at, at + Vector2.from_angle(a) * big * 1.1 + Vector2(rng.randf_range(-3, 3), rng.randf_range(-3, 3)), at + Vector2.from_angle(a + rng.randf_range(-0.6, 0.6)) * big * 1.9])
+			c.draw_polyline(pts, Color("#fff0a0"), 1.8)
+	if t >= 6.0 and t < 6.7: # burst
+		var u := _p(t, 6.0, 6.7)
+		var at := Vector2(17, -32)
+		c.draw_arc(at, 10.0 + u * 70.0, 0.0, TAU, 32, Color(orange, 1.0 - u), 5.0)
+		c.draw_arc(at, 6.0 + u * 44.0, 0.0, TAU, 28, Color("#fff0a0", 1.0 - u), 2.5)
+		c.draw_texture_rect(Art.puff(), Rect2(at - Vector2(50, 50), Vector2(100, 100)), false, Color(1, 0.8, 0.4, 0.6 * (1.0 - u)))
+	if t >= 6.7 and t < 8.8: # T-pose with a glowing orange aura and a tiny orb in each hand
+		var f := _e(t, 6.7, 7.2) * (1.0 - _e(t, 8.4, 8.8))
+		c.draw_texture_rect(Art.puff(), Rect2(Vector2(-48, -62), Vector2(96, 100)), false, Color(1, 0.6, 0.2, 0.28 * f))
+		_sg_ball(c, l + Vector2(0, -3), 3.0 * f, yellow, t)
+		_sg_ball(c, r + Vector2(0, -3), 3.0 * f, red, t)
+	_reset(c)
