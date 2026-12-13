@@ -436,7 +436,7 @@ func _process(delta: float) -> void:
 		beams[i].life -= delta
 		if beams[i].life <= 0.0:
 			beams.remove_at(i)
-	if royale:
+	if royale or not pools.is_empty(): # Ava's fire pools burn in every mode
 		_update_royale_objects(delta)
 	_update_bullets(delta)
 	_update_grenades(delta)

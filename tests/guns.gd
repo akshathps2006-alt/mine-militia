@@ -127,6 +127,17 @@ func _run() -> void:
 	run_for(4.0)
 	check(foe.hp < 100.0, "the orange blast hurts everyone within 20 m (hp %.0f)" % foe.hp)
 	check(game.sg_balls.is_empty() and me.sg_stage == 0, "orange is spent, back to red")
+	# Ava's alcohol fire must burn (and then end) in a normal mode too
+	begin(Data.AVA)
+	me = game.me()
+	me.power_cd = 0.0
+	me.aim = Vector2.RIGHT
+	game.use_power(me)
+	check(game.pools.size() == 1, "Ava throws alcohol in deathmatch")
+	run_for(2.0)
+	check(game.pools.size() == 1 and game.pools[0].age > 1.9, "the fire pool keeps burning in deathmatch")
+	run_for(Data.AVA_FLAME_TIME + 3.0)
+	check(game.pools.is_empty(), "and burns out")
 	print("guns done, %d failures" % failures)
 	quit(1 if failures > 0 else 0)
 
