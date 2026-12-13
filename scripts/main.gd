@@ -11,7 +11,7 @@ const LobbyAnim := preload("res://scripts/lobby_anim.gd")
 const Screens := preload("res://scripts/screens.gd")
 const Packs := preload("res://scripts/packs.gd")
 
-const VERSION := "5.8"
+const VERSION := "5.9"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -132,6 +132,7 @@ var hosting := false
 var fill_bots := true
 var status := ""
 var last_address := ""
+var last_br_squad := 1 # 1 solo, 2 duo, 4 squad
 var last_br_map := Data.ROYALE_MAP # the battle royale map picked last, for PLAY AGAIN
 var _roster_box: HBoxContainer
 var _status_label: Label
@@ -785,18 +786,38 @@ func show_br_maps() -> void:
 	var row := _row(root)
 	for entry in [[Data.ROYALE_MAP, "1.  BERMUDA TRIANGLE", "A jungle island: beaches, a clock tower, a factory, a snowy peak and a bunker.", Color("#3fa7d6")], [Data.NYC_MAP, "2.  NEW YORK", "A huge city twice as wide: Avengers Tower, the Statue of Liberty, a hot-air balloon and mystery drones.", Color("#c79a3c")]]:
 		var col := _column(row)
-		_button(col, entry[1], start_solo_royale.bind(entry[0]), 80, entry[3])
+		_button(col, entry[1], show_br_teams.bind(entry[0]), 80, entry[3])
 		var note := _label(col, entry[2], 14, Color("#dbe3ee"))
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_button(root, "BACK", show_home)
 
-func start_solo_royale(map: int = Data.ROYALE_MAP) -> void:
+## Second step of Battle Royale: play alone, as a duo or as a squad of four (teammates are bots).
+func show_br_teams(map: int) -> void:
+	var root := _new_screen("br_teams")
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
+	_label(root, "BATTLE ROYALE  •  CHOOSE YOUR TEAM", 30, Color("#ffd76a"))
+	var row := _row(root)
+	for entry in [[1, "SOLO", "Every fighter for themselves. Last one standing wins.", Color("#3fa7d6")], [2, "DUO", "You and one teammate against everyone. Last team standing wins.", Color("#4cae6b")], [4, "SQUAD", "You and three teammates (blue). Last squad standing wins.", Color("#c79a3c")]]:
+		var col := _column(row)
+		_button(col, entry[1], start_solo_royale.bind(map, entry[0]), 80, entry[3])
+		var note := _label(col, entry[2], 14, Color("#dbe3ee"))
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(root, "BACK", show_br_maps)
+	back_action = show_br_maps
+
+func start_solo_royale(map: int = Data.ROYALE_MAP, squad: int = -1) -> void:
 	last_br_map = map
+	if squad > 0:
+		last_br_squad = squad
 	_leave_network("", false)
 	var roster: Array = [_entry(1, profile, 0)]
 	_add_bots(roster, Data.ROYALE_PLAYERS, true)
-	_begin({"mode": Data.ROYALE, "map": map, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
+	if last_br_squad > 1:
+		for i in range(roster.size()):
+			roster[i].team = i / last_br_squad
+	_begin({"mode": Data.ROYALE, "squad": last_br_squad if last_br_squad > 1 else 1, "map": map, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
 
 func _begin(cfg: Dictionary) -> void:
 	if screen != null:

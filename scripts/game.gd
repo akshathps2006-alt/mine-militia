@@ -142,6 +142,7 @@ var falls := false # no floor: leaving the bottom wraps to the top
 var scope := 1
 var walls: Array[Dictionary] = [] # ice walls: {id, rect, hp, life}
 var royale := false
+var squad := 1 # battle royale team size: 1 solo, 2 duo, 4 squad
 var terrain := PackedFloat32Array() # battle royale ground height every Royale.STEP pixels
 var houses: Array = [] # rooms where soldiers cannot be seen from outside
 var _buckets := {} # column -> solids near it (battle royale only)
@@ -280,6 +281,7 @@ func start(cfg: Dictionary) -> void:
 	solids = map.solids.duplicate()
 	bushes = map.grass.duplicate()
 	royale = map.get("royale", false)
+	squad = cfg.get("squad", 1) if royale else 1
 	terrain = PackedFloat32Array()
 	houses = []
 	_buckets.clear()
@@ -744,7 +746,9 @@ func _diff(s: Soldier) -> Dictionary:
 func enemies(a: Soldier, b: Soldier) -> bool:
 	if a.id == b.id:
 		return false
-	return mode == Data.DEATHMATCH or mode == Data.ROYALE or a.team != b.team
+	if mode == Data.ROYALE:
+		return squad <= 1 or a.team != b.team
+	return mode == Data.DEATHMATCH or a.team != b.team
 
 # ---------------------------------------------------------------- actions
 
@@ -1613,8 +1617,10 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 	if royale:
 		s.respawn = 0.0
 		s.chute = false
-		s.place = soldiers.values().filter(func(o: Soldier): return o.alive).size() + 1
-		alive_count = s.place - 1
+		alive_count = soldiers.values().filter(func(o: Soldier): return o.alive).size()
+		s.place = _groups_alive() + 1
+		if squad > 1 and soldiers.values().any(func(o: Soldier): return o.alive and o.team == s.team):
+			s.place = _groups_alive()
 		for w in s.slots:
 			if w != Data.PISTOL:
 				pickups.append({"pos": _drop_spot(s.pos) + Vector2(w * 9 - 40, 0), "kind": w, "timer": 0.0, "once": true})
@@ -1711,7 +1717,7 @@ func _show_results(title: String) -> void:
 		if mode == Data.SURVIVAL and s.bot:
 			continue
 		if royale:
-			var alive_n: int = soldiers.values().filter(func(o: Soldier): return o.alive).size()
+			var alive_n: int = _groups_alive()
 			if s.bot and (not s.alive or alive_n > 1) and s.place > 3:
 				continue
 			if s.bot and s.alive and alive_n > 1:
@@ -1726,7 +1732,8 @@ func _show_results(title: String) -> void:
 		rows.sort_custom(func(a, b): return a.kills > b.kills or (a.kills == b.kills and a.deaths < b.deaths))
 	var mine := me()
 	if royale and mine != null:
-		title = "CHAMPION!" if mine.alive else "ELIMINATED  •  #%d OF %d" % [mine.place, Data.ROYALE_PLAYERS]
+		var squad_won := squad > 1 and _groups_alive() == 1 and soldiers.values().any(func(o: Soldier): return o.alive and o.team == mine.team)
+		title = ("SQUAD CHAMPIONS!" if squad > 2 else "DUO CHAMPIONS!") if squad_won and squad > 1 else "CHAMPION!" if mine.alive else "ELIMINATED  •  #%d OF %d" % [mine.place, Data.ROYALE_PLAYERS]
 	match_ended.emit({"title": title, "rows": rows, "mode": mode, "wave": wave, "kills": mine.kills if mine else 0, "teams": team_score, "place": mine.place if mine else 0})
 
 func _update_rules(delta: float) -> void:
@@ -2357,6 +2364,11 @@ func _look(s: Soldier) -> Array:
 	var tint: Color = Data.HEROES[s.hero].color
 	if s.look.get("color", 0) > 0:
 		tint = Wardrobe.COLORS[s.look.color]
+	if royale and squad > 1:
+		var mine := me()
+		var friend: bool = mine != null and s.team == mine.team
+		var c := Color("#3f8ff0") if friend else Color("#e8493f")
+		return [c, c.lightened(0.35)]
 	if mode == Data.TEAM:
 		var team := Color("#3f8ff0") if s.team == 0 else Color("#e8493f")
 		return [team, team.lightened(0.35)]
@@ -2990,14 +3002,25 @@ func net_drop_landed(x: float, y: float, uid: int) -> void:
 	_fx("ring", Vector2(x, y), Vector2.ZERO, 0.6, Color("#ffd34a"), 120.0)
 	_sound("pickup", Vector2(x, y))
 
+## Solo: fighters still alive. Duo/squad: teams still alive.
+func _groups_alive() -> int:
+	var alive: Array = soldiers.values().filter(func(o: Soldier): return o.alive)
+	if squad <= 1:
+		return alive.size()
+	var teams := {}
+	for o: Soldier in alive:
+		teams[o.team] = true
+	return teams.size()
+
 func _check_royale_end() -> void:
 	if over or not is_authority():
 		return
 	var alive: Array = soldiers.values().filter(func(o: Soldier): return o.alive)
 	var humans := alive.filter(func(o: Soldier): return not o.bot).size()
-	if alive.size() <= 1 or humans == 0:
-		if alive.size() == 1:
-			alive[0].place = 1
+	if _groups_alive() <= 1 or humans == 0:
+		if _groups_alive() == 1:
+			for o: Soldier in alive:
+				o.place = 1
 		_finish("CHAMPION")
 
 ## Every peer: missiles, air drops and fire pools are simulated locally from shared events.
