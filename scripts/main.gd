@@ -9,8 +9,9 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const LobbyAnim := preload("res://scripts/lobby_anim.gd")
 const Screens := preload("res://scripts/screens.gd")
+const Packs := preload("res://scripts/packs.gd")
 
-const VERSION := "5.7"
+const VERSION := "5.8"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -145,6 +146,7 @@ var _mm_busy := false
 var _mm_poll := 0.0
 
 func _ready() -> void:
+	Packs.load_installed()
 	_load_profile()
 	sfx = Sfx.new()
 	sfx.name = "Sfx"
@@ -330,6 +332,14 @@ func _column(parent: Node) -> VBoxContainer:
 	return c
 
 ## Maps for every mode except battle royale, which has its own island.
+## Index in Data.MAPS of the nth map of the MAP picker (downloaded maps come after the battle royale islands).
+func _real_map(n: int) -> int:
+	var list: Array = []
+	for i in range(Data.MAPS.size()):
+		if not Data.MAPS[i].get("royale", false):
+			list.append(i)
+	return list[clampi(n, 0, list.size() - 1)]
+
 func _map_names() -> Array:
 	return Data.MAPS.filter(func(m): return not m.get("royale", false)).map(func(m): return m.name)
 
@@ -563,6 +573,141 @@ func _weapons_button() -> void:
 	b.add_child(icon)
 	b.pressed.connect(show_weapons.bind(show_home))
 	screen.add_child(b)
+	_cloud_button()
+
+## A round cloud button under the weapons button opens the DOWNLOADS screen.
+func _cloud_button() -> void:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	for state in ["normal", "hover", "pressed"]:
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#172235") if state != "hover" else Color("#223350")
+		st.set_corner_radius_all(42)
+		st.set_border_width_all(4)
+		st.border_color = Color("#6fc3ff") if state != "pressed" else Color("#ffd23f")
+		b.add_theme_stylebox_override(state, st)
+	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	b.offset_left = 14
+	b.offset_right = 98
+	b.offset_top = 90
+	b.offset_bottom = 174
+	var icon := TextureRect.new()
+	icon.texture = Art.svg("cloud_icon", 64, 48, '<path d="M16 38 A11 11 0 0 1 17 16 A15 15 0 0 1 46 14 A12 12 0 0 1 50 38Z" fill="#dff1ff" stroke="#14161c" stroke-width="2.5"/><path d="M32 18 L32 32 M26 27 L32 33 L38 27" stroke="#2f86d6" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 12
+	icon.offset_right = -12
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(icon)
+	b.pressed.connect(show_downloads.bind(show_home))
+	screen.add_child(b)
+
+## Extra content (new maps and other big files) that players download when they want it.
+func show_downloads(back: Callable) -> void:
+	var root := _new_screen("downloads")
+	_label(root, "DOWNLOADS", 30, Color("#ffd23f"))
+	var note := _label(root, "Extra maps and files, free. Use Wi-Fi for big ones.", 14, Color("#9fb3c8"))
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var status := _label(root, "Checking the cloud...", 16, Color("#dbe4f2"))
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 10)
+	scroll.add_child(list)
+	_button(root, "BACK", back, 48)
+	back_action = back
+	var http := HTTPRequest.new()
+	http.timeout = 12.0
+	root.add_child(http)
+	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+		var packs := Packs.parse_manifest(body) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else []
+		if packs.is_empty():
+			status.text = "Could not reach the cloud. Check your internet and try again." if result != HTTPRequest.RESULT_SUCCESS or code != 200 else "Nothing to download yet. Check back after the next update."
+			return
+		status.text = "%d download%s available" % [packs.size(), "" if packs.size() == 1 else "s"]
+		for pack: Dictionary in packs:
+			_download_row(list, pack))
+	http.request(Packs.MANIFEST_URL)
+
+func _download_row(list: VBoxContainer, pack: Dictionary) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _style(Color("#172235"), Color("#6fc3ff")))
+	list.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	card.add_child(row)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	_label(col, "%s   •   %s" % [pack.name, Packs.size_text(pack.size)], 20, Color("#ffd23f"), false)
+	var desc := _label(col, pack.desc, 13, Color("#dbe4f2"), false)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 14)
+	bar.max_value = 1.0
+	bar.show_percentage = false
+	bar.visible = false
+	col.add_child(bar)
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(170, 56)
+	button.focus_mode = Control.FOCUS_NONE
+	row.add_child(button)
+	var del := Button.new()
+	del.text = "DELETE"
+	del.custom_minimum_size = Vector2(100, 56)
+	del.focus_mode = Control.FOCUS_NONE
+	row.add_child(del)
+	var http := HTTPRequest.new()
+	http.use_threads = true
+	card.add_child(http)
+	var refresh := func() -> void:
+		del.visible = Packs.installed_version(pack.id) != ""
+		var have := Packs.installed_version(pack.id)
+		if have == "":
+			button.text = "DOWNLOAD"
+		elif have != pack.version:
+			button.text = "UPDATE"
+		else:
+			button.text = "DOWNLOADED"
+		button.disabled = have == pack.version
+	refresh.call()
+	del.pressed.connect(func() -> void:
+		Packs.remove(pack.id)
+		refresh.call()
+		desc.text = pack.desc + "  (removed; the map disappears after you restart the game)")
+	var tick := Timer.new()
+	tick.wait_time = 0.15
+	card.add_child(tick)
+	tick.timeout.connect(func() -> void:
+		var total := http.get_body_size()
+		bar.value = float(http.get_downloaded_bytes()) / float(total) if total > 0 else 0.0
+		button.text = "%d%%" % int(bar.value * 100.0))
+	button.pressed.connect(func() -> void:
+		button.disabled = true
+		bar.visible = true
+		bar.value = 0.0
+		DirAccess.make_dir_recursive_absolute(Packs.DIR)
+		http.download_file = Packs.file_for(pack.id) + ".part"
+		tick.start()
+		if http.request(pack.url) != OK:
+			tick.stop()
+			button.text = "FAILED, RETRY"
+			button.disabled = false)
+	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
+		tick.stop()
+		bar.visible = false
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200 and Packs.finish_download(pack):
+			sfx.play("pickup")
+			refresh.call()
+		else:
+			DirAccess.remove_absolute(Packs.file_for(pack.id) + ".part")
+			button.text = "FAILED, RETRY"
+			button.disabled = false)
 
 ## Every weapon in the game with its numbers.
 func show_weapons(back: Callable) -> void:
@@ -629,7 +774,7 @@ func start_solo(mode: int) -> void:
 	var roster: Array = [_entry(1, profile, 0)]
 	if mode != Data.SURVIVAL:
 		_add_bots(roster, 6)
-	_begin({"mode": mode, "map": profile.map, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
+	_begin({"mode": mode, "map": _real_map(profile.map), "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
 
 ## Offline battle royale: you and 29 bots of mixed difficulty on the Bermuda Triangle.
 ## Battle royale map choice: Bermuda Triangle or New York.
@@ -958,7 +1103,7 @@ func start_online_match() -> void:
 		_add_bots(roster, maxi(Data.ROYALE_PLAYERS, roster.size()), true)
 	elif fill_bots:
 		_add_bots(roster, maxi(6, roster.size()))
-	var cfg := {"mode": profile.mode, "map": profile.map, "difficulty": profile.difficulty, "online": true, "roster": roster}
+	var cfg := {"mode": profile.mode, "map": (_real_map(profile.map) if _real_map(profile.map) < Data.ROYALE_MAP else 0), "difficulty": profile.difficulty, "online": true, "roster": roster}
 	if profile.lan_mode == 1:
 		cfg.mode = Data.TEAM
 	elif profile.lan_mode == 0:

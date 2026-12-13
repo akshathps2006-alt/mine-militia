@@ -161,7 +161,7 @@ func _draw_sky(n: Node2D) -> void:
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
 	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
-	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0"), Color("#fff1c8")][map_index]
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0"), Color("#fff1c8")][_theme()]
 	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
 	n.draw_circle(sun, 46.0, glow.lightened(0.4))
 	if map_index == 0:
@@ -179,7 +179,7 @@ func _draw_sky(n: Node2D) -> void:
 				n.draw_texture_rect(Art.puff(), Rect2(x - 45, y - 40, 90, 150), false, Color(color, 0.11))
 
 func _draw_clouds(n: Node2D) -> void:
-	var color: Color = THEMES[map_index].cloud
+	var color: Color = THEMES[_theme()].cloud
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21 + map_index
 	for i in range(-4, 5):
@@ -192,7 +192,7 @@ func _poly(n: Node2D, points: Array, color: Color) -> void:
 	n.draw_colored_polygon(PackedVector2Array(points), color)
 
 func _draw_isle_layer(n: Node2D, i: int, lo: float, hi: float) -> void:
-	var theme: Dictionary = THEMES[map_index]
+	var theme: Dictionary = THEMES[_theme()]
 	var color: Color = [theme.far, theme.mid, theme.near][i]
 	var d: float = DEPTHS[i]
 	var base: float = 700.0 * d + [90.0, 200.0, 310.0][i]
@@ -238,7 +238,7 @@ func _draw_isle_layer(n: Node2D, i: int, lo: float, hi: float) -> void:
 					_poly(n, [top, top.lerp(tip, 0.5) + Vector2(0, -26), tip, top.lerp(tip, 0.5) + Vector2(0, -4)], color.lightened(0.04 * (leaf % 2)))
 
 func _draw_layer(n: Node2D, i: int) -> void:
-	var theme: Dictionary = THEMES[map_index]
+	var theme: Dictionary = THEMES[_theme()]
 	var color: Color = [theme.far, theme.mid, theme.near][i]
 	var d: float = DEPTHS[i]
 	var base: float = 700.0 * d + [90.0, 200.0, 310.0][i]
@@ -366,7 +366,7 @@ func _draw_keep_layer(n: Node2D, i: int, k: int) -> void:
 			x += rng.randf_range(520, 820)
 
 func _draw_motes(n: Node2D) -> void:
-	var theme: Dictionary = THEMES[map_index]
+	var theme: Dictionary = THEMES[_theme()]
 	var view := get_viewport_rect().size / camera.zoom.x
 	var centre := camera.get_screen_center_position()
 	for m: Vector3 in _mote_list:
@@ -387,7 +387,7 @@ func _make_grain() -> Texture2D:
 	noise.seed = 5 + map_index
 	noise.frequency = 0.05
 	var src := noise.get_seamless_image(128, 128)
-	var rock: Color = THEMES[map_index].rock
+	var rock: Color = THEMES[_theme()].rock
 	var img := Image.create(128, 128, false, Image.FORMAT_RGB8)
 	for x in range(128):
 		for y in range(128):
@@ -418,7 +418,7 @@ func _outline(r: Rect2, rng: RandomNumberGenerator) -> PackedVector2Array:
 	return pts
 
 func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> void:
-	var theme: Dictionary = THEMES[map_index]
+	var theme: Dictionary = THEMES[_theme()]
 	_props(n, r, solids, rng)
 	if r.end.y < world.y - 1.0:
 		_hanging(n, r, rng)
@@ -678,6 +678,10 @@ func _build_isle() -> void:
 		var piece := Node2D.new()
 		piece.draw.connect(_draw_structure.bind(piece, st))
 		_blocks.add_child(piece)
+
+## Colour theme of this map (a downloaded map names the built-in theme it wants).
+func _theme() -> int:
+	return clampi(int(Data.MAPS[map_index].get("theme", map_index)), 0, THEMES.size() - 1)
 
 func _gtop(y: float, x: float) -> Color:
 	if map_index == NYC and y < Data.ROYALE_WATER - 50.0:

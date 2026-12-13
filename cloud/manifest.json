@@ -1,0 +1,13 @@
+{
+ "packs": [
+  {
+   "id": "neon_arena",
+   "name": "Neon Arena",
+   "desc": "New night map: glowing purple arena with a minigun in the middle. Free.",
+   "size": 1184,
+   "version": "1",
+   "sha256": "ef7bba9b97f4cba9761437a084b58e12fe0fd89d5463fcf696da8f982eb07d28",
+   "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/neon_arena.pck"
+  }
+ ]
+}

@@ -159,13 +159,16 @@ const DIFFICULTY := [
 	{"name": "HARD", "aim_error": 0.05, "react": 0.22, "fire_scale": 1.15, "damage_scale": 1.0},
 ]
 
+# Weapon names as written in downloadable map packs.
+const WEAPON_KEYS := {"PISTOL": PISTOL, "ASSAULT": ASSAULT, "SHOTGUN": SHOTGUN, "SNIPER": SNIPER, "ROCKET": ROCKET, "AWM": AWM, "FLAMER": FLAMER, "LASER": LASER, "ARC": ARC, "MINIGUN": MINIGUN, "SPAS": SPAS, "UZI": UZI, "MP5": MP5, "DEAGLE": DEAGLE}
+
 const BOT_NAMES := ["Rusty", "Boomer", "Hawk", "Pepper", "Tank", "Ziggy", "Maverick", "Biscuit", "Nova", "Grit"]
 
 # "solids" are fully solid blocks (walls, floors and ceilings).
 # "grass" lists hiding bushes by the point where they touch the ground.
 # "fall" maps have no floor: dropping out of the bottom brings you back at the top.
 # Pickup "kind": a weapon index, "health", "grenade", or "special" (smoke or black hole).
-const MAPS := [
+static var MAPS: Array = [
 	{
 		"name": "HANGAR",
 		"size": Vector2(2600, 1400),
