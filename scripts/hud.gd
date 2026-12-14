@@ -290,7 +290,10 @@ func _draw() -> void:
 			zone = "FINAL ZONE"
 		head = "ALIVE %d    KILLS %d    %s" % [game.alive_count, s.kills, zone]
 	elif game.mode == Data.SURVIVAL:
-		head = "WAVE %d    ENEMIES %d    LIVES %d    KILLS %d" % [maxi(1, game.wave), game.enemies_left, maxi(0, game.lives), s.kills]
+		if not game.story.is_empty():
+			head = "%s    ENEMIES %d    LIVES %d    KILLS %d" % [str(game.story.get("label", "STORY")), game.enemies_left, maxi(0, game.lives), s.kills]
+		else:
+			head = "WAVE %d    ENEMIES %d    LIVES %d    KILLS %d" % [maxi(1, game.wave), game.enemies_left, maxi(0, game.lives), s.kills]
 	else:
 		var t := int(ceil(game.time_left))
 		var score := "BLUE %d  -  %d RED" % [game.team_score[0], game.team_score[1]] if game.mode == Data.TEAM else "KILLS %d    DEATHS %d" % [s.kills, s.deaths]

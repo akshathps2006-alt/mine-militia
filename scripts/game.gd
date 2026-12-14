@@ -27,6 +27,15 @@ class Soldier:
 	var look := {}
 	var bot := false
 	var boss := false
+	var robot := false # the leader cat's flying suit (story boss)
+	var hit_scale := 1.0
+	var anchor := Vector2.ZERO # story thieves stay near their cover
+	var ai_state := "hover"
+	var ai_t := 1.5
+	var ai_n := 0
+	var ai_cd := 2.0
+	var ai_hit := false
+	var punch_vis := 0.0
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
 	var aim := Vector2.RIGHT
@@ -144,6 +153,10 @@ var walls: Array[Dictionary] = [] # ice walls: {id, rect, hp, life}
 var royale := false
 var story := {} # story level data (waves, boss) when playing story mode
 var story_boss_id := 0
+var story_t := 0.0
+var story_started := false
+var story_half := false
+var story_robot_down := false
 var squad := 1 # battle royale team size: 1 solo, 2 duo, 4 squad
 var terrain := PackedFloat32Array() # battle royale ground height every Royale.STEP pixels
 var houses: Array = [] # rooms where soldiers cannot be seen from outside
@@ -257,6 +270,10 @@ func start(cfg: Dictionary) -> void:
 	map_index = cfg.map
 	story = cfg.get("story", {})
 	story_boss_id = 0
+	story_t = 0.0
+	story_started = false
+	story_half = false
+	story_robot_down = false
 	difficulty = cfg.difficulty
 	online = cfg.online
 	my_id = cfg.my_id
@@ -847,7 +864,7 @@ func _spawn_stream(owner_id: int, origin: Vector2, dir: Vector2, w: int) -> void
 			break
 		var found := false
 		for other: Soldier in soldiers.values():
-			if other.alive and other.id != owner_id and (shooter == null or enemies(shooter, other)) and Rect2(other.pos - Vector2(15, 34) - Vector2(0, 5), Vector2(30, 68)).has_point(at):
+			if other.alive and other.id != owner_id and (shooter == null or enemies(shooter, other)) and Rect2(other.pos - Vector2(15, 34) * other.hit_scale - Vector2(0, 5), Vector2(30, 68) * other.hit_scale).has_point(at):
 				hit_id = other.id
 				found = true
 				break
@@ -1336,7 +1353,7 @@ func _update_bullets(delta: float) -> void:
 			for s: Soldier in soldiers.values():
 				if not s.alive or s.aboard or s.id == b.owner or (shooter != null and not enemies(shooter, s)):
 					continue
-				var half := Vector2(15, 34) * (1.4 if s.boss else 1.0)
+				var half := Vector2(15, 34) * (s.hit_scale if s.hit_scale > 1.0 else (1.4 if s.boss else 1.0))
 				if Rect2(s.pos - half - Vector2(0, 5), half * 2.0).has_point(b.pos):
 					dead = true
 					_spark(b.pos, Color("#ff6b4a"), 5)
@@ -1822,49 +1839,149 @@ func net_spawn(id: int, at: Vector2, life: int) -> void:
 	for w in range(Data.WEAPONS.size()):
 		s.mags[w] = Data.WEAPONS[w].mag
 
-## Story level: a few scripted waves, then the boss. Killing the boss wins the level.
+## Story fights: "thieves" (a few masked cats that hide and shoot) and "robot" (the leader's flying suit, then the thieves join).
 func _update_story(delta: float) -> void:
 	var player := me()
 	if lives <= 0 and not player.alive:
 		_finish("MISSION FAILED")
 		return
+	var boss_robot: Soldier = null
 	for id in soldiers.keys():
-		if soldiers[id].bot and not soldiers[id].alive:
+		var o: Soldier = soldiers[id]
+		if o.bot and not o.alive:
+			if o.robot:
+				_explode(o.pos, o.id, 0.0, "ROBOT")
+				_explode(o.pos + Vector2(-60, 40), o.id, 0.0, "ROBOT")
+				_say("THE ROBOT IS DOWN!", 2.5)
+				story_robot_down = true
 			soldiers.erase(id)
-	if story_boss_id != 0 and not soldiers.has(story_boss_id):
-		_finish("LEVEL COMPLETE")
-		return
-	if enemies_left <= 0 and wave_to_spawn <= 0 and story_boss_id == 0:
-		wave_timer -= delta
-		if wave_timer <= 0.0:
-			wave += 1
-			var waves: Array = story.get("waves", [])
-			player.grenades = mini(5, player.grenades + 1)
-			_sound("wave", player.pos)
-			if wave > waves.size():
-				var boss: Dictionary = story.get("boss", {})
-				_spawn_enemy(true)
-				story_boss_id = _next_bot_id + 1
-				var b: Soldier = soldiers[story_boss_id]
-				b.name = str(boss.get("name", "WARDEN"))
-				b.max_hp = float(boss.get("hp", 500.0))
-				b.hp = b.max_hp
-				wave_to_spawn = 3
-				enemies_left = 3
-				wave_timer = 4.0
-				_say(str(boss.get("say", "BOSS")), 4.0)
+		elif o.robot:
+			boss_robot = o
+	enemies_left = maxi(0, soldiers.size() - 1)
+	story_t += delta
+	match str(story.get("kind", "")):
+		"thieves":
+			if not story_started:
+				if story_t > 1.5:
+					story_started = true
+					for i in range(int(story.get("count", 3))):
+						_spawn_thief(i)
+					_say(str(story.get("say", "")), 3.5)
+			elif soldiers.size() <= 1:
+				_finish("LEVEL COMPLETE")
+		"robot":
+			if not story_started:
+				if story_t > 2.0:
+					story_started = true
+					_spawn_robot()
+					_say(str(story.get("say", "")), 3.5)
 			else:
-				wave_to_spawn = int(waves[wave - 1].get("count", 3))
-				enemies_left = wave_to_spawn
-				wave_timer = 4.0
-				_say(str(waves[wave - 1].get("say", "WAVE %d" % wave)), 4.0)
+				if not story_half and (story_robot_down or (boss_robot != null and boss_robot.hp < boss_robot.max_hp * 0.5)):
+					story_half = true
+					for i in range(int(story.get("count", 3))):
+						_spawn_thief(i)
+					_say("THE THREE THIEVES JOIN THE FIGHT!", 3.0)
+				if story_half and soldiers.size() <= 1:
+					_finish("LEVEL COMPLETE")
+
+func _story_point(a: Variant) -> Vector2:
+	return Vector2(float(a[0]), float(a[1]))
+
+func _spawn_thief(i: int) -> void:
+	var anchors: Array = story.get("anchors", [[1300, 1160], [2500, 1160], [2200, 860]])
+	var s := _add_soldier({"id": _next_bot_id, "name": "THIEF", "team": 1, "hero": Data.AVA, "look": {"color": 7, "mask": 3}, "bot": true})
+	_next_bot_id -= 1
+	s.max_hp = float(story.get("thief_hp", 70.0))
+	s.hp = s.max_hp
+	s.slots.assign([[Data.ASSAULT, Data.SHOTGUN, Data.UZI][i % 3], Data.PISTOL])
+	s.power_cd = 99999.0
+	var at := _story_point(anchors[i % anchors.size()])
+	s.pos = at
+	s.net_pos = at
+	s.anchor = at
+	s.protect = 0.6
+
+func _spawn_robot() -> void:
+	var s := _add_soldier({"id": _next_bot_id, "name": str(story.get("name", "LEADER CAT")), "team": 1, "hero": Data.AVA, "look": {}, "bot": true})
+	story_boss_id = _next_bot_id
+	_next_bot_id -= 1
+	s.robot = true
+	s.boss = true
+	s.hit_scale = 3.0
+	s.max_hp = float(story.get("hp", 500.0))
+	s.hp = s.max_hp
+	s.slots.assign([Data.LASER, Data.ROCKET])
+	s.mags[Data.LASER] = 99999
+	s.mags[Data.ROCKET] = 99999
+	s.power_cd = 99999.0
+	var at := _story_point(story.get("robot_at", [2700, 800]))
+	s.pos = at
+	s.net_pos = at
+	s.protect = 1.0
+	_explode(at, 0, 0.0, "")
+
+## The robot flies, punches for 50, fires missiles and sweeps a laser.
+func _control_robot(s: Soldier, delta: float) -> void:
+	var t: Soldier = me()
+	s.punch_vis = maxf(0.0, s.punch_vis - delta * 2.5)
+	if t == null or not t.alive:
 		return
-	var alive := soldiers.size() - 1
-	wave_timer -= delta
-	if wave_to_spawn > 0 and alive < mini(2 + wave / 2, 6) and wave_timer <= 3.2:
-		wave_timer = 4.0
-		_spawn_enemy(false)
-		wave_to_spawn -= 1
+	var angry := s.hp < s.max_hp * 0.5
+	s.ai_t -= delta
+	s.ai_cd -= delta
+	var to := t.pos - s.pos
+	var dist := to.length()
+	var lead := t.pos + t.vel * (dist / 720.0) * 0.4
+	s.aim = Vector2.from_angle(lerp_angle(s.aim.angle(), (lead - s.pos).angle(), minf(1.0, delta * 6.0)))
+	var desired := Vector2(t.pos.x - signf(to.x) * 380.0, t.pos.y - 180.0)
+	var speed := 240.0 * (1.3 if angry else 1.0)
+	if s.ai_state == "punch":
+		desired = t.pos
+		speed = 560.0
+	desired = Vector2(clampf(desired.x, 140.0, world.x - 140.0), clampf(desired.y, 220.0, world.y - 260.0))
+	var step := (desired - s.pos).limit_length(speed * delta)
+	s.pos += step
+	s.net_pos = s.pos
+	s.vel = step / maxf(delta, 0.001)
+	s.grounded = false
+	s.jetting = true
+	match s.ai_state:
+		"hover":
+			if s.ai_cd <= 0.0 and dist < 1000.0:
+				s.ai_state = "punch"
+				s.ai_t = 1.0
+				s.ai_hit = false
+			elif s.ai_t <= 0.0:
+				s.ai_state = "missiles" if s.ai_n % 2 == 0 else "laser"
+				s.ai_n += 1
+				s.ai_t = 2.4 if s.ai_state == "laser" else 1.9
+		"missiles":
+			s.slot = 1
+			s.fire_cd = maxf(s.fire_cd, 0.0)
+			if s.fire_cd <= 0.0:
+				try_fire(s)
+				s.fire_cd = 0.75 * (0.7 if angry else 1.0)
+			if s.ai_t <= 0.0:
+				s.ai_state = "hover"
+				s.ai_t = 1.4
+		"laser":
+			s.slot = 0
+			try_fire(s)
+			if s.ai_t <= 0.0:
+				s.ai_state = "hover"
+				s.ai_t = 1.4
+		"punch":
+			s.punch_vis = 1.0
+			if not s.ai_hit and dist < 150.0:
+				s.ai_hit = true
+				damage_soldier(t, 50.0, s.id, "PUNCH")
+				t.knock = Vector2(signf(to.x) * 700.0, -320.0)
+				_sound("punch", t.pos)
+				shake = maxf(shake, 14.0)
+			if s.ai_t <= 0.0 or s.ai_hit:
+				s.ai_state = "hover"
+				s.ai_t = 1.2
+				s.ai_cd = 4.5
 
 func _update_survival(delta: float) -> void:
 	var player := me()
@@ -2111,6 +2228,9 @@ func _waypoint(a: Vector2, b: Vector2) -> Vector2:
 	return path[mini(2, path.size() - 1)] if path.size() > 2 and line_clear(a, path[2]) else path[1]
 
 func _control_bot(s: Soldier, delta: float) -> void:
+	if s.robot:
+		_control_robot(s, delta)
+		return
 	if royale:
 		_control_bot_royale(s, delta)
 		return
@@ -2124,6 +2244,8 @@ func _control_bot(s: Soldier, delta: float) -> void:
 			var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS] else 330.0
 			var side := signf(s.pos.x - t.pos.x)
 			s.wander = t.pos + Vector2((side if side != 0.0 else 1.0) * keep + randf_range(-90, 90), randf_range(-110, 20))
+		if s.anchor != Vector2.ZERO:
+			s.wander = s.anchor + Vector2(randf_range(-70.0, 70.0), 0.0)
 		if mode != Data.SURVIVAL and s.hp < 45.0:
 			for p in pickups:
 				if p.timer <= 0.0 and p.kind is String and p.kind == "health":
@@ -2133,6 +2255,9 @@ func _control_bot(s: Soldier, delta: float) -> void:
 					break
 	var target: Soldier = soldiers.get(s.target)
 	if target == null or not target.alive or target.hidden():
+		if s.anchor != Vector2.ZERO:
+			_move(s, 0.0, false, delta)
+			return
 		_bot_roam(s, delta)
 		return
 	var visible_now := s.pos.distance_to(target.pos) < 800.0 and line_clear(s.pos, target.pos)
@@ -2140,7 +2265,7 @@ func _control_bot(s: Soldier, delta: float) -> void:
 	# Out of sight: follow a path to the target. In sight: hold a fighting distance.
 	var goal: Vector2 = s.wander
 	var healing := mode != Data.SURVIVAL and s.hp < 45.0
-	if not visible_now and not healing:
+	if not visible_now and not healing and s.anchor == Vector2.ZERO:
 		goal = target.pos
 	if s.think >= 0.2 or s.next_point == Vector2.ZERO or s.pos.distance_to(s.next_point) < 24.0:
 		s.next_point = _waypoint(s.pos, goal)
@@ -2411,6 +2536,16 @@ func _fit_camera() -> void:
 
 # ---------------------------------------------------------------- drawing
 
+func _draw_robot(c: CanvasItem, s: Soldier) -> void:
+	var flash := s.hurt > 0.0
+	Art.robot(c, s.pos, 2.0, clock, s.aim.x >= 0.0, s.punch_vis, true, false)
+	if flash:
+		c.draw_circle(s.pos, 70.0, Color(1, 0.4, 0.3, 0.25))
+	var top := s.pos + Vector2(-90, -150)
+	c.draw_rect(Rect2(top, Vector2(180, 14)), Art.INK)
+	c.draw_rect(Rect2(top + Vector2(3, 3), Vector2(174.0 * clampf(s.hp / s.max_hp, 0.0, 1.0), 8)), Color("#ff5a47"))
+	c.draw_string(ThemeDB.fallback_font, top + Vector2(0, -6), s.name, HORIZONTAL_ALIGNMENT_CENTER, 180, 14, Color("#ffd23f"))
+
 ## [body colour, accent colour] for a soldier in the current mode.
 func _look(s: Soldier) -> Array:
 	var tint: Color = Data.HEROES[s.hero].color
@@ -2424,6 +2559,8 @@ func _look(s: Soldier) -> Array:
 	if mode == Data.TEAM:
 		var team := Color("#3f8ff0") if s.team == 0 else Color("#e8493f")
 		return [team, team.lightened(0.35)]
+	if not story.is_empty() and s.bot:
+		return [Color("#7a4fd0"), Color("#e8e4d8")]
 	if mode == Data.SURVIVAL and s.bot:
 		return [Color("#6f7d4a"), Color("#c2453c")]
 	return [tint, Color("#f2c94c") if s.id == my_id else Color("#e8e4d8")]
@@ -2496,6 +2633,9 @@ func _draw_actors() -> void:
 				_draw_bush(c, s.pos + Vector2(0, HALF.y), _shake_of(s))
 			if friendly:
 				c.draw_string(font, s.pos + Vector2(-60, -50), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color(1, 1, 1, 0.7))
+			continue
+		if s.robot:
+			_draw_robot(c, s)
 			continue
 		if s.flame > 0.0:
 			_draw_flame(c, s)

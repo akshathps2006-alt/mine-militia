@@ -55,7 +55,7 @@ static func build_cast(level: Dictionary, profile: Dictionary) -> Dictionary:
 		var c: Dictionary = level.cast[id]
 		var look := Wardrobe.default_look()
 		look.merge(c.get("look", {}), true)
-		cast[id] = {"name": str(c.get("name", id)), "hero": _hero_index(str(c.get("hero", "TITAN"))), "tint": Color(str(c.get("tint", "#888888"))), "look": Wardrobe.clean(look)}
+		cast[id] = {"name": str(c.get("name", id)), "hero": _hero_index(str(c.get("hero", "TITAN"))), "tint": Color(str(c.get("tint", "#888888"))), "look": Wardrobe.clean(look), "robot": bool(c.get("robot", false))}
 	return cast
 
 ## A full-screen, tap-to-continue cut scene.
@@ -79,6 +79,9 @@ class Cutscene extends Control:
 	var _shake := 0.0
 	var _clock := 0.0
 	var _ended := false
+	var _quake := false
+	var _spot := ""
+	var _opts := {}
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -117,7 +120,10 @@ class Cutscene extends Control:
 		_auto = float(b.get("auto", 0.0))
 		_fade = b.get("fade", false)
 		_flash = 1.0 if b.get("fx", "") == "flash" else 0.0
-		_shake = 1.0 if b.get("fx", "") == "shake" else 0.0
+		_shake = 1.0 if b.get("fx", "") in ["shake", "quake"] else 0.0
+		_quake = b.get("fx", "") == "quake"
+		_spot = str(b.get("spot", ""))
+		_opts = b
 		_shown = 0.0
 		_t = 0.0
 
@@ -134,7 +140,7 @@ class Cutscene extends Control:
 		_t += delta
 		_shown = minf(_text.length(), _shown + delta * 40.0)
 		_flash = maxf(0.0, _flash - delta * 1.5)
-		_shake = maxf(0.0, _shake - delta * 1.1)
+		_shake = 1.0 if _quake else maxf(0.0, _shake - delta * 1.1)
 		if _auto > 0.0 and _t >= _auto:
 			_next()
 		queue_redraw()
@@ -152,11 +158,24 @@ class Cutscene extends Control:
 			if who.is_empty():
 				continue
 			var speaking: bool = str(c.id) == _who and _shown < _text.length()
-			var at := Vector2(w * float(c.get("x", 0.5)), gy - 30.0 * k - (absf(sin(_clock * 9.0)) * 3.0 * k if speaking else 0.0))
-			draw_texture_rect(Art.puff(), Rect2(at + Vector2(-28 * k, 27 * k), Vector2(56 * k, 9 * k)), false, Color(0, 0, 0, 0.6))
-			var aim := Vector2(-1, -0.05) if c.get("flip", false) else Vector2(1, -0.05)
+			var x := w * float(c.get("x", 0.5))
+			var kk: float = k * float(c.get("scale", 1.0))
+			var faces_left: bool = c.get("flip", false)
+			var dim := _spot != "" and str(c.id) != _spot
+			if who.get("robot", false):
+				var ry := gy - 52.0 * kk * 2.0 + (sin(_clock * 3.0) * 6.0 if not c.get("down", false) else 0.0) - (0.0 if c.get("down", false) else 40.0)
+				Art.robot(self, Vector2(x, ry), kk * 2.0, _clock, not faces_left, 0.0, not c.get("down", false), c.get("burnt", false))
+				continue
+			var at := Vector2(x, gy - 30.0 * kk - (absf(sin(_clock * 9.0)) * 3.0 * kk if speaking else 0.0))
+			draw_texture_rect(Art.puff(), Rect2(at + Vector2(-28 * kk, 27 * kk), Vector2(56 * kk, 9 * kk)), false, Color(0, 0, 0, 0.6))
+			var aim := Vector2(-1, -0.05) if faces_left else Vector2(1, -0.05)
 			var look: Dictionary = Art.cat_look(who.look, who.hero)
-			Art.soldier(self, at, aim, who.tint, Color("#f2c94c"), int(c.get("weapon", -1)), look, 0.0, false, _clock, k)
+			var tint: Color = who.tint * (0.4 if dim else 1.0)
+			tint.a = 1.0
+			Art.soldier(self, at, aim, tint, Color("#f2c94c"), int(c.get("weapon", -1)), look, 0.0, false, _clock, kk)
+			_prop(str(c.get("prop", "")), at, kk, -1.0 if faces_left else 1.0)
+		if _opts.get("crowd", false):
+			_paint_crowd(w, gy, k)
 		draw_set_transform(Vector2.ZERO)
 		var bar := h * 0.1
 		draw_rect(Rect2(0, 0, w, bar), Color.BLACK)
@@ -170,7 +189,7 @@ class Cutscene extends Control:
 			var box := Rect2(w * 0.06, h * 0.71, w * 0.88, h * 0.19)
 			draw_rect(box, Color(0.04, 0.06, 0.12, 0.88))
 			draw_rect(box, Color("#ffd23f"), false, 3.0)
-			var speaker: String = str(cast.get(_who, {}).get("name", "")) if _who != "" else ""
+			var speaker: String = str(cast.get(_who, {}).get("name", _who)) if _who != "" else ""
 			if speaker != "":
 				draw_string(font, box.position + Vector2(18, 30), speaker, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.036), Color("#ffd23f"))
 			draw_multiline_string(font, box.position + Vector2(18, 64 if speaker != "" else 38), _text.substr(0, int(_shown)), HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 36, int(h * 0.036), 3, Color("#f2f6ff"))
@@ -181,6 +200,108 @@ class Cutscene extends Control:
 		if _flash > 0.0:
 			draw_rect(Rect2(0, 0, w, h), Color(1, 1, 1, _flash))
 
+	func _prop(kind: String, at: Vector2, k: float, f: float) -> void:
+		var hand := at + Vector2(20.0 * k * f, 10.0 * k)
+		match kind:
+			"bag":
+				draw_circle(hand + Vector2(8, 10) * k * Vector2(f, 1), 11.0 * k, Color("#3f9a3c"))
+				draw_circle(hand + Vector2(8, 10) * k * Vector2(f, 1), 11.0 * k, Art.INK, false, 2.0)
+				draw_string(ThemeDB.fallback_font, hand + Vector2(2 * f, 14) * k, "$", HORIZONTAL_ALIGNMENT_CENTER, 20.0 * k, int(12.0 * k), Color("#e8ffd0"))
+			"muscle":
+				draw_circle(hand + Vector2(10 * f, -4) * k, 11.0 * k, Color("#8a5a3a"))
+				draw_circle(hand + Vector2(10 * f, -4) * k, 11.0 * k, Art.INK, false, 2.0)
+			"mic":
+				draw_line(hand, hand + Vector2(8 * f, -16) * k, Color("#222"), 3.0 * k)
+				draw_circle(hand + Vector2(8 * f, -18) * k, 4.0 * k, Color("#999"))
+			"bottle":
+				draw_rect(Rect2(hand + Vector2(4 * f - 3, -22) * k, Vector2(6, 26) * k), Color("#3f9a3c"))
+				draw_rect(Rect2(hand + Vector2(4 * f - 2, -30) * k, Vector2(4, 10) * k), Color("#2a6a2a"))
+			"signal":
+				draw_rect(Rect2(hand + Vector2(0 if f > 0 else -22, -4) * k, Vector2(22, 8) * k), Color("#d94a3a"))
+				draw_rect(Rect2(hand + Vector2(0 if f > 0 else -22, -4) * k, Vector2(22, 8) * k), Art.INK, false, 2.0)
+			"match":
+				draw_line(hand, hand + Vector2(10 * f, -14) * k, Color("#c79a3c"), 2.0 * k)
+				draw_circle(hand + Vector2(10 * f, -16) * k, (3.0 + sin(_clock * 20.0)) * k, Color("#ffb347"))
+
+	func _paint_crowd(w: float, gy: float, k: float) -> void:
+		var ava: Dictionary = cast.get("AVA", {})
+		if ava.is_empty():
+			return
+		var look: Dictionary = Art.cat_look(ava.look, ava.hero)
+		for i in range(16):
+			var x := w * (0.02 + i * 0.062) + fposmod(sin(i * 3.7), 1.0) * 14.0
+			var kk := k * (0.62 if i % 2 == 0 else 0.5)
+			var y := gy - 30.0 * kk + (3.0 if i % 2 == 0 else -10.0) - absf(sin(_clock * 5.0 + i)) * 4.0
+			Art.soldier(self, Vector2(x, y), Vector2(1, -0.05), ava.tint * 0.85, Color("#f2c94c"), -1, look, 0.0, false, _clock, kk)
+			if i % 3 == 0: # bottle flags
+				draw_line(Vector2(x + 14 * kk, y), Vector2(x + 14 * kk, y - 78 * kk), Color("#6b4a2a"), 2.0)
+				draw_rect(Rect2(x + 14 * kk, y - 78 * kk, 26 * kk, 18 * kk), Color("#1f6a2f"))
+				draw_rect(Rect2(x + 22 * kk, y - 76 * kk, 6 * kk, 14 * kk), Color("#9be07a"))
+		if _opts.get("bottles", false): # a rain of bottles
+			for i in range(14):
+				var bt := fposmod(_clock * 0.9 + i * 0.13, 1.0)
+				var bx := w * 0.35 + i * w * 0.035 + bt * w * 0.12
+				var by := gy - h_of() * 0.5 - sin(bt * PI) * 160.0 + bt * 220.0
+				draw_rect(Rect2(bx, by, 9, 24), Color("#3f9a3c"))
+				draw_rect(Rect2(bx + 2, by - 7, 5, 8), Color("#2a6a2a"))
+
+	func h_of() -> float:
+		return size.y
+
+	func _stick(at: Vector2, k: float, arms_up: bool) -> void:
+		draw_circle(at + Vector2(0, -34 * k), 6.0 * k, Color("#f3ead8"))
+		draw_circle(at + Vector2(0, -34 * k), 6.0 * k, Art.INK, false, 2.0)
+		draw_line(at + Vector2(0, -28 * k), at + Vector2(0, -10 * k), Art.INK, 2.5)
+		draw_line(at + Vector2(0, -10 * k), at + Vector2(-6 * k, 0), Art.INK, 2.5)
+		draw_line(at + Vector2(0, -10 * k), at + Vector2(6 * k, 0), Art.INK, 2.5)
+		draw_line(at + Vector2(0, -24 * k), at + Vector2(-9 * k, -34 * k if arms_up else -12 * k), Art.INK, 2.5)
+		draw_line(at + Vector2(0, -24 * k), at + Vector2(9 * k, -34 * k if arms_up else -12 * k), Art.INK, 2.5)
+
+	func _paint_bank(w: float, h: float, gy: float, inside: bool) -> void:
+		_grad(w, h, Color("#3a5d8c"), Color("#c98a5a")) if not inside else _grad(w, h, Color("#cfd8e6"), Color("#9aa7bd"))
+		var font := ThemeDB.fallback_font
+		if not inside:
+			draw_rect(Rect2(w * 0.12, h * 0.16, w * 0.8, h * 0.16), Color("#1b5fa8")) # SBI sign band
+			draw_rect(Rect2(w * 0.12, h * 0.16, w * 0.8, h * 0.16), Art.INK, false, 4.0)
+			draw_rect(Rect2(w * 0.12, h * 0.08, w * 0.3, h * 0.08), Color("#174d88"))
+			draw_string(font, Vector2(w * 0.2, h * 0.3), "SBI", HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.15), Color.WHITE)
+			draw_circle(Vector2(w * 0.16, h * 0.24), h * 0.05, Color("#1b9be0"))
+			draw_rect(Rect2(w * 0.12, h * 0.32, w * 0.8, gy - h * 0.32), Color("#cfd8e6"))
+			draw_rect(Rect2(w * 0.12, h * 0.32, w * 0.8, gy - h * 0.32), Art.INK, false, 4.0)
+			draw_rect(Rect2(w * 0.5, h * 0.4, w * 0.16, gy - h * 0.4), Color("#232a3a")) # door
+			draw_rect(Rect2(w * 0.2, h * 0.4, w * 0.2, h * 0.14), Color("#7fc4ee"))
+			draw_rect(Rect2(w * 0.72, h * 0.4, w * 0.16, h * 0.14), Color("#7fc4ee"))
+		else:
+			for i in range(8):
+				draw_rect(Rect2(w * (0.04 + i * 0.12), 0, 6, gy), Color("#b3bfd2"))
+			draw_rect(Rect2(w * 0.7, h * 0.18, w * 0.2, gy - h * 0.18), Color("#5a6575"))
+			draw_circle(Vector2(w * 0.8, h * 0.42), h * 0.09, Color("#8c97a8"))
+			draw_circle(Vector2(w * 0.8, h * 0.42), h * 0.09, Art.INK, false, 3.0)
+			for i in range(3):
+				_stick(Vector2(w * (0.6 + i * 0.07), gy), h / 150.0, true)
+		draw_rect(Rect2(0, gy, w, h - gy), Color("#2c2f3a") if not inside else Color("#8a95a8"))
+		if _opts.get("cars", false):
+			for cx in [0.04, 0.28]:
+				var cw := w * 0.2
+				var car := Rect2(w * cx, gy - h * 0.1, cw, h * 0.1)
+				draw_rect(Rect2(car.position + Vector2(cw * 0.22, -h * 0.07), Vector2(cw * 0.5, h * 0.07)), Color("#dfe9f5"))
+				draw_rect(car, Color("#6aa9dc"))
+				draw_rect(car, Art.INK, false, 3.0)
+				draw_string(font, car.position + Vector2(cw * 0.2, h * 0.07), "POLICE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.04), Color.WHITE)
+				var on := int(_clock * 4.0) % 2 == 0
+				draw_rect(Rect2(car.position + Vector2(cw * 0.34, -h * 0.085), Vector2(cw * 0.1, h * 0.018)), Color("#ff2a2a") if on else Color("#5a1010"))
+				draw_rect(Rect2(car.position + Vector2(cw * 0.48, -h * 0.085), Vector2(cw * 0.1, h * 0.018)), Color("#2a6aff") if not on else Color("#102050"))
+		if _opts.get("runners", false):
+			for i in range(7):
+				var rx := fposmod(w * 0.5 - _clock * (150.0 + i * 25.0) + i * 140.0, w * 0.9) + w * 0.05
+				_stick(Vector2(rx, gy + (i % 3) * 8.0), h / 170.0, i % 2 == 0)
+		if _opts.get("fire", false):
+			for i in range(18):
+				var fx := w * (0.3 + i * 0.03)
+				var fh := h * (0.06 + 0.05 * absf(sin(_clock * 6.0 + i * 1.7)))
+				draw_colored_polygon(PackedVector2Array([Vector2(fx - 18, gy), Vector2(fx, gy - fh), Vector2(fx + 18, gy)]), Color("#ff7a1a", 0.85))
+				draw_colored_polygon(PackedVector2Array([Vector2(fx - 9, gy), Vector2(fx, gy - fh * 0.6), Vector2(fx + 9, gy)]), Color("#ffd24a", 0.9))
+
 	func _grad(w: float, h: float, top: Color, bottom: Color) -> void:
 		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([top, top, bottom, bottom]))
 
@@ -188,6 +309,39 @@ class Cutscene extends Control:
 		match _bg:
 			"black":
 				draw_rect(Rect2(0, 0, w, h), Color.BLACK)
+			"alarm":
+				draw_rect(Rect2(0, 0, w, h), Color("#12060a"))
+				var pulse := 0.5 + 0.5 * sin(_clock * 9.0)
+				draw_rect(Rect2(0, 0, w, h), Color(1, 0.1, 0.1, 0.18 * pulse))
+				draw_rect(Rect2(w * 0.4, h * 0.22, w * 0.1, h * 0.2), Color("#2a6aff"))
+				draw_rect(Rect2(w * 0.5, h * 0.22, w * 0.1, h * 0.2), Color("#ff2a2a"))
+				draw_rect(Rect2(w * 0.4, h * 0.22, w * 0.2, h * 0.2), Art.INK, false, 4.0)
+				draw_circle(Vector2(w * 0.5, h * 0.32), h * (0.26 + 0.05 * pulse), Color(1, 0.3, 0.3, 0.07))
+			"bank":
+				_paint_bank(w, h, gy, false)
+			"bank_inside":
+				_paint_bank(w, h, gy, true)
+			"sky", "sky_symbol":
+				_grad(w, h, Color("#0b1030"), Color("#d2623a"))
+				for i in range(40):
+					draw_circle(Vector2(fposmod(i * 193.7, w), fposmod(i * 71.3, gy * 0.6)), 1.2, Color(1, 1, 1, 0.6))
+				var burst := clampf(_t / 1.2, 0.0, 1.0)
+				if _bg == "sky":
+					var up := Vector2(w * 0.5, gy - (gy * 0.8) * burst)
+					draw_line(Vector2(w * 0.5, gy), up, Color("#ffd27a"), 4.0)
+					draw_circle(up, 8.0 + burst * 10.0, Color("#fff0b0"))
+				else:
+					draw_circle(Vector2(w * 0.5, h * 0.34), h * 0.3, Color(1.0, 0.9, 0.5, 0.18))
+					draw_circle(Vector2(w * 0.46, h * 0.34), h * 0.12, Color("#f5b04a")) # cat face
+					var ear := h * 0.06
+					draw_colored_polygon(PackedVector2Array([Vector2(w * 0.46 - h * 0.11, h * 0.28), Vector2(w * 0.46 - h * 0.1, h * 0.14), Vector2(w * 0.46 - h * 0.02, h * 0.23)]), Color("#f5b04a"))
+					draw_colored_polygon(PackedVector2Array([Vector2(w * 0.46 + h * 0.11, h * 0.28), Vector2(w * 0.46 + h * 0.1, h * 0.14), Vector2(w * 0.46 + h * 0.02, h * 0.23)]), Color("#f5b04a"))
+					draw_rect(Rect2(w * 0.46 - h * 0.09, h * 0.31, h * 0.18, h * 0.04), Color("#9b4fd0"))
+					draw_rect(Rect2(w * 0.58, h * 0.24, h * 0.07, h * 0.2), Color("#3f9a3c")) # bottle
+					draw_rect(Rect2(w * 0.58 + h * 0.02, h * 0.17, h * 0.03, h * 0.08), Color("#2a6a2a"))
+				draw_rect(Rect2(0, gy, w, h - gy), Color("#1d1624"))
+			"street":
+				_paint_bank(w, h, gy, false)
 			"ship":
 				_grad(w, h, Color("#141b2d"), Color("#2b3550"))
 				for x in range(0, int(w), 140):

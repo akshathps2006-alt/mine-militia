@@ -12,7 +12,7 @@ const Screens := preload("res://scripts/screens.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "6.0"
+const VERSION := "6.1"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -641,32 +641,68 @@ func open_story() -> void:
 	else:
 		show_downloads(show_home)
 
-func start_story(n: int, intro: bool) -> void:
+var story_data := {}
+var story_pos := 0 # index into the level's "sequence" (cut scenes and fights, in order)
+
+func start_story(n: int, from_start: bool) -> void:
 	var level := Story.load_level(n)
-	var idx := Story.map_index(level)
-	if level.is_empty() or idx < 0:
+	if level.is_empty() or Story.map_index(level) < 0:
 		show_downloads(show_home)
 		return
 	story_level = n
+	story_data = level
+	if from_start:
+		story_pos = 0
 	_leave_network("", false)
 	sfx.story_stream = Story.music()
-	var cfg := {"mode": Data.SURVIVAL, "map": idx, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": [_entry(1, profile, 0)], "story": level}
-	var go := func() -> void:
-		_begin(cfg)
-		sfx.play_music("story")
-		game._say(str(level.get("title", "")), 3.0)
-	if intro:
-		_play_cutscene(level, "intro", go)
-	else:
-		go.call()
+	_story_step()
 
-func _play_cutscene(level: Dictionary, key: String, done: Callable) -> void:
+## Plays the current step of the story: a cut scene, or a fight (which comes back here when won).
+func _story_step() -> void:
+	var seq: Array = story_data.get("sequence", [])
+	if story_pos >= seq.size():
+		_story_finished()
+		return
+	var step: Dictionary = seq[story_pos]
+	if step.has("scene"):
+		_play_cutscene(story_data.scenes.get(step.scene, []), func() -> void:
+			story_pos += 1
+			_story_step())
+	else:
+		_story_fight(step.fight)
+
+func _story_fight(id: String) -> void:
+	var fight: Dictionary = story_data.fights[id].duplicate()
+	var me_entry := _entry(1, profile, 0)
+	if fight.has("hero"): # the story decides who you play in this fight
+		for i in range(Data.HEROES.size()):
+			if Data.HEROES[i].name == fight.hero:
+				me_entry.hero = i
+		me_entry.look = Wardrobe.clean({})
+	var cfg := {"mode": Data.SURVIVAL, "map": Story.map_index(story_data), "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": [me_entry], "story": fight}
+	_begin(cfg)
+	sfx.play_music("story")
+	game._say(str(fight.get("title", "")), 3.0)
+
+func _story_step_again() -> void:
+	story_pos = clampi(story_pos, 0, story_data.sequence.size() - 1)
+	while story_pos > 0 and not story_data.sequence[story_pos].has("fight"):
+		story_pos -= 1
+	_story_step()
+
+func _story_finished() -> void:
+	profile.xp += 100
+	_save_profile()
+	game.over = true
+	_results_screen({"rows": [], "mode": Data.SURVIVAL, "title": "LEVEL COMPLETE", "story": story_data, "story_win": true, "wave": 1, "place": 0, "kills": 0, "deaths": 0, "players": [], "teams": [0, 0]})
+
+func _play_cutscene(beats: Array, done: Callable) -> void:
 	_new_screen("story_scene")
 	sfx.story_stream = Story.music()
 	sfx.play_music("story")
 	var scene := Story.Cutscene.new()
-	scene.beats = level.get(key, [])
-	scene.cast = Story.build_cast(level, profile)
+	scene.beats = beats
+	scene.cast = Story.build_cast(story_data, profile)
 	scene.me_name = str(profile.name)
 	ui.add_child(scene)
 	scene.finished.connect(done)
@@ -940,10 +976,10 @@ func _on_match_ended(result: Dictionary) -> void:
 	game.paused = false
 	hud.visible = false
 	if result.get("story_win", false):
-		profile.xp += 100
-		_save_profile()
-		_play_cutscene(result.story, "outro", func() -> void: _results_screen(result))
-		return
+		if story_pos < story_data.get("sequence", []).size() and story_data.sequence[story_pos].has("fight"):
+			story_pos += 1
+			_story_step()
+			return
 	_results_screen(result)
 
 func _results_screen(result: Dictionary) -> void:
@@ -978,7 +1014,7 @@ func _results_screen(result: Dictionary) -> void:
 			var mode: int = result.mode
 			_end_game()
 			if not result.get("story", {}).is_empty():
-				start_story(story_level, false)
+				_story_step_again()
 			elif mode == Data.ROYALE:
 				start_solo_royale(last_br_map)
 			else:

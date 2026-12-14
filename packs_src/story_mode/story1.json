@@ -1,42 +1,732 @@
 {
-"title":"LEVEL 1  •  THE OUTER GATE",
-"map":"THE OUTER GATE",
-"complete_text":"THE OUTER GATE IS OPEN.  Level 2 is coming in a future update.",
-"waves":[
- {"count":3,"say":"ORI: Contacts on the wall! Hold the gate!"},
- {"count":4,"say":"LUKE: They keep coming... and they're wearing OUR colours?!"},
- {"count":5,"say":"AVA: Anyone else notice they salute before they shoot?"}
-],
-"boss":{"name":"WARDEN KAEL","hp":560,"say":"WARDEN KAEL: ...Again. You came back. Again."},
-"cast":{
- "HALE":{"name":"COMMANDER HALE","hero":"TITAN","tint":"#7d8696","look":{"beard":1,"glasses":1}},
- "KAEL":{"name":"WARDEN KAEL","hero":"VIPER","tint":"#8a2b2b","look":{"mask":1}},
- "KAEL2":{"name":"WARDEN KAEL","hero":"VIPER","tint":"#8a2b2b","look":{"mask":0}}
+"title": "LEVEL 1  \u2022  PILOT ZERO",
+"map": "SBI BANK",
+"complete_text": "CHAPTER 1 COMPLETE: PILOT ZERO.  Level 2 is coming in a future update.",
+"cast": {
+"VIPER": {
+"name": "VIPER",
+"hero": "VIPER",
+"tint": "#38c7ea"
 },
-"intro":[
- {"bg":"night","title":"MINE MILITIA","sub":"THE ENDLESS FORTRESS","auto":4.0,"fade":true},
- {"bg":"night","text":"Three nights ago, a fortress rose out of the clouds above the Mine Fields.","who":"","fade":true},
- {"bg":"night","text":"Nobody built it. Nobody saw it arrive. And every time someone attacked it... it grew another floor.","who":""},
- {"bg":"night","text":"They called it the ENDLESS FORTRESS. Only one team was ever brave enough to try.","who":"","fx":"shake"},
- {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"HALE","text":"Listen up, Militia. That is the Endless Fortress. Reach the Core at the very top, shut it down, and the sky is ours again.","fade":true},
- {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"LUKE","text":"Endless fortress. Great. I love a staircase that never ends. Said nobody, ever."},
- {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"AVA","text":"Fine. But if I break a nail in there, somebody is paying for it."},
- {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"ORI","text":"Stay sharp. The Outer Gate is the only way in, and it is guarded."},
- {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"HALE","text":"The guards are called the Iron Choir. They do not talk. They do not retreat. Do not hesitate, {me}."},
- {"bg":"ship","chars":[{"id":"HALE","x":0.22},{"id":"ME","x":0.48},{"id":"ORI","x":0.64,"flip":true},{"id":"LUKE","x":0.78,"flip":true},{"id":"AVA","x":0.9,"flip":true}],"who":"ME","text":"Understood, Commander. Squad, jetpacks on. We drop on my mark."},
- {"bg":"ship","chars":[{"id":"ME","x":0.5}],"who":"","text":"DROP IN 3... 2... 1...","fx":"flash"},
- {"bg":"gate","chars":[{"id":"ME","x":0.3,"weapon":1},{"id":"ORI","x":0.45,"weapon":1},{"id":"LUKE","x":0.58,"weapon":1},{"id":"AVA","x":0.7,"weapon":1}],"who":"ORI","text":"There is the gate. Breach it. Everything else is behind it.","fx":"shake","fade":true}
+"SUPERIOR": {
+"name": "SUPERIOR OFFICER",
+"hero": "TITAN",
+"tint": "#2f5aa8",
+"look": {
+"beard": 1
+}
+},
+"LEADER": {
+"name": "LEADER CAT",
+"hero": "AVA",
+"tint": "#8a5a3a",
+"look": {
+"mask": 0
+}
+},
+"THIEF1": {
+"name": "THIEF",
+"hero": "AVA",
+"tint": "#7a4fd0",
+"look": {
+"mask": 1,
+"color": 7
+}
+},
+"THIEF2": {
+"name": "THIEF",
+"hero": "AVA",
+"tint": "#7a4fd0",
+"look": {
+"mask": 1,
+"color": 7
+}
+},
+"THIEF3": {
+"name": "THIEF",
+"hero": "AVA",
+"tint": "#7a4fd0",
+"look": {
+"mask": 1,
+"color": 7
+}
+},
+"ROBOT": {
+"name": "LEADER CAT",
+"hero": "AVA",
+"tint": "#e07b2a",
+"robot": true
+}
+},
+"sequence": [
+{
+"scene": "intro"
+},
+{
+"fight": "thieves"
+},
+{
+"scene": "mid"
+},
+{
+"fight": "robot"
+},
+{
+"scene": "outro"
+}
 ],
-"outro":[
- {"bg":"gate_broken","chars":[{"id":"KAEL","x":0.7,"flip":true},{"id":"ME","x":0.3,"weapon":1},{"id":"ORI","x":0.15,"weapon":1}],"who":"","text":"The Warden falls to one knee. His mask cracks in half.","fx":"shake","fade":true},
- {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15}],"who":"KAEL2","text":"A hundred and... first. A hundred and first time. You never remember."},
- {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15}],"who":"ME","text":"Remember what? We have never been here before."},
- {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15},{"id":"LUKE","x":0.05}],"who":"KAEL2","text":"The gate always opens, soldier. That is what it WANTS. Look at my arm."},
- {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15},{"id":"LUKE","x":0.05}],"who":"ORI","text":"That patch... SQUAD SEVEN. That is OUR badge. That is the Militia badge!"},
- {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15},{"id":"LUKE","x":0.05}],"who":"LUKE","text":"Wait. If the Iron Choir wear our colours... who exactly have we been shooting?"},
- {"bg":"gate_broken","chars":[{"id":"KAEL2","x":0.7,"flip":true},{"id":"ME","x":0.3},{"id":"ORI","x":0.15},{"id":"LUKE","x":0.05}],"who":"KAEL2","text":"Ask the one who sent you. Ask HIM why the fortress never ends.","fx":"shake"},
- {"bg":"gate_broken","chars":[{"id":"ME","x":0.4},{"id":"ORI","x":0.25},{"id":"LUKE","x":0.12},{"id":"AVA","x":0.55}],"who":"HALE","text":"[radio crackle]  Good work, Militia. The gate is open. Right on schedule.","fx":"flash"},
- {"bg":"gate_broken","chars":[{"id":"ME","x":0.4},{"id":"ORI","x":0.25},{"id":"LUKE","x":0.12},{"id":"AVA","x":0.55}],"who":"LUKE","text":"...Schedule?"},
- {"bg":"black","title":"LEVEL 1 COMPLETE","sub":"THE OUTER GATE","auto":4.5,"fade":true}
+"fights": {
+"thieves": {
+"kind": "thieves",
+"hero": "VIPER",
+"label": "SHOOTOUT",
+"title": "PLAY AS VIPER: STOP THE THREE THIEVES",
+"say": "The thieves hide and shoot. Use cover!",
+"count": 3,
+"thief_hp": 70,
+"anchors": [
+[
+1330,
+1170
+],
+[
+2690,
+1170
+],
+[
+2260,
+870
 ]
+]
+},
+"robot": {
+"kind": "robot",
+"hero": "AVA",
+"label": "BOSS FIGHT",
+"title": "PLAY AS AVA: BEAT THE ROBOT",
+"name": "LEADER CAT",
+"say": "It punches for 50, fires missiles and flies. Watch the laser!",
+"hp": 500,
+"count": 3,
+"thief_hp": 70,
+"robot_at": [
+3000,
+800
+],
+"anchors": [
+[
+1330,
+1170
+],
+[
+2690,
+1170
+],
+[
+2260,
+870
+]
+]
+}
+},
+"scenes": {
+"intro": [
+{
+"bg": "black",
+"text": "That day, everything changed.",
+"title": "",
+"auto": 0,
+"fade": true
+},
+{
+"bg": "alarm",
+"title": "ALARM!",
+"sub": "",
+"auto": 3.0,
+"fx": "shake",
+"fade": true
+},
+{
+"bg": "bank",
+"text": "A robbery is happening at the SBI bank.",
+"runners": true,
+"fade": true
+},
+{
+"bg": "bank",
+"text": "People run out of the bank in every direction.",
+"runners": true
+},
+{
+"bg": "bank_inside",
+"text": "Everybody down! Nobody moves!",
+"who": "LEADER",
+"chars": [
+{
+"id": "LEADER",
+"x": 0.3,
+"prop": "bag"
+},
+{
+"id": "THIEF1",
+"x": 0.18,
+"weapon": 1
+},
+{
+"id": "THIEF2",
+"x": 0.45,
+"weapon": 1,
+"flip": true
+}
+],
+"fade": true,
+"fx": "shake"
+},
+{
+"bg": "bank_inside",
+"text": "One cat with a huge muscle arm stuffs every note into a bag. Three masked cats cover the room.",
+"chars": [
+{
+"id": "LEADER",
+"x": 0.3,
+"prop": "muscle"
+},
+{
+"id": "THIEF1",
+"x": 0.18,
+"weapon": 1
+},
+{
+"id": "THIEF2",
+"x": 0.45,
+"weapon": 1,
+"flip": true
+},
+{
+"id": "THIEF3",
+"x": 0.55,
+"weapon": 1,
+"flip": true
+}
+]
+},
+{
+"bg": "bank",
+"text": "Oh no! The alarm is ringing! Sir, they have guns!",
+"who": "BANK STAFF",
+"runners": true
+},
+{
+"bg": "street",
+"text": "Police cars pull up outside the bank.",
+"cars": true,
+"fade": true
+},
+{
+"bg": "street",
+"text": "Sir, the alarm came from the SBI bank. Robbers are inside.",
+"who": "VIPER",
+"chars": [
+{
+"id": "SUPERIOR",
+"x": 0.35,
+"weapon": -1
+},
+{
+"id": "VIPER",
+"x": 0.55
+}
+],
+"cars": true
+},
+{
+"bg": "street",
+"text": "Four of them: a leader and three masked thieves. Take your position.",
+"who": "SUPERIOR",
+"chars": [
+{
+"id": "SUPERIOR",
+"x": 0.35,
+"weapon": -1
+},
+{
+"id": "VIPER",
+"x": 0.55
+}
+],
+"cars": true
+},
+{
+"bg": "street",
+"text": "Everyone is looking at you, Viper.",
+"chars": [
+{
+"id": "SUPERIOR",
+"x": 0.35,
+"weapon": -1
+},
+{
+"id": "VIPER",
+"x": 0.55
+}
+],
+"cars": true,
+"spot": "VIPER"
+},
+{
+"bg": "street",
+"text": "Understood, sir. I will go in.",
+"who": "VIPER",
+"chars": [
+{
+"id": "SUPERIOR",
+"x": 0.35,
+"weapon": -1
+},
+{
+"id": "VIPER",
+"x": 0.55
+}
+],
+"cars": true,
+"spot": "VIPER",
+"fx": "flash"
+}
+],
+"mid": [
+{
+"bg": "street",
+"text": "The three thieves are down. But the bank door slams open...",
+"chars": [
+{
+"id": "VIPER",
+"x": 0.3,
+"weapon": 1
+},
+{
+"id": "SUPERIOR",
+"x": 0.15
+}
+],
+"cars": true,
+"fade": true
+},
+{
+"bg": "street",
+"text": "Hey! If you do not back off, I will kill every hostage!",
+"who": "LEADER",
+"chars": [
+{
+"id": "VIPER",
+"x": 0.3,
+"weapon": 1
+},
+{
+"id": "SUPERIOR",
+"x": 0.15
+},
+{
+"id": "LEADER",
+"x": 0.75,
+"flip": true,
+"prop": "muscle"
+}
+],
+"cars": true,
+"fx": "shake"
+},
+{
+"bg": "street",
+"text": "The leader goes back inside.",
+"chars": [
+{
+"id": "VIPER",
+"x": 0.3,
+"weapon": 1
+},
+{
+"id": "SUPERIOR",
+"x": 0.15
+}
+],
+"cars": true
+},
+{
+"bg": "street",
+"text": "Sir, what do we do?",
+"who": "VIPER",
+"chars": [
+{
+"id": "VIPER",
+"x": 0.55
+},
+{
+"id": "SUPERIOR",
+"x": 0.3
+}
+],
+"cars": true
+},
+{
+"bg": "street",
+"text": "For this situation, only he can manage. He has to come.",
+"who": "SUPERIOR",
+"chars": [
+{
+"id": "VIPER",
+"x": 0.55
+},
+{
+"id": "SUPERIOR",
+"x": 0.3
+}
+],
+"cars": true
+},
+{
+"bg": "street",
+"text": "The superior officer takes a signal gun and fires it into the sky.",
+"chars": [
+{
+"id": "VIPER",
+"x": 0.55
+},
+{
+"id": "SUPERIOR",
+"x": 0.3,
+"prop": "signal"
+}
+],
+"cars": true,
+"fx": "flash"
+},
+{
+"bg": "sky",
+"text": "The signal flies up... and bursts.",
+"chars": []
+},
+{
+"bg": "sky_symbol",
+"text": "A symbol glows in the sky: a cat... and a bottle.",
+"chars": []
+},
+{
+"bg": "bank_inside",
+"text": "Inside, the leader casts a healing spell. The three thieves get back up.",
+"chars": [
+{
+"id": "LEADER",
+"x": 0.3,
+"prop": "muscle"
+},
+{
+"id": "THIEF1",
+"x": 0.5,
+"flip": true
+},
+{
+"id": "THIEF2",
+"x": 0.62,
+"flip": true
+},
+{
+"id": "THIEF3",
+"x": 0.74,
+"flip": true
+}
+],
+"fx": "flash"
+},
+{
+"bg": "bank_inside",
+"text": "What is that sound? The floor is shaking!",
+"who": "THIEF1",
+"chars": [
+{
+"id": "LEADER",
+"x": 0.3,
+"prop": "muscle"
+},
+{
+"id": "THIEF1",
+"x": 0.5,
+"flip": true
+},
+{
+"id": "THIEF2",
+"x": 0.62,
+"flip": true
+},
+{
+"id": "THIEF3",
+"x": 0.74,
+"flip": true
+}
+],
+"fx": "quake"
+},
+{
+"bg": "street",
+"text": "A huge crowd is marching this way, carrying flags with a bottle on them.",
+"chars": [
+{
+"id": "AVA",
+"x": 0.5,
+"scale": 1.15
+}
+],
+"crowd": true,
+"cars": true,
+"fx": "quake"
+},
+{
+"bg": "street",
+"text": "Who is the leader out there? I am not afraid of you. YOU should be afraid of ME.",
+"who": "AVA",
+"chars": [
+{
+"id": "AVA",
+"x": 0.5,
+"scale": 1.15,
+"prop": "mic"
+}
+],
+"crowd": true,
+"cars": true
+},
+{
+"bg": "street",
+"text": "If you are not... I will make you fear me.",
+"who": "AVA",
+"chars": [
+{
+"id": "AVA",
+"x": 0.5,
+"scale": 1.15,
+"prop": "mic"
+}
+],
+"crowd": true,
+"cars": true,
+"fx": "shake"
+},
+{
+"bg": "street",
+"text": "Ava drops the mic and walks toward the bank.",
+"chars": [
+{
+"id": "AVA",
+"x": 0.5,
+"scale": 1.15
+}
+],
+"crowd": true,
+"cars": true
+},
+{
+"bg": "street",
+"text": "The wall explodes. The leader steps out inside a huge robot suit.",
+"chars": [
+{
+"id": "AVA",
+"x": 0.3,
+"scale": 1.1,
+"weapon": 1
+},
+{
+"id": "ROBOT",
+"x": 0.72,
+"flip": true
+}
+],
+"cars": true,
+"fx": "shake"
+},
+{
+"bg": "street",
+"text": "Now you play as AVA. Take that robot down.",
+"chars": [
+{
+"id": "AVA",
+"x": 0.3,
+"scale": 1.1,
+"weapon": 1
+},
+{
+"id": "ROBOT",
+"x": 0.72,
+"flip": true
+}
+],
+"cars": true
+}
+],
+"outro": [
+{
+"bg": "street",
+"text": "The robot kneels, smoking. Ava takes a bottle of liquor...",
+"chars": [
+{
+"id": "AVA",
+"x": 0.3,
+"scale": 1.1,
+"prop": "bottle"
+},
+{
+"id": "ROBOT",
+"x": 0.7,
+"flip": true,
+"down": true
+}
+],
+"cars": true,
+"fade": true
+},
+{
+"bg": "street",
+"text": "...and pours it over the robot's head.",
+"chars": [
+{
+"id": "AVA",
+"x": 0.3,
+"scale": 1.1,
+"prop": "bottle"
+},
+{
+"id": "ROBOT",
+"x": 0.7,
+"flip": true,
+"down": true
+}
+],
+"cars": true
+},
+{
+"bg": "street",
+"text": "ATTACK!",
+"who": "AVA",
+"chars": [
+{
+"id": "AVA",
+"x": 0.3,
+"scale": 1.1
+},
+{
+"id": "ROBOT",
+"x": 0.7,
+"flip": true,
+"down": true
+}
+],
+"cars": true,
+"crowd": true,
+"bottles": true,
+"fx": "shake"
+},
+{
+"bg": "street",
+"text": "Sir... is he completely fearless?",
+"who": "VIPER",
+"chars": [
+{
+"id": "VIPER",
+"x": 0.2
+},
+{
+"id": "SUPERIOR",
+"x": 0.35
+},
+{
+"id": "ROBOT",
+"x": 0.78,
+"flip": true,
+"down": true
+}
+],
+"cars": true,
+"spot": "VIPER"
+},
+{
+"bg": "street",
+"text": "Ava lights a match with his power and drops it.",
+"chars": [
+{
+"id": "AVA",
+"x": 0.3,
+"scale": 1.1,
+"prop": "match"
+},
+{
+"id": "ROBOT",
+"x": 0.7,
+"flip": true,
+"down": true
+}
+],
+"cars": true,
+"fx": "flash"
+},
+{
+"bg": "bank",
+"text": "BOOM!",
+"chars": [
+{
+"id": "AVA",
+"x": 0.25,
+"scale": 1.1
+},
+{
+"id": "ROBOT",
+"x": 0.7,
+"flip": true,
+"down": true
+}
+],
+"fire": true,
+"fx": "shake"
+},
+{
+"bg": "bank",
+"text": "He is Ava.",
+"who": "SUPERIOR",
+"chars": [
+{
+"id": "VIPER",
+"x": 0.2
+},
+{
+"id": "SUPERIOR",
+"x": 0.35
+}
+],
+"fire": true,
+"spot": "SUPERIOR"
+},
+{
+"bg": "bank",
+"chars": [
+{
+"id": "AVA",
+"x": 0.5,
+"scale": 1.2
+},
+{
+"id": "ROBOT",
+"x": 0.78,
+"flip": true,
+"down": true,
+"burnt": true
+}
+],
+"fire": true
+},
+{
+"bg": "black",
+"title": "MINE MILITIA",
+"sub": "CHAPTER 1: PILOT ZERO",
+"auto": 5.0,
+"fade": true
+}
+]
+}
 }

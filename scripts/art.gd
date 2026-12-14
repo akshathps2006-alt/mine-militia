@@ -256,3 +256,56 @@ static func chute(c: CanvasItem, top: Vector2, anchor: Vector2, tint: Color, _st
 	c.draw_polyline(canopy, INK, 3.0, true)
 	for k in range(1, 4):
 		c.draw_line(canopy[k * 3], top + Vector2(0, 8), INK, 1.5)
+
+## The leader cat's flying robot suit. pos is its centre; k 2.0 is about 200 px tall. punch 0..1 swings the fist.
+static func robot(c: CanvasItem, pos: Vector2, k: float, clock: float, facing_right := true, punch := 0.0, flying := true, burnt := false) -> void:
+	var f := 1.0 if facing_right else -1.0
+	c.draw_set_transform_matrix(Transform2D(0.0, Vector2(k * f, k), 0.0, pos))
+	var steel := Color("#5d6370") if not burnt else Color("#2a2a2e")
+	var dark := Color("#3b3f49") if not burnt else Color("#17171a")
+	var orange := Color("#e07b2a") if not burnt else Color("#5a2c10")
+	if flying:
+		for x in [-12.0, 12.0]:
+			var flick := 14.0 + absf(sin(clock * 30.0 + x)) * 10.0
+			c.draw_colored_polygon(PackedVector2Array([Vector2(x - 6, 50), Vector2(x + 6, 50), Vector2(x, 50 + flick)]), Color("#ffb347"))
+			c.draw_colored_polygon(PackedVector2Array([Vector2(x - 3, 50), Vector2(x + 3, 50), Vector2(x, 50 + flick * 0.55)]), Color("#fff3b0"))
+	for x in [-12.0, 12.0]: # legs
+		var leg := PackedVector2Array([Vector2(x - 8, 16), Vector2(x + 8, 16), Vector2(x + 7, 50), Vector2(x - 7, 50)])
+		c.draw_colored_polygon(leg, dark)
+		c.draw_polyline(leg + PackedVector2Array([leg[0]]), INK, 1.6)
+		c.draw_rect(Rect2(x - 6, 26, 12, 8), orange)
+	var torso := PackedVector2Array([Vector2(-24, -22), Vector2(24, -22), Vector2(20, 22), Vector2(-20, 22)])
+	c.draw_colored_polygon(torso, steel)
+	c.draw_polyline(torso + PackedVector2Array([torso[0]]), INK, 2.0)
+	c.draw_rect(Rect2(-22, -20, 8, 38), orange)
+	c.draw_rect(Rect2(14, -20, 8, 38), orange)
+	c.draw_circle(Vector2(0, -2), 8.0, INK)
+	c.draw_circle(Vector2(0, -2), 6.0, Color("#b35cff") if not burnt else Color("#3a2050"))
+	c.draw_circle(Vector2(0, -2), 2.5 + sin(clock * 6.0), Color("#ffffff", 0.6))
+	for sx in [-1.0, 1.0]: # shoulder missile pods
+		var pod := Rect2(sx * 33 - 10, -34, 20, 18)
+		c.draw_rect(pod, Color("#7a8aa8") if not burnt else Color("#26262c"))
+		c.draw_rect(pod, INK, false, 1.6)
+		for hx in range(3):
+			for hy in range(2):
+				c.draw_circle(pod.position + Vector2(4 + hx * 6, 5 + hy * 8), 2.0, INK)
+	c.draw_rect(Rect2(-40, -14, 9, 32), dark) # back arm
+	c.draw_circle(Vector2(-35, 22), 8.0, dark)
+	var reach := 22.0 * punch
+	c.draw_rect(Rect2(31 + reach * 0.4, -14, 9, 32), dark) # front arm swings forward
+	c.draw_circle(Vector2(36 + reach, 22 - punch * 12.0), 9.0, steel)
+	c.draw_circle(Vector2(36 + reach, 22 - punch * 12.0), 9.0, INK, false, 1.8)
+	var ears := PackedVector2Array([Vector2(-14, -40), Vector2(-9, -62), Vector2(-2, -44)])
+	c.draw_colored_polygon(ears, Color("#8a5a3a") if not burnt else dark)
+	c.draw_polyline(ears + PackedVector2Array([ears[0]]), INK, 1.6)
+	var ears2 := PackedVector2Array([Vector2(14, -40), Vector2(9, -62), Vector2(2, -44)])
+	c.draw_colored_polygon(ears2, Color("#8a5a3a") if not burnt else dark)
+	c.draw_polyline(ears2 + PackedVector2Array([ears2[0]]), INK, 1.6)
+	c.draw_circle(Vector2(0, -36), 15.0, Color("#8a5a3a") if not burnt else dark)
+	c.draw_circle(Vector2(0, -36), 15.0, INK, false, 2.0)
+	c.draw_rect(Rect2(-12, -41, 24, 9), Color("#9b4fd0") if not burnt else Color("#2e1d3d")) # visor
+	c.draw_rect(Rect2(-12, -41, 24, 9), INK, false, 1.5)
+	for wy in [-31.0, -27.0]:
+		c.draw_line(Vector2(10, wy), Vector2(22, wy - 2), INK, 1.2)
+		c.draw_line(Vector2(-10, wy), Vector2(-22, wy - 2), INK, 1.2)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)

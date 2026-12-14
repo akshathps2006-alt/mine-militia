@@ -119,6 +119,8 @@ func build(index: int, cam: Camera2D) -> void:
 		_blocks.add_child(piece)
 	if map_index == VALE:
 		_build_vale()
+	if Data.MAPS[map_index].get("bank", false):
+		_build_bank()
 	_motes = _node(_draw_motes)
 	_mote_list.clear()
 	for i in range([0, 22, 46][quality]):
@@ -142,6 +144,8 @@ func _process(delta: float) -> void:
 	_clouds.position = centre * 0.95 + Vector2(fposmod(_clock * 9.0, 700.0), 0)
 	_motes.position = centre
 	_motes.queue_redraw()
+	if _bank_lights != null and is_instance_valid(_bank_lights):
+		_bank_lights.queue_redraw()
 	for blade in _blades:
 		if is_instance_valid(blade):
 			blade.rotation = _clock * 0.5
@@ -680,6 +684,88 @@ func _build_isle() -> void:
 		_blocks.add_child(piece)
 
 ## Colour theme of this map (a downloaded map names the built-in theme it wants).
+var _bank_lights: Node2D
+
+## Story map: the SBI bank with police cars out front, drawn behind the solid blocks.
+func _build_bank() -> void:
+	var back := Node2D.new()
+	back.draw.connect(_draw_bank.bind(back))
+	_blocks.add_child(back)
+	_blocks.move_child(back, 0)
+	_bank_lights = Node2D.new()
+	_bank_lights.draw.connect(_draw_bank_lights.bind(_bank_lights))
+	_blocks.add_child(_bank_lights)
+
+func _draw_bank(n: Node2D) -> void:
+	var font := ThemeDB.fallback_font
+	var gy := 1200.0
+	# street and the bank building behind the fighters
+	n.draw_rect(Rect2(-200, 700, 1750, 500), Color("#2b3550", 0.55))
+	for i in range(8):
+		n.draw_rect(Rect2(40 + i * 200, 780 + (i % 3) * 40, 90, 420), Color("#222a40", 0.5))
+	n.draw_rect(Rect2(1500, 640, 2400, 560), Color("#cfd8e6"))
+	n.draw_rect(Rect2(1500, 640, 2400, 560), INK, false, 5.0)
+	for i in range(14):
+		n.draw_rect(Rect2(1520 + i * 172, 660, 6, 530), Color("#b3bfd2"))
+	n.draw_rect(Rect2(1500, 1100, 2400, 100), Color("#9aa7bd"))
+	# roof sign block, stepped like the drawing
+	n.draw_rect(Rect2(1500, 500, 2400, 140), Color("#1b5fa8"))
+	n.draw_rect(Rect2(1500, 500, 2400, 140), INK, false, 5.0)
+	n.draw_rect(Rect2(1500, 420, 700, 80), Color("#174d88"))
+	n.draw_rect(Rect2(1500, 420, 700, 80), INK, false, 5.0)
+	n.draw_string(font, Vector2(1740, 618), "SBI", HORIZONTAL_ALIGNMENT_LEFT, -1, 120, Color("#ffffff"))
+	n.draw_circle(Vector2(1650, 570), 46.0, Color("#ffffff"))
+	n.draw_circle(Vector2(1650, 570), 38.0, Color("#1b9be0"))
+	n.draw_circle(Vector2(1650, 570), 12.0, Color("#ffffff"))
+	n.draw_rect(Rect2(1644, 570, 12, 30), Color("#ffffff"))
+	n.draw_string(font, Vector2(2900, 600), "STATE BANK", HORIZONTAL_ALIGNMENT_LEFT, -1, 60, Color("#dbe9ff"))
+	# teller desks, safe and the hostages sitting against the back wall
+	n.draw_rect(Rect2(3560, 760, 260, 440), Color("#5a6575"))
+	n.draw_rect(Rect2(3560, 760, 260, 440), INK, false, 4.0)
+	n.draw_circle(Vector2(3690, 980), 70.0, Color("#8c97a8"))
+	n.draw_circle(Vector2(3690, 980), 70.0, INK, false, 4.0)
+	n.draw_circle(Vector2(3690, 980), 12.0, INK)
+	for hx in [3100.0, 3260.0, 3420.0]:
+		var base := Vector2(hx, gy)
+		n.draw_circle(base + Vector2(0, -82), 14.0, Color("#f3ead8"))
+		n.draw_circle(base + Vector2(0, -82), 14.0, INK, false, 2.5)
+		n.draw_line(base + Vector2(0, -68), base + Vector2(0, -28), INK, 3.0)
+		n.draw_line(base + Vector2(0, -28), base + Vector2(-14, 0), INK, 3.0)
+		n.draw_line(base + Vector2(0, -28), base + Vector2(14, 0), INK, 3.0)
+		n.draw_line(base + Vector2(0, -60), base + Vector2(-20, -90), INK, 3.0)
+		n.draw_line(base + Vector2(0, -60), base + Vector2(20, -90), INK, 3.0)
+	for bx in [1250.0]: # crate cover
+		n.draw_rect(Rect2(bx, 1100, 100, 100), Color("#9a6a3a"))
+		n.draw_rect(Rect2(bx, 1100, 100, 100), INK, false, 4.0)
+		n.draw_line(Vector2(bx, 1100), Vector2(bx + 100, 1200), INK, 3.0)
+		n.draw_line(Vector2(bx + 100, 1100), Vector2(bx, 1200), INK, 3.0)
+
+func _draw_bank_lights(n: Node2D) -> void:
+	var font := ThemeDB.fallback_font
+	# two police cars
+	for cx in [300.0, 900.0]:
+		var body := Rect2(cx, 1130, 330, 70)
+		n.draw_rect(Rect2(cx + 70, 1090, 170, 44), Color("#dfe9f5"))
+		n.draw_rect(Rect2(cx + 70, 1090, 170, 44), INK, false, 3.0)
+		n.draw_rect(Rect2(cx + 84, 1098, 66, 30), Color("#7fc4ee"))
+		n.draw_rect(Rect2(cx + 160, 1098, 66, 30), Color("#7fc4ee"))
+		n.draw_rect(body, Color("#6aa9dc"))
+		n.draw_rect(body, INK, false, 4.0)
+		n.draw_string(font, Vector2(cx + 82, 1182), "POLICE", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color("#ffffff"))
+		for wx in [cx + 70.0, cx + 262.0]:
+			n.draw_circle(Vector2(wx, 1200), 24.0, INK)
+			n.draw_circle(Vector2(wx, 1200), 11.0, Color("#aab4c4"))
+	var on := int(_clock * 4.0) % 2 == 0
+	for cx in [300.0, 900.0]:
+		var red := Color("#ff2a2a") if on else Color("#5a1010")
+		var blue := Color("#2a6aff") if not on else Color("#102050")
+		n.draw_rect(Rect2(cx + 120, 1078, 30, 14), red)
+		n.draw_rect(Rect2(cx + 160, 1078, 30, 14), blue)
+		if on:
+			n.draw_circle(Vector2(cx + 135, 1076), 40.0, Color(1, 0.2, 0.2, 0.18))
+		else:
+			n.draw_circle(Vector2(cx + 175, 1076), 40.0, Color(0.2, 0.4, 1.0, 0.18))
+
 func _theme() -> int:
 	return clampi(int(Data.MAPS[map_index].get("theme", map_index)), 0, THEMES.size() - 1)
 

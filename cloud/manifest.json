@@ -2,11 +2,11 @@
  "packs": [
   {
    "id": "story_mode",
-   "name": "Story Mode: The Endless Fortress",
-   "desc": "Cut scenes, a story and Level 1 (The Outer Gate) with its own music. Needed to play STORY MODE.",
-   "size": 2860096,
-   "version": "1",
-   "sha256": "d3f01f97b7670c9f2d7ecc032915a9528d5126e5cb832eca66d887b0104476e6",
+   "name": "Story Mode: Chapter 1",
+   "desc": "Chapter 1: PILOT ZERO. The bank robbery, Viper vs the thieves, Ava and the robot boss, with cut scenes and your Endless Fortress music. Needed for STORY MODE.",
+   "size": 2863488,
+   "version": "2",
+   "sha256": "64a60d09356b6760f90baa15c82553d2bfec83fe6e659f0ed81e3360092c5088",
    "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/story_mode.pck"
   },
   {
