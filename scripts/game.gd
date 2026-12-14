@@ -1889,7 +1889,7 @@ func _story_point(a: Variant) -> Vector2:
 
 func _spawn_thief(i: int) -> void:
 	var anchors: Array = story.get("anchors", [[1300, 1160], [2500, 1160], [2200, 860]])
-	var s := _add_soldier({"id": _next_bot_id, "name": "THIEF", "team": 1, "hero": Data.AVA, "look": {"color": 7, "mask": 3}, "bot": true})
+	var s := _add_soldier({"id": _next_bot_id, "name": "THIEF", "team": 1, "hero": Data.RISH, "look": {"color": 7, "mask": 3}, "bot": true})
 	_next_bot_id -= 1
 	s.max_hp = float(story.get("thief_hp", 70.0))
 	s.hp = s.max_hp

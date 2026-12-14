@@ -19,14 +19,12 @@
 "LEADER": {
 "name": "LEADER CAT",
 "hero": "AVA",
-"tint": "#8a5a3a",
-"look": {
-"mask": 0
-}
+"tint": "#a56d45",
+"leader": true
 },
 "THIEF1": {
 "name": "THIEF",
-"hero": "AVA",
+"hero": "RISH",
 "tint": "#7a4fd0",
 "look": {
 "mask": 1,
@@ -35,7 +33,7 @@
 },
 "THIEF2": {
 "name": "THIEF",
-"hero": "AVA",
+"hero": "RISH",
 "tint": "#7a4fd0",
 "look": {
 "mask": 1,
@@ -44,7 +42,7 @@
 },
 "THIEF3": {
 "name": "THIEF",
-"hero": "AVA",
+"hero": "RISH",
 "tint": "#7a4fd0",
 "look": {
 "mask": 1,
@@ -466,48 +464,36 @@
 "fx": "quake"
 },
 {
-"bg": "street",
-"text": "A huge crowd is marching this way, carrying flags with a bottle on them.",
-"chars": [
-{
-"id": "AVA",
-"x": 0.5,
-"scale": 1.15
-}
-],
-"crowd": true,
-"cars": true,
-"fx": "quake"
+"bg": "march",
+"text": "The ground shakes. Far down a long road, a huge crowd is marching this way, carrying flags with a bottle on them.",
+"fx": "quake",
+"chars": []
 },
 {
-"bg": "street",
+"bg": "march",
 "text": "Who is the leader out there? I am not afraid of you. YOU should be afraid of ME.",
 "who": "AVA",
 "chars": [
 {
 "id": "AVA",
 "x": 0.5,
-"scale": 1.15,
+"scale": 1.25,
 "prop": "mic"
 }
-],
-"crowd": true,
-"cars": true
+]
 },
 {
-"bg": "street",
+"bg": "march",
 "text": "If you are not... I will make you fear me.",
 "who": "AVA",
 "chars": [
 {
 "id": "AVA",
 "x": 0.5,
-"scale": 1.15,
+"scale": 1.25,
 "prop": "mic"
 }
 ],
-"crowd": true,
-"cars": true,
 "fx": "shake"
 },
 {
@@ -516,11 +502,10 @@
 "chars": [
 {
 "id": "AVA",
-"x": 0.5,
+"x": 0.6,
 "scale": 1.15
 }
 ],
-"crowd": true,
 "cars": true
 },
 {
@@ -704,21 +689,18 @@
 },
 {
 "bg": "bank",
+"fire": true,
+"auto": 4.5,
+"fade": true,
 "chars": [
 {
 "id": "AVA",
-"x": 0.5,
-"scale": 1.2
-},
-{
-"id": "ROBOT",
-"x": 0.78,
+"x": 0.42,
+"scale": 1.5,
 "flip": true,
-"down": true,
-"burnt": true
+"prop": "bottle_down"
 }
-],
-"fire": true
+]
 },
 {
 "bg": "black",

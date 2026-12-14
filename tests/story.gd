@@ -15,7 +15,7 @@ func _initialize() -> void:
 	DirAccess.copy_absolute("res://cloud/story_mode.pck", Packs.file_for("story_mode") + ".part")
 	var man = JSON.parse_string(FileAccess.get_file_as_string("res://cloud/manifest.json")).packs
 	var entry = man.filter(func(p): return p.id == "story_mode")[0]
-	check(Packs.finish_download({"id": "story_mode", "version": "2", "sha256": entry.sha256}), "download verified and mounted")
+	check(Packs.finish_download({"id": "story_mode", "version": "3", "sha256": entry.sha256}), "download verified and mounted")
 	check(Story.installed(), "story installed")
 	check(main._map_names().size() == 7, "bank map hidden from the map picker")
 	main.story_data = Story.load_level(1)

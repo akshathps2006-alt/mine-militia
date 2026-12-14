@@ -55,7 +55,7 @@ static func build_cast(level: Dictionary, profile: Dictionary) -> Dictionary:
 		var c: Dictionary = level.cast[id]
 		var look := Wardrobe.default_look()
 		look.merge(c.get("look", {}), true)
-		cast[id] = {"name": str(c.get("name", id)), "hero": _hero_index(str(c.get("hero", "TITAN"))), "tint": Color(str(c.get("tint", "#888888"))), "look": Wardrobe.clean(look), "robot": bool(c.get("robot", false))}
+		cast[id] = {"name": str(c.get("name", id)), "hero": _hero_index(str(c.get("hero", "TITAN"))), "tint": Color(str(c.get("tint", "#888888"))), "look": Wardrobe.clean(look), "robot": bool(c.get("robot", false)), "leader": bool(c.get("leader", false))}
 	return cast
 
 ## A full-screen, tap-to-continue cut scene.
@@ -166,6 +166,11 @@ class Cutscene extends Control:
 				var ry := gy - 52.0 * kk * 2.0 + (sin(_clock * 3.0) * 6.0 if not c.get("down", false) else 0.0) - (0.0 if c.get("down", false) else 40.0)
 				Art.robot(self, Vector2(x, ry), kk * 2.0, _clock, not faces_left, 0.0, not c.get("down", false), c.get("burnt", false))
 				continue
+			if who.get("leader", false):
+				var bob := absf(sin(_clock * 9.0)) * 3.0 * kk if speaking else 0.0
+				draw_texture_rect(Art.puff(), Rect2(Vector2(x - 34 * kk, gy - 4 * kk), Vector2(68 * kk, 9 * kk)), false, Color(0, 0, 0, 0.6))
+				Art.leader(self, Vector2(x, gy - 42.0 * kk * 1.15 - bob), kk * 1.15, _clock, not faces_left, str(c.get("prop", "bag")) != "none")
+				continue
 			var at := Vector2(x, gy - 30.0 * kk - (absf(sin(_clock * 9.0)) * 3.0 * kk if speaking else 0.0))
 			draw_texture_rect(Art.puff(), Rect2(at + Vector2(-28 * kk, 27 * kk), Vector2(56 * kk, 9 * kk)), false, Color(0, 0, 0, 0.6))
 			var aim := Vector2(-1, -0.05) if faces_left else Vector2(1, -0.05)
@@ -216,12 +221,61 @@ class Cutscene extends Control:
 			"bottle":
 				draw_rect(Rect2(hand + Vector2(4 * f - 3, -22) * k, Vector2(6, 26) * k), Color("#3f9a3c"))
 				draw_rect(Rect2(hand + Vector2(4 * f - 2, -30) * k, Vector2(4, 10) * k), Color("#2a6a2a"))
+			"bottle_down":
+				draw_rect(Rect2(hand + Vector2(2 * f - 3, 0) * k, Vector2(7, 24) * k), Color("#3f9a3c"))
+				draw_rect(Rect2(hand + Vector2(2 * f - 2, 22) * k, Vector2(5, 8) * k), Color("#2a6a2a"))
 			"signal":
 				draw_rect(Rect2(hand + Vector2(0 if f > 0 else -22, -4) * k, Vector2(22, 8) * k), Color("#d94a3a"))
 				draw_rect(Rect2(hand + Vector2(0 if f > 0 else -22, -4) * k, Vector2(22, 8) * k), Art.INK, false, 2.0)
 			"match":
 				draw_line(hand, hand + Vector2(10 * f, -14) * k, Color("#c79a3c"), 2.0 * k)
 				draw_circle(hand + Vector2(10 * f, -16) * k, (3.0 + sin(_clock * 20.0)) * k, Color("#ffb347"))
+
+	## The gang coming down a long, separate road: a wide road running to the horizon, packed with marchers and bottle flags.
+	func _paint_march(w: float, h: float, gy: float) -> void:
+		_grad(w, h, Color("#e0a36a"), Color("#f4cf9a"))
+		var vx := w * 0.5
+		var vy := h * 0.34
+		draw_rect(Rect2(0, vy - 2, w, h), Color("#c9b08a")) # dry ground either side
+		draw_colored_polygon(PackedVector2Array([Vector2(vx - 22, vy), Vector2(vx + 22, vy), Vector2(w * 1.15, h), Vector2(-w * 0.15, h)]), Color("#6b6358")) # the road
+		draw_polyline(PackedVector2Array([Vector2(vx - 22, vy), Vector2(-w * 0.15, h)]), Art.INK, 4.0)
+		draw_polyline(PackedVector2Array([Vector2(vx + 22, vy), Vector2(w * 1.15, h)]), Art.INK, 4.0)
+		for i in range(8): # dashes in the middle of the road
+			var p := fposmod(i * 0.125 + _clock * 0.1, 1.0)
+			var y := vy + (h - vy) * p * p
+			draw_rect(Rect2(vx - 3 - p * 14, y, 6 + p * 28, 4 + p * 26), Color("#e8dcc0"))
+		draw_rect(Rect2(0, vy - 26, w, 40), Color("#f0a860", 0.55)) # dust over the far end
+		var order: Array = []
+		for i in range(150):
+			order.append([fposmod(i * 0.0173 + _clock * 0.045, 1.0), i])
+		order.sort()
+		for e in order:
+			var p: float = e[0]
+			var i: int = e[1]
+			var depth := p * p
+			var y := vy + (h - vy) * depth
+			var lane := (fposmod(i * 0.6180339, 1.0) - 0.5) * 1.7
+			var x := vx + lane * (22.0 + (w * 1.3 - 44.0) * depth * 0.5)
+			var m := 0.05 + depth * 1.1
+			var sway := sin(_clock * 6.0 + i) * 1.5 * m
+			var cat := i % 3 != 0
+			var body := Color("#2a2420")
+			draw_circle(Vector2(x, y - 34 * m), 6.0 * m, Color("#f3ead8") if not cat else Color("#d98a4a"))
+			draw_circle(Vector2(x, y - 34 * m), 6.0 * m, body, false, maxf(1.0, 1.4 * m))
+			if cat:
+				draw_colored_polygon(PackedVector2Array([Vector2(x - 6 * m, y - 37 * m), Vector2(x - 5 * m, y - 47 * m), Vector2(x - 1 * m, y - 39 * m)]), Color("#d98a4a"))
+				draw_colored_polygon(PackedVector2Array([Vector2(x + 6 * m, y - 37 * m), Vector2(x + 5 * m, y - 47 * m), Vector2(x + 1 * m, y - 39 * m)]), Color("#d98a4a"))
+			var lw := maxf(1.0, 2.0 * m)
+			draw_line(Vector2(x, y - 28 * m), Vector2(x, y - 10 * m), body, lw)
+			draw_line(Vector2(x, y - 10 * m), Vector2(x - 5 * m + sway, y), body, lw)
+			draw_line(Vector2(x, y - 10 * m), Vector2(x + 5 * m - sway, y), body, lw)
+			draw_line(Vector2(x, y - 24 * m), Vector2(x - 8 * m, y - 32 * m), body, lw)
+			draw_line(Vector2(x, y - 24 * m), Vector2(x + 8 * m, y - 32 * m), body, lw)
+			if i % 25 == 0: # bottle flags
+				draw_line(Vector2(x + 8 * m, y - 30 * m), Vector2(x + 8 * m, y - 84 * m), Color("#4a3320"), maxf(1.0, 2.0 * m))
+				draw_rect(Rect2(x + 8 * m, y - 84 * m, 34 * m, 22 * m), Color("#f0a860"))
+				draw_rect(Rect2(x + 8 * m, y - 84 * m, 34 * m, 22 * m), body, false, maxf(1.0, 1.5 * m))
+				draw_rect(Rect2(x + 20 * m, y - 80 * m, 9 * m, 14 * m), Color("#3f9a3c"))
 
 	func _paint_crowd(w: float, gy: float, k: float) -> void:
 		var ava: Dictionary = cast.get("AVA", {})
@@ -296,6 +350,17 @@ class Cutscene extends Control:
 				var rx := fposmod(w * 0.5 - _clock * (150.0 + i * 25.0) + i * 140.0, w * 0.9) + w * 0.05
 				_stick(Vector2(rx, gy + (i % 3) * 8.0), h / 170.0, i % 2 == 0)
 		if _opts.get("fire", false):
+			draw_rect(Rect2(0, 0, w, h), Color(1.0, 0.45, 0.1, 0.16 + 0.04 * sin(_clock * 5.0)))
+			for i in range(26):
+				var bx := w * (0.05 + i * 0.037)
+				var bh := h * (0.14 + 0.07 * absf(sin(_clock * 3.0 + i * 2.1))) * (1.0 if i % 4 != 0 else 1.6)
+				var pts := PackedVector2Array()
+				for j in range(9):
+					pts.append(Vector2(bx - 34 + j * 8.5, gy - bh * (0.5 + 0.5 * sin(j * 1.9 + i)) * (1.0 - absf(j - 4) / 5.0)))
+				pts.append(Vector2(bx + 34, gy))
+				pts.append(Vector2(bx - 34, gy))
+				draw_colored_polygon(pts, Color("#f08a2a", 0.75))
+				draw_polyline(pts, Art.INK, 2.0)
 			for i in range(18):
 				var fx := w * (0.3 + i * 0.03)
 				var fh := h * (0.06 + 0.05 * absf(sin(_clock * 6.0 + i * 1.7)))
@@ -342,6 +407,8 @@ class Cutscene extends Control:
 				draw_rect(Rect2(0, gy, w, h - gy), Color("#1d1624"))
 			"street":
 				_paint_bank(w, h, gy, false)
+			"march":
+				_paint_march(w, h, gy)
 			"ship":
 				_grad(w, h, Color("#141b2d"), Color("#2b3550"))
 				for x in range(0, int(w), 140):

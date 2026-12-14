@@ -309,3 +309,63 @@ static func robot(c: CanvasItem, pos: Vector2, k: float, clock: float, facing_ri
 		c.draw_line(Vector2(10, wy), Vector2(22, wy - 2), INK, 1.2)
 		c.draw_line(Vector2(-10, wy), Vector2(-22, wy - 2), INK, 1.2)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+## The bank-robber leader from the comic: brown cat, purple visor, one huge muscle arm, curly tail and a big green money bag.
+## pos is the middle of the body; k 1.0 is about 85 px tall.
+static func leader(c: CanvasItem, pos: Vector2, k: float, clock: float, facing_right := true, with_bag := true) -> void:
+	var f := 1.0 if facing_right else -1.0
+	c.draw_set_transform_matrix(Transform2D(0.0, Vector2(k * f, k), 0.0, pos))
+	var fur := Color("#a56d45")
+	var light := Color("#d9b48c")
+	# curly tail
+	var tail := PackedVector2Array()
+	for i in range(18):
+		var a := 0.3 + i * 0.28
+		var r := 22.0 - i * 0.9
+		tail.append(Vector2(-22.0 - cos(a) * r * 0.9, 6.0 - sin(a) * r))
+	c.draw_polyline(tail, INK, 9.0)
+	c.draw_polyline(tail, fur, 6.0)
+	for x in [-11.0, 3.0]: # legs
+		c.draw_rect(Rect2(x, 20, 9, 22), INK)
+		c.draw_rect(Rect2(x + 1.5, 20, 6, 20), fur)
+		c.draw_rect(Rect2(x - 1, 38, 12, 5), Color("#3a2a20"))
+	if with_bag: # the sack behind the arm
+		c.draw_circle(Vector2(50, -10), 25.0, INK)
+		c.draw_circle(Vector2(50, -10), 23.0, Color("#6fbf62"))
+		c.draw_circle(Vector2(44, -17), 9.0, Color("#9be08a", 0.6))
+		c.draw_string(ThemeDB.fallback_font, Vector2(38, 0), "$", HORIZONTAL_ALIGNMENT_CENTER, 26, 30, Color("#1d4a1d"))
+		c.draw_line(Vector2(48, -38), Vector2(56, -30), Color("#b5a642"), 3.0)
+	var torso := PackedVector2Array([Vector2(-22, -16), Vector2(24, -16), Vector2(15, 24), Vector2(-15, 24)])
+	c.draw_colored_polygon(torso, fur)
+	c.draw_polyline(torso + PackedVector2Array([torso[0]]), INK, 2.2)
+	c.draw_circle(Vector2(0, 6), 11.0, light)
+	# pistol arm
+	c.draw_line(Vector2(-18, -10), Vector2(-26, 14), INK, 9.0)
+	c.draw_line(Vector2(-18, -10), Vector2(-26, 14), fur, 6.0)
+	c.draw_rect(Rect2(-36, 12, 18, 7), Color("#2a2d34"))
+	c.draw_rect(Rect2(-36, 12, 18, 7), INK, false, 1.5)
+	# the huge muscle arm
+	c.draw_circle(Vector2(26, -8), 14.0, INK)
+	c.draw_circle(Vector2(26, -8), 12.5, fur)
+	c.draw_circle(Vector2(22, -12), 5.0, fur.lightened(0.2))
+	c.draw_line(Vector2(30, -4), Vector2(46, -2), INK, 15.0)
+	c.draw_line(Vector2(30, -4), Vector2(46, -2), fur, 12.0)
+	c.draw_circle(Vector2(48, -2), 6.5, fur)
+	c.draw_circle(Vector2(48, -2), 6.5, INK, false, 1.6)
+	# head with the purple visor
+	for sx in [-1.0, 1.0]:
+		var ear := PackedVector2Array([Vector2(sx * 15, -40), Vector2(sx * 12, -62), Vector2(sx * 3, -45)])
+		c.draw_colored_polygon(ear, Color("#7a4a2a"))
+		c.draw_polyline(ear + PackedVector2Array([ear[0]]), INK, 1.8)
+	c.draw_circle(Vector2(0, -33), 17.0, fur)
+	c.draw_circle(Vector2(0, -33), 17.0, INK, false, 2.2)
+	c.draw_circle(Vector2(1, -27), 9.0, light)
+	var visor := PackedVector2Array([Vector2(-17, -41), Vector2(17, -41), Vector2(15, -30), Vector2(-15, -30)])
+	c.draw_colored_polygon(visor, Color("#9b4fd0"))
+	c.draw_polyline(visor + PackedVector2Array([visor[0]]), INK, 2.0)
+	c.draw_line(Vector2(-12, -36), Vector2(-4, -34), Color("#a52a3a"), 2.5)
+	c.draw_line(Vector2(12, -36), Vector2(4, -34), Color("#a52a3a"), 2.5)
+	c.draw_circle(Vector2(1, -25), 1.8, Color("#e08a8a"))
+	c.draw_line(Vector2(8, -24), Vector2(22, -26), INK, 1.1)
+	c.draw_line(Vector2(8, -22), Vector2(22, -20), INK, 1.1)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
