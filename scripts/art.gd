@@ -330,12 +330,12 @@ static func leader(c: CanvasItem, pos: Vector2, k: float, clock: float, facing_r
 		c.draw_rect(Rect2(x + 1.5, 20, 6, 20), fur)
 		c.draw_rect(Rect2(x - 1, 38, 12, 5), Color("#3a2a20"))
 	if with_bag: # the sack behind the arm
-		c.draw_circle(Vector2(50, -10), 25.0, INK)
-		c.draw_circle(Vector2(50, -10), 23.0, Color("#6fbf62"))
-		c.draw_circle(Vector2(44, -17), 9.0, Color("#9be08a", 0.6))
-		c.draw_string(ThemeDB.fallback_font, Vector2(38, 0), "$", HORIZONTAL_ALIGNMENT_CENTER, 26, 30, Color("#1d4a1d"))
-		c.draw_line(Vector2(48, -38), Vector2(56, -30), Color("#b5a642"), 3.0)
-	var torso := PackedVector2Array([Vector2(-22, -16), Vector2(24, -16), Vector2(15, 24), Vector2(-15, 24)])
+		c.draw_circle(Vector2(64, -22), 25.0, INK)
+		c.draw_circle(Vector2(64, -22), 23.0, Color("#6fbf62"))
+		c.draw_circle(Vector2(58, -29), 9.0, Color("#9be08a", 0.6))
+		c.draw_string(ThemeDB.fallback_font, Vector2(52, -12), "$", HORIZONTAL_ALIGNMENT_CENTER, 26, 30, Color("#1d4a1d"))
+		c.draw_line(Vector2(62, -50), Vector2(70, -42), Color("#b5a642"), 3.0)
+	var torso := PackedVector2Array([Vector2(-22, -16), Vector2(30, -18), Vector2(15, 24), Vector2(-15, 24)])
 	c.draw_colored_polygon(torso, fur)
 	c.draw_polyline(torso + PackedVector2Array([torso[0]]), INK, 2.2)
 	c.draw_circle(Vector2(0, 6), 11.0, light)
@@ -344,14 +344,30 @@ static func leader(c: CanvasItem, pos: Vector2, k: float, clock: float, facing_r
 	c.draw_line(Vector2(-18, -10), Vector2(-26, 14), fur, 6.0)
 	c.draw_rect(Rect2(-36, 12, 18, 7), Color("#2a2d34"))
 	c.draw_rect(Rect2(-36, 12, 18, 7), INK, false, 1.5)
-	# the huge muscle arm
-	c.draw_circle(Vector2(26, -8), 14.0, INK)
-	c.draw_circle(Vector2(26, -8), 12.5, fur)
-	c.draw_circle(Vector2(22, -12), 5.0, fur.lightened(0.2))
-	c.draw_line(Vector2(30, -4), Vector2(46, -2), INK, 15.0)
-	c.draw_line(Vector2(30, -4), Vector2(46, -2), fur, 12.0)
-	c.draw_circle(Vector2(48, -2), 6.5, fur)
-	c.draw_circle(Vector2(48, -2), 6.5, INK, false, 1.6)
+	# chest: big pecs under the fur
+	c.draw_arc(Vector2(-4, -2), 11.0, 0.15, PI - 0.15, 12, Color("#7a4a2a"), 2.0)
+	c.draw_arc(Vector2(10, -2), 11.0, 0.15, PI - 0.15, 12, Color("#7a4a2a"), 2.0)
+	# the huge muscle arm: deltoid, bulging bicep, thick forearm, big fist
+	var dark := Color("#6e4126")
+	c.draw_circle(Vector2(24, -13), 17.0, INK) # deltoid
+	c.draw_circle(Vector2(24, -13), 15.0, fur)
+	c.draw_circle(Vector2(37, -4), 19.0, INK) # bicep
+	c.draw_circle(Vector2(37, -4), 17.0, fur)
+	c.draw_circle(Vector2(53, 0), 15.0, INK) # forearm
+	c.draw_circle(Vector2(53, 0), 13.0, fur)
+	c.draw_line(Vector2(40, 8), Vector2(52, 10), INK, 17.0) # underside joins elbow to wrist
+	c.draw_line(Vector2(40, 8), Vector2(52, 10), fur, 14.0)
+	c.draw_arc(Vector2(37, -4), 14.0, 0.2, 2.2, 10, dark, 3.0) # shading under the bicep
+	c.draw_arc(Vector2(53, 0), 10.0, 0.2, 2.4, 10, dark, 2.5)
+	c.draw_circle(Vector2(33, -12), 7.0, fur.lightened(0.3)) # light on the peak
+	c.draw_circle(Vector2(50, -6), 4.5, fur.lightened(0.25))
+	c.draw_line(Vector2(30, -2), Vector2(44, 2), dark, 1.6) # muscle lines and veins
+	c.draw_line(Vector2(46, -8), Vector2(58, -2), dark, 1.4)
+	c.draw_line(Vector2(36, 8), Vector2(46, 6), dark, 1.4)
+	c.draw_circle(Vector2(69, -8), 10.0, INK) # fist around the bag handle
+	c.draw_circle(Vector2(69, -8), 8.5, fur)
+	for fx in range(3):
+		c.draw_line(Vector2(65 + fx * 3.5, -12), Vector2(65 + fx * 3.5, -4), dark, 1.2)
 	# head with the purple visor
 	for sx in [-1.0, 1.0]:
 		var ear := PackedVector2Array([Vector2(sx * 15, -40), Vector2(sx * 12, -62), Vector2(sx * 3, -45)])

@@ -688,16 +688,15 @@
 "spot": "SUPERIOR"
 },
 {
-"bg": "bank",
-"fire": true,
-"auto": 4.5,
+"bg": "bank_wide",
+"ground": 0.8,
+"auto": 5.0,
 "fade": true,
 "chars": [
 {
 "id": "AVA",
-"x": 0.42,
-"scale": 1.5,
-"flip": true,
+"x": 0.4,
+"scale": 0.8,
 "prop": "bottle_down"
 }
 ]

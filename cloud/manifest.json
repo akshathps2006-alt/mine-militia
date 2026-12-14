@@ -4,9 +4,9 @@
    "id": "story_mode",
    "name": "Story Mode: Chapter 1",
    "desc": "Chapter 1: PILOT ZERO. The bank robbery, Viper vs the thieves, Ava and the robot boss, with cut scenes and your Endless Fortress music. Needed for STORY MODE.",
-   "size": 2863392,
-   "version": "3",
-   "sha256": "97e8962233ea279ed641a5edbe0a5c4cfade0b4f196b92fbbc6289034d89bb66",
+   "size": 2863360,
+   "version": "4",
+   "sha256": "62f665af070cad09f1dea699edbc45e7439e8a88c29cbd48ed779216c73c1c53",
    "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/story_mode.pck"
   },
   {

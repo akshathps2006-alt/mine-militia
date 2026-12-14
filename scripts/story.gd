@@ -148,7 +148,7 @@ class Cutscene extends Control:
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		var gy := h * 0.66
+		var gy := h * float(_opts.get("ground", 0.66))
 		if _shake > 0.0:
 			draw_set_transform(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 10.0 * _shake)
 		_paint_bg(w, h, gy)
@@ -276,6 +276,37 @@ class Cutscene extends Control:
 				draw_rect(Rect2(x + 8 * m, y - 84 * m, 34 * m, 22 * m), Color("#f0a860"))
 				draw_rect(Rect2(x + 8 * m, y - 84 * m, 34 * m, 22 * m), body, false, maxf(1.0, 1.5 * m))
 				draw_rect(Rect2(x + 20 * m, y - 80 * m, 9 * m, 14 * m), Color("#3f9a3c"))
+
+	## The last frame of the chapter, framed like the drawing: the whole bank behind, hand-drawn flames, a small Ava in front.
+	func _paint_bank_wide(w: float, h: float) -> void:
+		_grad(w, h, Color("#2a1a2c"), Color("#e08a4a"))
+		draw_rect(Rect2(w * 0.17, h * 0.17, w * 0.74, h * 0.12), Color("#1b5fa8")) # sign band
+		draw_rect(Rect2(w * 0.17, h * 0.17, w * 0.74, h * 0.12), Art.INK, false, 4.0)
+		draw_string(ThemeDB.fallback_font, Vector2(w * 0.23, h * 0.275), "SBI  —", HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.11), Color("#f4f0e4"))
+		draw_rect(Rect2(w * 0.17, h * 0.29, w * 0.74, h * 0.37), Color("#e3e6ec")) # the long bank front
+		draw_rect(Rect2(w * 0.17, h * 0.29, w * 0.74, h * 0.37), Art.INK, false, 4.0)
+		draw_rect(Rect2(w * 0.17, h * 0.29, w * 0.1, h * 0.25), Color("#c4c9d4"))
+		draw_rect(Rect2(w * 0.82, h * 0.29, w * 0.05, h * 0.37), Color("#c4c9d4"))
+		draw_rect(Rect2(0, h * 0.66, w, h * 0.34), Color("#3a2a2a")) # road in front
+		# flames, as drawn: tall spike left, dome in the middle, small ones right, and big ones in front
+		var mounds := [[0.11, 0.7, 0.1, 0.34], [0.19, 0.66, 0.07, 0.2], [0.44, 0.66, 0.2, 0.26], [0.74, 0.66, 0.07, 0.2], [0.84, 0.68, 0.1, 0.3], [0.06, 0.96, 0.14, 0.2], [0.62, 0.96, 0.09, 0.22], [0.88, 0.97, 0.3, 0.1], [0.2, 0.97, 0.14, 0.07]]
+		for i in range(mounds.size()):
+			_mound(Vector2(w * mounds[i][0], h * mounds[i][1]), w * mounds[i][2], h * mounds[i][3], i)
+
+	func _mound(base: Vector2, width: float, height: float, seed_i: int) -> void:
+		var pts := PackedVector2Array([Vector2(base.x - width, base.y)])
+		for j in range(1, 12):
+			var t := j / 12.0
+			var arch := sin(t * PI)
+			var jag := 0.82 + 0.18 * sin(j * 2.7 + seed_i + _clock * 7.0)
+			pts.append(Vector2(base.x - width + t * width * 2.0, base.y - height * pow(arch, 1.2) * jag))
+		pts.append(Vector2(base.x + width, base.y))
+		draw_colored_polygon(pts, Color("#f08a2a", 0.88))
+		var inner := PackedVector2Array()
+		for p in pts:
+			inner.append(Vector2(base.x + (p.x - base.x) * 0.55, base.y + (p.y - base.y) * 0.6))
+		draw_colored_polygon(inner, Color("#ffd24a", 0.9))
+		draw_polyline(pts, Art.INK, 2.5)
 
 	func _paint_crowd(w: float, gy: float, k: float) -> void:
 		var ava: Dictionary = cast.get("AVA", {})
@@ -409,6 +440,8 @@ class Cutscene extends Control:
 				_paint_bank(w, h, gy, false)
 			"march":
 				_paint_march(w, h, gy)
+			"bank_wide":
+				_paint_bank_wide(w, h)
 			"ship":
 				_grad(w, h, Color("#141b2d"), Color("#2b3550"))
 				for x in range(0, int(w), 140):
