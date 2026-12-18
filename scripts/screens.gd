@@ -78,6 +78,8 @@ static func _slider(app: Node, parent: Node, title: String, key: String, low: fl
 class ChutePreview extends Control:
 	var tint := Color.WHITE
 	var style := 0
+	func _process(_delta: float) -> void:
+		queue_redraw() # the winter chute's snow moves
 	func _draw() -> void:
 		var c := size * 0.5
 		Art.chute(self, c + Vector2(0, -26), c + Vector2(0, 40), tint, style)
@@ -91,10 +93,14 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 	var tabs := app._row(root) as HBoxContainer
 	for i in range(2):
 		app._button(tabs, ["MUSIC", "PARACHUTE"][i], func(): vault(app, back, i), 52, GOLD if i == tab else Color("#3a5172"))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
 	var list := VBoxContainer.new()
-	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 10)
-	root.add_child(list)
+	scroll.add_child(list)
 	if tab == 0:
 		app._label(list, "LOBBY MUSIC - tap one to play it and use it in the lobby", 15, Color("#e8eefb"))
 		for t: Dictionary in Data.LOBBY_TRACKS:
@@ -127,8 +133,9 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 				vault(app, back, 1)
 			, 0, Color("#4cae6a") if chosen else Color("#3a5172"))
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			card.custom_minimum_size = Vector2(0, 130)
 		app._label(list, "More parachutes will be added here later.", 13)
+	app._scroll_friendly(list)
 	app._button(root, "BACK", back, 56)
 	app.back_action = back
 

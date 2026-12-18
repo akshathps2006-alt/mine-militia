@@ -55,7 +55,15 @@ const LOBBY_TRACKS := [
 ]
 const CHUTES := [
 	{"name": "CLASSIC CHUTE", "desc": "Canopy in your hero colour"},
+	{"name": "STANDARD CHUTE", "desc": "Normal red and white stripes"},
+	{"name": "WINTERLAND CHUTE", "desc": "Icy canopy with a snowfall aura"},
 ]
+
+# Weapon skins (rewards). rate: fire rate multiplier, damage: damage multiplier, reload: reload time multiplier.
+const SKINS := [
+	{"id": "winter_pistol", "weapon": 0, "name": "WINTERLAND PISTOL", "desc": "Frozen pistol from the Winter Land event", "rate": 1.2, "damage": 1.05, "reload": 0.95},
+]
+const WINTER_MATCHES := 5 # Winter Land event: battle royale matches on New York to play
 
 const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL", "BATTLE ROYALE"]
 

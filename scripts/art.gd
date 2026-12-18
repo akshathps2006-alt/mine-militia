@@ -6,6 +6,7 @@ const Data := preload("res://scripts/data.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const INK := Color("#1a1d24")
 const SS := 3.0 # supersampling factor
+const SKIN_BASE := 1000 # a weapon id plus this draws its equipped skin
 
 static var _cache := {}
 
@@ -109,6 +110,21 @@ static func gun_texture(w: int) -> Texture2D:
 	]
 	return svg("gun%d" % w, 60, 26, defs + parts[w] + "</g>")
 
+## Winterland pistol: an icy pistol with frost, a snowflake and icicles. Same 60x26 box as the other guns.
+const WINTER_PISTOL := '<defs><linearGradient id="i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6fdff"/><stop offset="0.5" stop-color="#a8dcf5"/><stop offset="1" stop-color="#4e92c8"/></linearGradient><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9f7ff"/><stop offset="1" stop-color="#6fb0dc"/></linearGradient></defs><g stroke="#1a1d24" stroke-width="1.8" stroke-linejoin="round"><path d="M12 13 L19 13 L17 23 L11 22Z" fill="url(#g)"/><path d="M13 16.5 L18 16.5 M12.6 19 L17 19" stroke="#3c82bd" stroke-width="1"/><path d="M29 15 L30.2 20 L31.4 15Z M32.6 15 L33.4 18.5 L34.2 15Z M25.6 15 L26.4 18 L27.2 15Z" fill="#e6f8ff" stroke-width="0.9"/><rect x="10" y="7" width="23" height="8" rx="2" fill="url(#i)"/><rect x="31" y="8.5" width="4" height="4" fill="#2f6d9f"/><path d="M12 12.6 L31 12.6" stroke="#3b86c4" stroke-width="1.2"/><g stroke="#2d7fc0" stroke-width="0.9" fill="none"><path d="M21 8.4 L21 12.2 M19.2 9.3 L22.8 11.3 M19.2 11.3 L22.8 9.3"/></g><path d="M14 8.6 L18 8.6" stroke="#ffffff" stroke-width="1.1"/><path d="M26 8.6 L30 8.6" stroke="#ffffff" stroke-width="0.8"/></g><g fill="#ffffff" stroke="none"><circle cx="35" cy="6" r="1"/><circle cx="9" cy="9" r="0.8"/><circle cx="24" cy="5.5" r="0.7"/></g>'
+
+static func skin_texture(w: int) -> Texture2D:
+	return svg("skin_winter%d" % w, 60, 26, WINTER_PISTOL)
+
+## A big crisp copy of the winter pistol for the skin screen.
+static func skin_big() -> Texture2D:
+	if not _cache.has("skin_winter_big"):
+		var img := Image.new()
+		img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="208" viewBox="0 0 60 26">%s</svg>' % WINTER_PISTOL, 1.0)
+		img.generate_mipmaps()
+		_cache["skin_winter_big"] = ImageTexture.create_from_image(img)
+	return _cache["skin_winter_big"]
+
 static func medkit() -> Texture2D:
 	return svg("medkit", 32, 30, '<path d="M11 7 L11 3 L21 3 L21 7" fill="none" stroke="#1a1d24" stroke-width="2.4"/><rect x="2" y="6" width="28" height="22" rx="4" fill="#f6f4ec" stroke="#1a1d24" stroke-width="2.4"/><rect x="2" y="21" width="28" height="7" fill="#cfd2cf"/><path d="M13 10 h6 v4 h4 v6 h-4 v4 h-6 v-4 h-4 v-6 h4Z" fill="#e2453c" stroke="#9c231d" stroke-width="1"/>')
 
@@ -199,6 +215,9 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 	_part(c, base, Vector2(0, -1 + bob), lean, f, torso(tint, band, look.outfit, look.skin), Vector2(15, 14), flash)
 	_part(c, base, Vector2(f * 1.5 + lean * 10.0, -21 + bob), clampf(aim.y * 0.22, -0.25, 0.25) * f, f, (rish_head() if look.get("rish", false) else cat_head()) if cat else head(tint, band, look), Vector2(28, 37), flash)
 	# gun and arms follow the aim
+	var skinned := weapon >= SKIN_BASE
+	if skinned:
+		weapon -= SKIN_BASE
 	if weapon < 0:
 		c.draw_set_transform_matrix(base)
 		for side in [-1.0, 1.0]:
@@ -219,10 +238,10 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 	c.draw_set_transform_matrix(base)
 	_limb(c, Vector2(f * 8, -8 + bob), Vector2(f * 8, 3 + bob), front, sleeve.darkened(0.25), 5.0)
 	c.draw_set_transform_matrix(base * Transform2D(aim.angle(), Vector2(1, f), 0.0, hold))
-	c.draw_texture_rect(gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash)
+	c.draw_texture_rect(skin_texture(weapon) if skinned else gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash)
 	if dual: # second pistol in the other hand
 		c.draw_set_transform_matrix(base * Transform2D(aim.angle() - 0.12 * f, Vector2(1, f), 0.0, hold + Vector2(-f * 4.0, 7.0)))
-		c.draw_texture_rect(gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash.darkened(0.12))
+		c.draw_texture_rect(skin_texture(weapon) if skinned else gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash.darkened(0.12))
 	c.draw_set_transform_matrix(base)
 	var near_hand := hold
 	var shoulder_back := shoulder + Vector2(-f * 4, 0)
@@ -243,16 +262,45 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 			c.draw_line(near_hand + side, near_hand + side + punch_dir * 5.5, INK, 1.4)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
-## A parachute canopy above `top`, lines down to `anchor`. Style 0 is the classic hero-coloured canopy.
-static func chute(c: CanvasItem, top: Vector2, anchor: Vector2, tint: Color, _style := 0) -> void:
-	c.draw_line(top + Vector2(-34, 8), anchor + Vector2(-5, 0), Color(0.1, 0.1, 0.1, 0.7), 1.6)
-	c.draw_line(top + Vector2(34, 8), anchor + Vector2(5, 0), Color(0.1, 0.1, 0.1, 0.7), 1.6)
-	c.draw_line(top, anchor, Color(0.1, 0.1, 0.1, 0.7), 1.6)
+## A parachute canopy above `top`, lines down to `anchor`.
+## Style 0: canopy in the hero colour. Style 1: standard red and white stripes. Style 2: winterland, icy with a snowfall aura.
+static func chute(c: CanvasItem, top: Vector2, anchor: Vector2, tint: Color, style := 0) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	if style == 2: # snowfall aura: a cold glow and flakes drifting down around the canopy
+		var mid := (top + anchor) * 0.5
+		c.draw_circle(mid + Vector2(0, -8), 74.0, Color(0.62, 0.86, 1.0, 0.10))
+		c.draw_circle(mid + Vector2(0, -8), 52.0, Color(0.8, 0.94, 1.0, 0.10))
+		for i in range(22):
+			var fall := fposmod(t * (26.0 + (i % 4) * 9.0) + i * 31.0, 150.0)
+			var fx := mid.x + sin(t * 0.9 + i * 1.7) * 14.0 + (float(i % 9) - 4.0) * 17.0
+			var fy := top.y - 34.0 + fall
+			var size := 1.6 + float(i % 3) * 0.7
+			c.draw_circle(Vector2(fx, fy), size, Color(1, 1, 1, 0.9))
+			if i % 4 == 0:
+				c.draw_line(Vector2(fx - size * 2.2, fy), Vector2(fx + size * 2.2, fy), Color(1, 1, 1, 0.8), 1.0)
+				c.draw_line(Vector2(fx, fy - size * 2.2), Vector2(fx, fy + size * 2.2), Color(1, 1, 1, 0.8), 1.0)
+	var line := Color(0.1, 0.1, 0.1, 0.7)
+	c.draw_line(top + Vector2(-34, 8), anchor + Vector2(-5, 0), line, 1.6)
+	c.draw_line(top + Vector2(34, 8), anchor + Vector2(5, 0), line, 1.6)
+	c.draw_line(top, anchor, line, 1.6)
 	var canopy := PackedVector2Array()
 	for i in range(13):
 		var a := PI + i * PI / 12.0
 		canopy.append(top + Vector2(cos(a) * 42.0, sin(a) * 30.0 + 6.0))
-	c.draw_colored_polygon(canopy, tint.lightened(0.15))
+	if style == 0:
+		c.draw_colored_polygon(canopy, tint.lightened(0.15))
+	else:
+		var hub := top + Vector2(0, 6)
+		var even := Color("#e8453c") if style == 1 else Color("#bfe6fb")
+		var odd := Color("#fbfbf6") if style == 1 else Color("#ffffff")
+		for k in range(6):
+			c.draw_colored_polygon(PackedVector2Array([hub, canopy[k * 2], canopy[k * 2 + 1], canopy[k * 2 + 2]]), even if k % 2 == 0 else odd)
+		if style == 2: # frosty rim and a snowflake on the middle panel
+			c.draw_polyline(canopy, Color("#7fc4ee"), 5.0, true)
+			var fc := top + Vector2(0, -12)
+			for ang in [0.0, PI / 3.0, 2.0 * PI / 3.0]:
+				var d := Vector2(cos(ang), sin(ang)) * 7.0
+				c.draw_line(fc - d, fc + d, Color("#3b86c4"), 1.6)
 	c.draw_polyline(canopy, INK, 3.0, true)
 	for k in range(1, 4):
 		c.draw_line(canopy[k * 3], top + Vector2(0, 8), INK, 1.5)

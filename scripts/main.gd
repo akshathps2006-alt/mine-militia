@@ -12,7 +12,7 @@ const Screens := preload("res://scripts/screens.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "6.3"
+const VERSION := "6.4"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -119,7 +119,8 @@ class Portrait extends Control:
 			queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
-	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0}
+	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
+	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}}
 var game: Node2D
 var hud: Control
 var sfx: Node
@@ -135,6 +136,7 @@ var status := ""
 var last_address := ""
 var story_level := 1
 var last_br_squad := 1 # 1 solo, 2 duo, 4 squad
+var _event_note := ""
 var last_br_map := Data.ROYALE_MAP # the battle royale map picked last, for PLAY AGAIN
 var _roster_box: HBoxContainer
 var _status_label: Label
@@ -225,6 +227,7 @@ func apply_settings() -> void:
 	sfx.music_enabled = profile.music
 	sfx.lobby_choice = profile.lobby_music
 	game.chute_style = clampi(profile.chute, 0, Data.CHUTES.size() - 1)
+	game.skins = profile.equipped_skins
 	var quality: int = clampi(profile.graphics, 0, 2)
 	hud.sensitivity = profile.sensitivity
 	hud.layout = profile.hud
@@ -563,8 +566,8 @@ func _weapons_button() -> void:
 	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	b.offset_left = 14
 	b.offset_right = 98
-	b.offset_top = -10
-	b.offset_bottom = 74
+	b.offset_top = -150
+	b.offset_bottom = -66
 	var icon := TextureRect.new()
 	icon.texture = Art.gun_texture(Data.ASSAULT)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -578,6 +581,7 @@ func _weapons_button() -> void:
 	screen.add_child(b)
 	_cloud_button()
 	_story_button()
+	_events_button()
 
 ## A round cloud button under the weapons button opens the DOWNLOADS screen.
 func _cloud_button() -> void:
@@ -593,8 +597,8 @@ func _cloud_button() -> void:
 	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	b.offset_left = 14
 	b.offset_right = 98
-	b.offset_top = 90
-	b.offset_bottom = 174
+	b.offset_top = -52
+	b.offset_bottom = 32
 	var icon := TextureRect.new()
 	icon.texture = Art.svg("cloud_icon", 64, 48, '<path d="M16 38 A11 11 0 0 1 17 16 A15 15 0 0 1 46 14 A12 12 0 0 1 50 38Z" fill="#dff1ff" stroke="#14161c" stroke-width="2.5"/><path d="M32 18 L32 32 M26 27 L32 33 L38 27" stroke="#2f86d6" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -621,8 +625,8 @@ func _story_button() -> void:
 	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	b.offset_left = 14
 	b.offset_right = 98
-	b.offset_top = 190
-	b.offset_bottom = 274
+	b.offset_top = 46
+	b.offset_bottom = 130
 	var icon := TextureRect.new()
 	icon.texture = Art.svg("story_icon", 64, 56, '<path d="M8 12 Q20 6 32 14 Q44 6 56 12 L56 46 Q44 40 32 48 Q20 40 8 46Z" fill="#f6e7c1" stroke="#14161c" stroke-width="2.5"/><path d="M32 14 L32 48" stroke="#14161c" stroke-width="2.5"/><path d="M36 24 L50 22 M36 31 L50 29 M36 38 L50 36" stroke="#b5651d" stroke-width="2.5"/><path d="M14 24 L28 26 M14 31 L28 33" stroke="#b5651d" stroke-width="2.5"/>')
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -634,6 +638,155 @@ func _story_button() -> void:
 	b.add_child(icon)
 	b.pressed.connect(open_story)
 	screen.add_child(b)
+
+## Round snowflake button under the book button opens the EVENTS screen.
+func _events_button() -> void:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	for state in ["normal", "hover", "pressed"]:
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#12263a") if state != "hover" else Color("#1d3a57")
+		st.set_corner_radius_all(42)
+		st.set_border_width_all(4)
+		st.border_color = Color("#9fe0ff") if state != "pressed" else Color("#ffd23f")
+		b.add_theme_stylebox_override(state, st)
+	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	b.offset_left = 14
+	b.offset_right = 98
+	b.offset_top = 144
+	b.offset_bottom = 228
+	var icon := TextureRect.new()
+	icon.texture = Art.svg("events_icon", 64, 64, '<g stroke="#e8f8ff" stroke-width="4" stroke-linecap="round" fill="none"><path d="M32 8 L32 56 M11 20 L53 44 M11 44 L53 20"/><path d="M26 10 L32 16 L38 10 M26 54 L32 48 L38 54 M8 27 L16 25 L14 17 M56 37 L48 39 L50 47 M8 37 L16 39 L14 47 M56 27 L48 25 L50 17" stroke-width="2.6"/></g><circle cx="32" cy="32" r="4" fill="#ffd23f"/>')
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 12
+	icon.offset_right = -12
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(icon)
+	if profile.event_winter >= Data.WINTER_MATCHES and not profile.event_winter_claimed: # a reward is waiting
+		var dot := Panel.new()
+		dot.add_theme_stylebox_override("panel", _style(Color("#ff4a3d"), Color.WHITE))
+		dot.custom_minimum_size = Vector2(22, 22)
+		dot.size = Vector2(22, 22)
+		dot.position = Vector2(60, 0)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(dot)
+	b.pressed.connect(show_events.bind(show_home))
+	screen.add_child(b)
+
+## Lets a finger drag a list: panels and buttons inside a ScrollContainer must pass touches on to it.
+func _scroll_friendly(node: Node) -> void:
+	if node is Control and not (node is LineEdit) and not (node is ScrollContainer) and node.mouse_filter == Control.MOUSE_FILTER_STOP:
+		node.mouse_filter = Control.MOUSE_FILTER_PASS
+	for child in node.get_children():
+		_scroll_friendly(child)
+
+## A snowy banner for the Winter Land event.
+class SnowBanner extends Control:
+	func _process(_delta: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		var t := Time.get_ticks_msec() * 0.001
+		var w := size.x
+		var h := size.y
+		for i in range(12):
+			var y := h * float(i) / 12.0
+			draw_rect(Rect2(0, y, w, h / 12.0 + 1.0), Color("#0d2a4a").lerp(Color("#5aa6d8"), float(i) / 11.0))
+		for m in [[0.12, 0.62, 0.22], [0.36, 0.5, 0.28], [0.64, 0.6, 0.25], [0.88, 0.52, 0.22]]:
+			var base := Vector2(w * float(m[0]), h)
+			var peak := Vector2(w * float(m[0]), h * float(m[1]))
+			var half: float = w * float(m[2]) * 0.5
+			draw_colored_polygon(PackedVector2Array([base + Vector2(-half, 0), peak, base + Vector2(half, 0)]), Color("#cfe9fb"))
+			draw_polyline(PackedVector2Array([base + Vector2(-half, 0), peak, base + Vector2(half, 0)]), Color("#1a1d24"), 2.0)
+		draw_rect(Rect2(0, h - 22, w, 22), Color("#f4fbff"))
+		for i in range(60):
+			var fx := fposmod(float(i) * 97.0 + sin(t * 0.8 + i) * 18.0, maxf(w, 1.0))
+			var fy := fposmod(t * (22.0 + (i % 5) * 8.0) + float(i) * 53.0, maxf(h, 1.0))
+			draw_circle(Vector2(fx, fy), 1.5 + float(i % 3) * 0.8, Color(1, 1, 1, 0.9))
+		var font := ThemeDB.fallback_font
+		draw_string(font, Vector2(0, h * 0.42), "WINTER LAND", HORIZONTAL_ALIGNMENT_CENTER, w, 46, Color("#ffffff"))
+		draw_string(font, Vector2(0, h * 0.42 + 34), "EVENT", HORIZONTAL_ALIGNMENT_CENTER, w, 24, Color("#ffd23f"))
+
+## Events list. Winter Land: play battle royale on New York, then claim the winter pistol skin.
+func show_events(back: Callable) -> void:
+	var root := _new_screen("events")
+	_label(root, "EVENTS", 34, Color("#ffd23f"))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 12)
+	scroll.add_child(list)
+	var banner := SnowBanner.new()
+	banner.custom_minimum_size = Vector2(0, 170)
+	banner.mouse_filter = Control.MOUSE_FILTER_PASS
+	list.add_child(banner)
+	var done: int = mini(profile.event_winter, Data.WINTER_MATCHES)
+	var claimed: bool = profile.event_winter_claimed
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _style(Color("#15273b"), Color("#9fe0ff")))
+	list.add_child(card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	card.add_child(col)
+	_label(col, "MISSION: PLAY %d BATTLE ROYALE MATCHES ON NEW YORK" % Data.WINTER_MATCHES, 18, Color("#ffffff"))
+	var how := _label(col, "Choose BATTLE ROYALE, then the NEW YORK map, and finish a match (win or lose). Each finished match counts.", 14, Color("#bcd3e8"))
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var bar := _row(col)
+	for i in range(Data.WINTER_MATCHES):
+		var seg := Panel.new()
+		seg.custom_minimum_size = Vector2(0, 26)
+		seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		seg.add_theme_stylebox_override("panel", _style(Color("#4cc3ff") if i < done else Color("#243447"), Color("#9fe0ff") if i < done else Color("#3b5068")))
+		seg.mouse_filter = Control.MOUSE_FILTER_PASS
+		bar.add_child(seg)
+	_label(col, "%d / %d MATCHES" % [done, Data.WINTER_MATCHES], 18, Color("#ffd23f"))
+	_button(col, "PLAY BATTLE ROYALE: NEW YORK", show_br_teams.bind(Data.NYC_MAP), 56, Color("#3fa7d6"))
+	var reward := PanelContainer.new()
+	reward.add_theme_stylebox_override("panel", _style(Color("#102236"), Color("#ffd23f")))
+	list.add_child(reward)
+	var rcol := VBoxContainer.new()
+	rcol.add_theme_constant_override("separation", 8)
+	reward.add_child(rcol)
+	_label(rcol, "REWARD", 15, Color("#ffd23f"))
+	var pic := TextureRect.new()
+	pic.texture = Art.skin_big()
+	pic.custom_minimum_size = Vector2(0, 130)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_PASS
+	rcol.add_child(pic)
+	var skin: Dictionary = Data.SKINS[0]
+	_label(rcol, skin.name, 22, Color("#bfe6fb"))
+	var power := _label(rcol, _skin_power_text(skin), 15, Color("#e8f6ff"))
+	power.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var claim: Button
+	if claimed:
+		claim = _button(rcol, "CLAIMED  -  see it in WEAPONS", show_weapons.bind(show_home), 58, Color("#4cae6a"))
+	else:
+		claim = _button(rcol, "CLAIM" if done >= Data.WINTER_MATCHES else "LOCKED  -  %d MORE TO PLAY" % (Data.WINTER_MATCHES - done), func():
+			profile.event_winter_claimed = true
+			if not profile.owned_skins.has(skin.id):
+				profile.owned_skins.append(skin.id)
+			profile.equipped_skins[str(skin.weapon)] = skin.id
+			_save_profile()
+			apply_settings()
+			show_events(back)
+		, 58, Color("#e0a82c") if done >= Data.WINTER_MATCHES else Color("#3a4658"))
+		claim.disabled = done < Data.WINTER_MATCHES
+	if claimed:
+		var note := _label(rcol, "Equipped on your pistol. Open WEAPONS and tap the pistol to change it.", 13, Color("#bcd3e8"))
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(list, "More events coming soon.", 14, Color("#9fb3c8"))
+	_scroll_friendly(list)
+	_button(root, "BACK", back, 52)
+	back_action = back
+
+func _skin_power_text(skin: Dictionary) -> String:
+	return "SKIN POWER\n+%d%% rate of fire\n+%d%% damage\n-%d%% reload time" % [roundi((skin.rate - 1.0) * 100.0), roundi((skin.damage - 1.0) * 100.0), roundi((1.0 - skin.reload) * 100.0)]
 
 func open_story() -> void:
 	if Story.installed():
@@ -735,7 +888,8 @@ func show_downloads(back: Callable) -> void:
 			return
 		status.text = "%d download%s available" % [packs.size(), "" if packs.size() == 1 else "s"]
 		for pack: Dictionary in packs:
-			_download_row(list, pack))
+			_download_row(list, pack)
+		_scroll_friendly(list))
 	http.request(Packs.MANIFEST_URL)
 
 func _download_row(list: VBoxContainer, pack: Dictionary) -> void:
@@ -827,6 +981,30 @@ func show_weapons(back: Callable) -> void:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	scroll.add_child(grid)
+	for k: Dictionary in Data.SKINS: # claimed skins come first
+		if not profile.owned_skins.has(k.id):
+			continue
+		var equipped: bool = profile.equipped_skins.get(str(k.weapon), "") == k.id
+		var kcard := PanelContainer.new()
+		kcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kcard.add_theme_stylebox_override("panel", _style(Color("#12304a"), Color("#bfe6fb")))
+		grid.add_child(kcard)
+		var krow := HBoxContainer.new()
+		krow.add_theme_constant_override("separation", 12)
+		kcard.add_child(krow)
+		var kpic := TextureRect.new()
+		kpic.texture = Art.skin_big()
+		kpic.custom_minimum_size = Vector2(130, 70)
+		kpic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		kpic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		krow.add_child(kpic)
+		var kcol := VBoxContainer.new()
+		kcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		krow.add_child(kcol)
+		_label(kcol, k.name + ("   [EQUIPPED]" if equipped else ""), 18, Color("#bfe6fb"), false)
+		var kinfo := _label(kcol, "SKIN  •  +%d%% fire rate  •  +%d%% damage  •  -%d%% reload" % [roundi((k.rate - 1.0) * 100.0), roundi((k.damage - 1.0) * 100.0), roundi((1.0 - k.reload) * 100.0)], 13, Color("#dbe4f2"), false)
+		kinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_button(kcol, "VIEW SKIN", show_skin.bind(k, back), 40, Color("#4aa3d8"))
 	for i in range(Data.WEAPONS.size()):
 		var w: Dictionary = Data.WEAPONS[i]
 		var card := PanelContainer.new()
@@ -854,8 +1032,73 @@ func show_weapons(back: Callable) -> void:
 			info = "%s  •  %.1f shots/s\n%d rounds  •  reload %.1fs" % [shots, 1.0 / w.delay, w.mag, w.reload]
 		var l := _label(col, info, 13, Color("#dbe4f2"), false)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		for k: Dictionary in Data.SKINS: # tap the gun to see the skins you own for it
+			if k.weapon == i and profile.owned_skins.has(k.id):
+				_button(col, "SKINS  (1)", show_skin.bind(k, back), 40, Color("#4aa3d8"))
+	_scroll_friendly(grid)
 	_button(root, "BACK", back, 48)
 	back_action = back
+
+## A big icy stage that shows a weapon skin, like the gun preview in Free Fire.
+class SkinStage extends Control:
+	var texture: Texture2D
+	func _process(_delta: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		var t := Time.get_ticks_msec() * 0.001
+		var w := size.x
+		var h := size.y
+		for i in range(10):
+			draw_rect(Rect2(0, h * i / 10.0, w, h / 10.0 + 1.0), Color("#0f2d4d").lerp(Color("#3f8fc4"), float(i) / 9.0))
+		draw_circle(Vector2(w * 0.5, h * 0.5), minf(w, h) * 0.42, Color(0.7, 0.92, 1.0, 0.14))
+		for i in range(40):
+			var fx := fposmod(float(i) * 83.0 + sin(t * 0.7 + i) * 16.0, maxf(w, 1.0))
+			var fy := fposmod(t * (24.0 + (i % 5) * 8.0) + float(i) * 47.0, maxf(h, 1.0))
+			draw_circle(Vector2(fx, fy), 1.4 + float(i % 3) * 0.8, Color(1, 1, 1, 0.85))
+		if texture != null:
+			var gw := minf(w * 0.8, 440.0)
+			var gh := gw * 26.0 / 60.0
+			var bob := sin(t * 1.6) * 6.0
+			draw_texture_rect(texture, Rect2(w * 0.5 - gw * 0.5, h * 0.5 - gh * 0.5 + bob, gw, gh), false)
+			var sp := fposmod(t * 0.7, 1.0)
+			draw_circle(Vector2(w * 0.5 - gw * 0.4 + gw * 0.8 * sp, h * 0.5 - gh * 0.25 + bob), 3.0 + sin(sp * PI) * 3.0, Color(1, 1, 1, sin(sp * PI)))
+
+## One weapon skin: big preview, its power and an equip button.
+func show_skin(skin: Dictionary, back: Callable) -> void:
+	var root := _new_screen("skin")
+	var weapon_name: String = Data.WEAPONS[skin.weapon].name
+	_label(root, skin.name, 32, Color("#bfe6fb"))
+	_label(root, "%s skin" % weapon_name, 15, Color("#9fb3c8"))
+	var body := _row(root)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var stage := SkinStage.new()
+	stage.texture = Art.skin_big()
+	stage.custom_minimum_size = Vector2(420, 220)
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.clip_contents = true
+	body.add_child(stage)
+	var side := _column(body)
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var base: Dictionary = Data.WEAPONS[skin.weapon]
+	_label(side, "SKIN POWER", 18, Color("#ffd23f"))
+	var stats := _label(side, "Rate of fire  +%d%%\n   %.1f  >  %.1f shots/s\nDamage  +%d%%\n   %.1f  >  %.1f\nReload time  -%d%%\n   %.2f  >  %.2f s" % [roundi((skin.rate - 1.0) * 100.0), 1.0 / base.delay, skin.rate / base.delay, roundi((skin.damage - 1.0) * 100.0), base.damage, base.damage * skin.damage, roundi((1.0 - skin.reload) * 100.0), base.reload, base.reload * skin.reload], 17, Color("#e8f6ff"), false)
+	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var note := _label(side, "Works in offline matches.", 13, Color("#9fb3c8"), false)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var key := str(skin.weapon)
+	var on: bool = profile.equipped_skins.get(key, "") == skin.id
+	_button(side, "EQUIPPED  -  TAP TO REMOVE" if on else "EQUIP", func():
+		if on:
+			profile.equipped_skins.erase(key)
+		else:
+			profile.equipped_skins[key] = skin.id
+		_save_profile()
+		apply_settings()
+		show_skin(skin, back)
+	, 60, Color("#4cae6a") if on else Color("#e0a82c"))
+	_button(root, "BACK", show_weapons.bind(back), 52)
+	back_action = show_weapons.bind(back)
 
 # ---------------------------------------------------------------- starting matches
 
@@ -966,6 +1209,12 @@ func _show_pause() -> void:
 	_button(root, "LEAVE MATCH", _back_to_home, 64, Color("#a8484a"))
 
 func _on_match_ended(result: Dictionary) -> void:
+	_event_note = ""
+	if result.mode == Data.ROYALE and not online and game.map_index == Data.NYC_MAP and not profile.event_winter_claimed and profile.event_winter < Data.WINTER_MATCHES:
+		profile.event_winter += 1
+		_event_note = "WINTER LAND EVENT: %d / %d matches" % [profile.event_winter, Data.WINTER_MATCHES]
+		if profile.event_winter >= Data.WINTER_MATCHES:
+			_event_note += "  -  reward ready in EVENTS!"
 	profile.xp += result.kills * 10
 	if result.mode == Data.ROYALE:
 		profile.xp += maxi(0, 31 - result.place) * 3
@@ -995,6 +1244,8 @@ func _results_screen(result: Dictionary) -> void:
 		_label(root, "Best wave: %d" % profile.best_wave, 20)
 	elif result.mode == Data.TEAM:
 		_label(root, "BLUE %d  -  %d RED" % [result.teams[0], result.teams[1]], 22)
+	if _event_note != "":
+		_label(root, _event_note, 18, Color("#9fe0ff"))
 	for r in result.rows:
 		if result.mode == Data.ROYALE:
 			_label(root, "#%d   %s     %d kills" % [r.place, r.name, r.kills], 18, Color("#8fe0ff") if r.me else Color("#dbe3ee"))

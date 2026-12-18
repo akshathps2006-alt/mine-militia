@@ -146,6 +146,7 @@ var world := Vector2(2600, 1400)
 var solids: Array = []
 var bushes: Array = []
 var chute_style := 0 # parachute chosen in the vault
+var skins := {} # weapon index (as text) -> skin id equipped by the local player
 var space := false # space station: the jetpack never runs dry
 var falls := false # no floor: leaving the bottom wraps to the top
 var scope := 1
@@ -431,7 +432,7 @@ func _process(delta: float) -> void:
 			s.pos = _plane_pos()
 			s.net_pos = s.pos
 			s.vel = Vector2(plane_speed(), 0)
-			if s.bot and is_authority() and plane_x >= s.jump_x:
+			if s.bot and is_authority() and plane_x >= s.jump_x and not _human_mate_aboard(s):
 				_host_jump(s)
 			elif is_authority() and plane_x >= world.x - 120.0:
 				_host_jump(s)
@@ -773,6 +774,15 @@ func enemies(a: Soldier, b: Soldier) -> bool:
 
 # ---------------------------------------------------------------- actions
 
+## The weapon skin the local player has equipped for weapon w ({} when none). Offline only, so damage stays fair.
+func skin_of(s: Soldier, w: int) -> Dictionary:
+	if online or s.bot or s.id != my_id or not skins.has(str(w)):
+		return {}
+	for k: Dictionary in Data.SKINS:
+		if k.id == skins[str(w)] and k.weapon == w:
+			return k
+	return {}
+
 func try_fire(s: Soldier) -> void:
 	if not s.alive or over or s.fire_cd > 0.0 or s.reload > 0.0 or s.flame > 0.0:
 		return
@@ -783,7 +793,7 @@ func try_fire(s: Soldier) -> void:
 	var data: Dictionary = Data.WEAPONS[w]
 	s.mags[w] -= 1
 	s.protect = 0.0
-	s.fire_cd = data.delay * (0.65 if s.boost > 0.0 else 1.0) * (1.15 if is_dual(s, w) else 1.0)
+	s.fire_cd = data.delay * (0.65 if s.boost > 0.0 else 1.0) * (1.15 if is_dual(s, w) else 1.0) / float(skin_of(s, w).get("rate", 1.0))
 	if s.bot:
 		s.fire_cd *= _diff(s).fire_scale
 	var origin := s.pos + Vector2(0, -6)
@@ -896,7 +906,7 @@ func start_reload(s: Soldier) -> void:
 	var w := s.weapon()
 	if s.reload > 0.0 or s.mags[w] >= mag_max(s, w):
 		return
-	s.reload = Data.WEAPONS[w].reload
+	s.reload = Data.WEAPONS[w].reload * float(skin_of(s, w).get("reload", 1.0))
 	if s.id == my_id:
 		_sound("reload", s.pos)
 
@@ -1361,6 +1371,8 @@ func _update_bullets(delta: float) -> void:
 						var damage: float = Data.WEAPONS[b.weapon].damage
 						if shooter != null and shooter.bot:
 							damage *= _diff(shooter).damage_scale
+						elif shooter != null:
+							damage *= float(skin_of(shooter, b.weapon).get("damage", 1.0))
 						damage_soldier(s, damage, b.owner, Data.WEAPONS[b.weapon].name)
 					break
 		if dead:
@@ -2653,7 +2665,7 @@ func _draw_actors() -> void:
 		if s.hero in [Data.AVA, Data.RISH, Data.SG] and s.cat_look.is_empty():
 			s.cat_look = Art.cat_look(s.look, s.hero)
 		if s.flame <= 0.0: # while on fire ORI is only the burning circle
-			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon(), s.cat_look if s.hero in [Data.AVA, Data.RISH, Data.SG] else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir, is_dual(s, s.weapon()))
+			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon() + (Art.SKIN_BASE if not skin_of(s, s.weapon()).is_empty() else 0), s.cat_look if s.hero in [Data.AVA, Data.RISH, Data.SG] else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir, is_dual(s, s.weapon()))
 		if s.shock > 0.0:
 			_draw_arcs(c, s.pos + Vector2(0, -8), 34.0 * size, Color("#fff36b"))
 		if s.web > 0.0:
@@ -3026,6 +3038,30 @@ func _do_jump(s: Soldier) -> void:
 	s.fuel = 100.0
 	s.goal = Vector2.ZERO
 	_sound("pickup", s.pos)
+	# the player is the jump master: the bots of the team jump with them
+	if not s.bot and squad > 1 and royale and is_authority():
+		for o: Soldier in soldiers.values():
+			if o != s and o.bot and o.alive and o.aboard and o.team == s.team:
+				_host_jump(o)
+				o.vel.x += randf_range(-70.0, 70.0)
+
+## True while a living human teammate is still on the plane: their bots wait for them to jump.
+func _human_mate_aboard(s: Soldier) -> bool:
+	if squad <= 1 or not royale:
+		return false
+	for o: Soldier in soldiers.values():
+		if o != s and not o.bot and o.alive and o.aboard and o.team == s.team:
+			return true
+	return false
+
+## The living human teammate of a bot (null when there is none).
+func _human_mate(s: Soldier) -> Soldier:
+	if squad <= 1:
+		return null
+	for o: Soldier in soldiers.values():
+		if o != s and not o.bot and o.alive and o.team == s.team:
+			return o
+	return null
 
 func _host_jump(s: Soldier) -> void:
 	if not s.aboard:
@@ -3344,6 +3380,11 @@ func _control_bot_royale(s: Soldier, delta: float) -> void:
 	var diff: Dictionary = _diff(s)
 	if s.chute:
 		var spot := _royale_target_goal(s)
+		var master := _human_mate(s)
+		if master != null and (master.chute or master.aboard) :
+			s.goal = master.pos + Vector2(float((s.id % 5) - 2) * 70.0, 0.0)
+			_steer(s, s.goal, delta)
+			return
 		if s.goal == Vector2.ZERO:
 			var nearest := INF
 			for p in pickups:
