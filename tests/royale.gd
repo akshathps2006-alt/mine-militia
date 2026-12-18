@@ -300,7 +300,7 @@ func _run() -> void:
 	for i in range(30):
 		await process_frame
 	check(main.game.running, "the valley map runs")
-	check(Data.LOBBY_TRACKS.size() == 2 and Data.CHUTES.size() == 1, "vault lists two lobby tracks and one parachute")
+	check(Data.LOBBY_TRACKS.size() == 2 and Data.CHUTES.size() == 3, "vault lists two lobby tracks and three parachutes")
 	main.sfx.music_enabled = true
 	main.profile.lobby_music = "squad"
 	main.apply_settings()
