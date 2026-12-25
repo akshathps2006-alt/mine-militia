@@ -26,6 +26,7 @@ class Soldier:
 	var hero := 0
 	var look := {}
 	var bot := false
+	var skins := {} # weapon index (as text) -> equipped weapon skin id
 	var boss := false
 	var robot := false # the leader cat's flying suit (story boss)
 	var hit_scale := 1.0
@@ -146,7 +147,6 @@ var world := Vector2(2600, 1400)
 var solids: Array = []
 var bushes: Array = []
 var chute_style := 0 # parachute chosen in the vault
-var skins := {} # weapon index (as text) -> skin id equipped by the local player
 var space := false # space station: the jetpack never runs dry
 var falls := false # no floor: leaving the bottom wraps to the top
 var scope := 1
@@ -381,6 +381,7 @@ func _add_soldier(entry: Dictionary) -> Soldier:
 	s.hero = entry.get("hero", 0)
 	s.look = Wardrobe.clean(entry.get("look"))
 	s.bot = entry.get("bot", false)
+	s.skins = entry.get("skins", {})
 	s.tier = entry.get("tier", -1)
 	if royale:
 		s.max_hp = Data.ROYALE_HP
@@ -774,12 +775,12 @@ func enemies(a: Soldier, b: Soldier) -> bool:
 
 # ---------------------------------------------------------------- actions
 
-## The weapon skin the local player has equipped for weapon w ({} when none). Offline only, so damage stays fair.
+## The weapon skin a soldier has equipped for weapon w ({} when none). Skin power counts in every mode, online too.
 func skin_of(s: Soldier, w: int) -> Dictionary:
-	if online or s.bot or s.id != my_id or not skins.has(str(w)):
+	if s.bot or not s.skins.has(str(w)):
 		return {}
 	for k: Dictionary in Data.SKINS:
-		if k.id == skins[str(w)] and k.weapon == w:
+		if k.id == s.skins[str(w)] and k.weapon == w:
 			return k
 	return {}
 

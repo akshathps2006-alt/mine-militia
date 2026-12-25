@@ -227,7 +227,6 @@ func apply_settings() -> void:
 	sfx.music_enabled = profile.music
 	sfx.lobby_choice = profile.lobby_music
 	game.chute_style = clampi(profile.chute, 0, Data.CHUTES.size() - 1)
-	game.skins = profile.equipped_skins
 	var quality: int = clampi(profile.graphics, 0, 2)
 	hud.sensitivity = profile.sensitivity
 	hud.layout = profile.hud
@@ -1084,7 +1083,7 @@ func show_skin(skin: Dictionary, back: Callable) -> void:
 	_label(side, "SKIN POWER", 18, Color("#ffd23f"))
 	var stats := _label(side, "Rate of fire  +%d%%\n   %.1f  >  %.1f shots/s\nDamage  +%d%%\n   %.1f  >  %.1f\nReload time  -%d%%\n   %.2f  >  %.2f s" % [roundi((skin.rate - 1.0) * 100.0), 1.0 / base.delay, skin.rate / base.delay, roundi((skin.damage - 1.0) * 100.0), base.damage, base.damage * skin.damage, roundi((1.0 - skin.reload) * 100.0), base.reload, base.reload * skin.reload], 17, Color("#e8f6ff"), false)
 	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var note := _label(side, "Works in offline matches.", 13, Color("#9fb3c8"), false)
+	var note := _label(side, "Works in every mode, online too.", 13, Color("#9fb3c8"), false)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var key := str(skin.weapon)
 	var on: bool = profile.equipped_skins.get(key, "") == skin.id
@@ -1103,7 +1102,7 @@ func show_skin(skin: Dictionary, back: Callable) -> void:
 # ---------------------------------------------------------------- starting matches
 
 func _entry(id: int, info: Dictionary, team: int) -> Dictionary:
-	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": info.look, "bot": false}
+	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": info.look, "skins": info.get("skins", info.get("equipped_skins", {})), "bot": false}
 
 ## Adds bots until there are `total` soldiers, balancing the two teams.
 func _add_bots(roster: Array, total: int, royale := false) -> void:
@@ -1350,8 +1349,25 @@ func _set_status(text: String) -> void:
 	if _status_label != null and is_instance_valid(_status_label):
 		_status_label.text = text
 
+## The weapon skins this player has equipped and owns: weapon index (text) -> skin id.
+func _my_skins() -> Dictionary:
+	var out := {}
+	for k: Dictionary in Data.SKINS:
+		if profile.owned_skins.has(k.id) and profile.equipped_skins.get(str(k.weapon), "") == k.id:
+			out[str(k.weapon)] = k.id
+	return out
+
+## Keeps only real skins, each on its own weapon (the host does not trust what a player sends).
+func _clean_skins(raw: Variant) -> Dictionary:
+	var out := {}
+	if raw is Dictionary:
+		for k: Dictionary in Data.SKINS:
+			if raw.get(str(k.weapon), "") == k.id:
+				out[str(k.weapon)] = k.id
+	return out
+
 func _my_info() -> Dictionary:
-	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look}
+	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look, "skins": _my_skins()}
 
 func local_addresses() -> String:
 	var found: Array = Array(IP.get_local_addresses()).filter(func(a: String): return a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."))
@@ -1442,6 +1458,7 @@ func net_hello(info: Dictionary, version: String) -> void:
 		"ready": false,
 		"hero": clampi(int(info.get("hero", 0)), 0, Data.HEROES.size() - 1),
 		"look": Wardrobe.clean(info.get("look")),
+		"skins": _clean_skins(info.get("skins")),
 	}
 	_push_lobby()
 

@@ -63,6 +63,8 @@ func _initialize() -> void:
 	me.reload = 0.0
 	g.start_reload(me)
 	check(absf(me.reload - 0.9 * 0.95) < 0.001, "reload -5%")
+	check(main._clean_skins({"0": "winter_pistol", "5": "hack", "9": "winter_pistol"}) == {"0": "winter_pistol"}, "host keeps only valid skins")
+	check(main._clean_skins("x").is_empty(), "bad skin data ignored")
 	for i in range(3): Art_check()
 	print("EVENT TEST failures: ", failures)
 	quit()
