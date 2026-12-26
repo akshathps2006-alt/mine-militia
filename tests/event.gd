@@ -63,6 +63,33 @@ func _initialize() -> void:
 	me.reload = 0.0
 	g.start_reload(me)
 	check(absf(me.reload - 0.9 * 0.95) < 0.001, "reload -5%")
+	# wave emote event
+	main.profile.event_wave = 0
+	main.profile.event_wave_claimed = false
+	main.profile.owned_emotes = []
+	main.profile.emote = ""
+	main._on_match_ended({"mode": Data.SURVIVAL, "kills": 10, "place": 0, "rows": [], "title": "x", "wave": 3, "story": {}})
+	main._on_match_ended({"mode": Data.SURVIVAL, "kills": 30, "place": 0, "rows": [], "title": "x", "wave": 3, "story": {}})
+	check(main.profile.event_wave == Data.WAVE_KILLS, "survival kills add up to 25 and stop")
+	main.show_events(main.show_home)
+	check(main.screen_name == "events", "events screen with two events opens")
+	main.profile.event_wave_claimed = true
+	main.profile.owned_emotes = ["wave"]
+	main.profile.emote = "wave"
+	main.apply_settings()
+	main.start_solo(0)
+	g = main.game
+	g.set_process(false)
+	me = g.me()
+	check(g.emote_id == "wave", "equipped emote reaches the game")
+	g.play_emote(me)
+	check(me.emote_t > 2.0, "emote plays above the player")
+	for i in 10: g._process(1.0 / 60.0)
+	main.profile.emote = ""
+	main.apply_settings()
+	check(g.emote_id == "", "no emote when none is equipped")
+	load("res://scripts/screens.gd").vault(main, main.show_home, 2)
+	check(main.screen_name == "vault", "vault emote tab opens")
 	check(main._clean_skins({"0": "winter_pistol", "5": "hack", "9": "winter_pistol"}) == {"0": "winter_pistol"}, "host keeps only valid skins")
 	check(main._clean_skins("x").is_empty(), "bad skin data ignored")
 	for i in range(3): Art_check()

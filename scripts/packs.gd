@@ -128,7 +128,14 @@ static func map_from_json(j: Variant, pack_id := "") -> Dictionary:
 			kind = Data.WEAPON_KEYS[kind]
 		pickups.append({"pos": _v2(pk.pos), "kind": kind})
 	var sky: Array = j.get("sky", ["#1b1030", "#6a3f9c"])
+	var portals: Array = []
+	for pt in j.get("portals", []):
+		if pt is Dictionary and pt.has("pos"):
+			portals.append({"pos": _v2(pt.pos), "color": _col(pt.get("color"), Color("#3fb6ff"))})
+	if portals.size() != 2:
+		portals = []
 	return {
+		"solo": bool(j.get("solo", false)), "portals": portals,
 		"name": str(j.get("name", "PACK MAP")).to_upper(), "size": size, "grass": grass,
 		"sky": [Color(str(sky[0])), Color(str(sky[1]))],
 		"ridge": _col(j.get("ridge"), Color("#3a2a5c")), "rock": _col(j.get("rock"), Color("#4a3b6a")), "top": _col(j.get("top"), Color("#b79cff")),

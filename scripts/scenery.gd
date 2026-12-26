@@ -18,6 +18,7 @@ const THEMES := [
 	{"far": Color("#7ea3c9"), "mid": Color("#6a9fa8"), "near": Color("#4a8a64"), "rock": Color("#7a5a3c"), "top": Color("#59b536"), "cloud": Color(1, 1, 1, 0.9), "mote": Color(1.0, 0.97, 0.7, 0.55), "fall": 12.0},
 	{"far": Color("#86b4c8"), "mid": Color("#5f9a7e"), "near": Color("#3d7a52"), "rock": Color("#7a6a52"), "top": Color("#6fbf3f"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.6, 0.6), "fall": 18.0},
 	{"far": Color("#9fb3c8"), "mid": Color("#7c8ea6"), "near": Color("#5b6b82"), "rock": Color("#6a6e78"), "top": Color("#8f9399"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.8, 0.4), "fall": 10.0},
+	{"far": Color("#0a1440"), "mid": Color("#060c2a"), "near": Color("#030618"), "rock": Color("#0b1233"), "top": Color("#3fb6ff"), "cloud": Color(0.2, 0.45, 1.0, 0.12), "mote": Color(0.4, 0.75, 1.0, 0.8), "fall": -30.0}
 ]
 const KEEP := 4 # SKYFALL KEEP, the bottomless fortress
 const VALE := 6 # EMERALD FALLS, the green valley with waterfalls
@@ -121,6 +122,8 @@ func build(index: int, cam: Camera2D) -> void:
 		_build_vale()
 	if Data.MAPS[map_index].get("bank", false):
 		_build_bank()
+	if Data.MAPS[map_index].get("solo", false):
+		_build_solo()
 	_motes = _node(_draw_motes)
 	_mote_list.clear()
 	for i in range([0, 22, 46][quality]):
@@ -146,6 +149,10 @@ func _process(delta: float) -> void:
 	_motes.queue_redraw()
 	if _bank_lights != null and is_instance_valid(_bank_lights):
 		_bank_lights.queue_redraw()
+	if _solo_front != null and is_instance_valid(_solo_front):
+		_solo_front.queue_redraw()
+	if _solo_back != null and is_instance_valid(_solo_back):
+		_solo_back.queue_redraw()
 	for blade in _blades:
 		if is_instance_valid(blade):
 			blade.rotation = _clock * 0.5
@@ -165,7 +172,7 @@ func _draw_sky(n: Node2D) -> void:
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
 	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
-	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0"), Color("#fff1c8")][_theme()]
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0"), Color("#fff1c8"), Color("#6fc6ff")][_theme()]
 	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
 	n.draw_circle(sun, 46.0, glow.lightened(0.4))
 	if map_index == 0:
@@ -424,7 +431,7 @@ func _outline(r: Rect2, rng: RandomNumberGenerator) -> PackedVector2Array:
 func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> void:
 	var theme: Dictionary = THEMES[_theme()]
 	_props(n, r, solids, rng)
-	if r.end.y < world.y - 1.0:
+	if r.end.y < world.y - 1.0 and not Data.MAPS[map_index].get("solo", false):
 		_hanging(n, r, rng)
 	var pts := _outline(r, rng)
 	var uvs := PackedVector2Array()
@@ -652,9 +659,9 @@ func _props(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> v
 				n.draw_rect(Rect2(x - 19, y - 9, 38, 9), Color("#9d9280"))
 			elif kind == 1 and _fits(x, y, 20, 60, solids): # torch
 				n.draw_line(Vector2(x, y), Vector2(x, y - 40), Color("#3a2a20"), 6.0)
-				n.draw_texture_rect(Art.puff(), Rect2(x - 45, y - 92, 90, 90), false, Color("#ff9a3c", 0.42))
-				_poly(n, [Vector2(x - 7, y - 42), Vector2(x, y - 62), Vector2(x + 7, y - 42)], Color("#ffb03a"))
-				_poly(n, [Vector2(x - 3, y - 42), Vector2(x, y - 53), Vector2(x + 3, y - 42)], Color("#fff0a0"))
+				n.draw_texture_rect(Art.puff(), Rect2(x - 45, y - 92, 90, 90), false, Color("#2f9bff", 0.5) if Data.MAPS[map_index].get("solo", false) else Color("#ff9a3c", 0.42))
+				_poly(n, [Vector2(x - 7, y - 42), Vector2(x, y - 62), Vector2(x + 7, y - 42)], Color("#3fb6ff") if Data.MAPS[map_index].get("solo", false) else Color("#ffb03a"))
+				_poly(n, [Vector2(x - 3, y - 42), Vector2(x, y - 53), Vector2(x + 3, y - 42)], Color("#d8f4ff") if Data.MAPS[map_index].get("solo", false) else Color("#fff0a0"))
 		x += rng.randf_range(130, 280)
 
 
@@ -766,7 +773,85 @@ func _draw_bank_lights(n: Node2D) -> void:
 		else:
 			n.draw_circle(Vector2(cx + 175, 1076), 40.0, Color(0.2, 0.4, 1.0, 0.18))
 
+## "Solo Leveling" dungeon look for the Neon Arena: a huge magic circle, dungeon gates, floating crystals and shadow soldiers.
+var _solo_back: Node2D
+var _solo_front: Node2D
+
+func _build_solo() -> void:
+	_solo_back = Node2D.new()
+	_solo_back.draw.connect(_draw_solo_back.bind(_solo_back))
+	_blocks.add_child(_solo_back)
+	_blocks.move_child(_solo_back, 0)
+	_solo_front = Node2D.new()
+	_solo_front.draw.connect(_draw_solo_front.bind(_solo_front))
+	_blocks.add_child(_solo_front)
+
+func _draw_solo_back(n: Node2D) -> void:
+	var blue := Color("#3fb6ff")
+	var c := Vector2(1400, 620)
+	# the big summoning circle, slowly turning
+	for k in range(4):
+		var r := 520.0 - k * 70.0
+		n.draw_arc(c, r, 0, TAU, 96, Color(blue, 0.30 - k * 0.05), 5.0 - k)
+	for i in range(12):
+		var a := _clock * 0.15 + i * TAU / 12.0
+		var u := Vector2(cos(a), sin(a))
+		n.draw_line(c + u * 300.0, c + u * 520.0, Color(blue, 0.22), 3.0)
+		n.draw_circle(c + u * 520.0, 9.0, Color(blue, 0.45))
+	var tri := PackedVector2Array()
+	for i in range(4):
+		var a2 := -_clock * 0.2 + i * TAU / 3.0
+		tri.append(c + Vector2(cos(a2), sin(a2)) * 300.0)
+	n.draw_polyline(tri, Color(blue, 0.4), 4.0)
+	# dungeon gates: tall dark arches with a glowing rift
+	for gx in [220.0, 2380.0]:
+		n.draw_rect(Rect2(gx, 560, 200, 840), Color("#04071a"))
+		n.draw_circle(Vector2(gx + 100, 560), 100.0, Color("#04071a"))
+		n.draw_rect(Rect2(gx + 40, 600, 120, 800), Color(blue, 0.10 + 0.05 * sin(_clock * 2.0 + gx)))
+		n.draw_arc(Vector2(gx + 100, 560), 100.0, PI, TAU, 24, Color(blue, 0.6), 4.0)
+		n.draw_line(Vector2(gx, 560), Vector2(gx, 1400), Color(blue, 0.6), 4.0)
+		n.draw_line(Vector2(gx + 200, 560), Vector2(gx + 200, 1400), Color(blue, 0.6), 4.0)
+	# shadow soldiers standing guard, glowing eyes
+	for sx in [700.0, 1000.0, 1800.0, 2100.0]:
+		var base := Vector2(sx, 1400)
+		var sh := Color("#02030c")
+		n.draw_rect(Rect2(base.x - 16, base.y - 110, 32, 80), sh)
+		n.draw_rect(Rect2(base.x - 14, base.y - 36, 12, 36), sh)
+		n.draw_rect(Rect2(base.x + 2, base.y - 36, 12, 36), sh)
+		n.draw_circle(base + Vector2(0, -126), 17.0, sh)
+		n.draw_line(base + Vector2(18, -100), base + Vector2(44, -190), sh, 5.0)
+		n.draw_circle(base + Vector2(-6, -128), 3.0, Color("#8fe0ff"))
+		n.draw_circle(base + Vector2(6, -128), 3.0, Color("#8fe0ff"))
+		n.draw_circle(base + Vector2(0, -128), 24.0 + sin(_clock * 3.0 + sx) * 3.0, Color(blue, 0.10))
+	# floating crystals
+	for i in range(9):
+		var cx := 250.0 + i * 300.0
+		var cy := 300.0 + (i % 3) * 120.0 + sin(_clock * 0.9 + i) * 14.0
+		var h := 36.0 + (i % 4) * 8.0
+		n.draw_colored_polygon(PackedVector2Array([Vector2(cx, cy - h), Vector2(cx + 16, cy), Vector2(cx, cy + h), Vector2(cx - 16, cy)]), Color(blue, 0.55))
+		n.draw_circle(Vector2(cx, cy), h * 1.4, Color(blue, 0.07))
+
+func _draw_solo_front(n: Node2D) -> void:
+	var blue := Color("#3fb6ff")
+	var solids: Array = Data.MAPS[map_index].solids
+	# glowing edge on every platform
+	for r: Rect2 in solids:
+		var pulse := 0.55 + 0.25 * sin(_clock * 2.0 + r.position.x * 0.01)
+		n.draw_rect(Rect2(r.position.x, r.position.y - 3, r.size.x, 5), Color(blue, pulse))
+		n.draw_rect(Rect2(r.position.x, r.position.y - 14, r.size.x, 12), Color(blue, 0.10))
+	# mist over the floor
+	for i in range(10):
+		var mx := fposmod(i * 330.0 + _clock * 24.0, 3300.0) - 250.0
+		n.draw_texture_rect(Art.puff(), Rect2(mx, 1300 + (i % 2) * 30, 420, 130), false, Color(blue, 0.12))
+	# mana sparks rising
+	for i in range(40):
+		var sx := fposmod(i * 71.0 + sin(_clock + i) * 20.0, 2800.0)
+		var sy := 1500.0 - fposmod(_clock * (30.0 + (i % 5) * 12.0) + i * 97.0, 1500.0)
+		n.draw_circle(Vector2(sx, sy), 2.0 + (i % 3), Color(blue, 0.7))
+
 func _theme() -> int:
+	if Data.MAPS[map_index].get("solo", false):
+		return THEMES.size() - 1
 	return clampi(int(Data.MAPS[map_index].get("theme", map_index)), 0, THEMES.size() - 1)
 
 func _gtop(y: float, x: float) -> Color:

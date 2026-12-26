@@ -12,7 +12,7 @@ const Screens := preload("res://scripts/screens.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "6.4"
+const VERSION := "6.5"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -120,7 +120,7 @@ class Portrait extends Control:
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
 	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
-	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}}
+	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": ""}
 var game: Node2D
 var hud: Control
 var sfx: Node
@@ -226,6 +226,7 @@ func apply_settings() -> void:
 	sfx.enabled = profile.fx
 	sfx.music_enabled = profile.music
 	sfx.lobby_choice = profile.lobby_music
+	game.emote_id = profile.emote if profile.owned_emotes.has(profile.emote) else ""
 	game.chute_style = clampi(profile.chute, 0, Data.CHUTES.size() - 1)
 	var quality: int = clampi(profile.graphics, 0, 2)
 	hud.sensitivity = profile.sensitivity
@@ -534,13 +535,13 @@ func show_home() -> void:
 	_button(look, "AVATAR", Screens.wardrobe.bind(self, show_home), 52, Color("#b06ad9"))
 	var right := _column(body)
 	var gold := Color("#c79a3c")
-	_button(right, "QUICK PLAY", func(): start_solo(profile.mode), 68, gold)
+	_button(right, "QUICK PLAY", func(): start_solo(_quick_mode()), 68, gold)
 	_button(right, "SURVIVAL", func(): start_solo(Data.SURVIVAL), 68, gold)
 	_button(right, "BATTLE ROYALE", show_br_maps, 68, Color("#3fa7d6"))
 	_button(right, "ONLINE PLAY", show_online, 68, Color("#4cae6a"))
 	_button(right, "LAN MULTIPLAYER", show_lobby, 68)
 	var opts := _row(right)
-	_cycle(opts, "MODE", "mode", ["DEATHMATCH", "TEAMS"])
+	_cycle(opts, "MODE", "mode", ["DEATHMATCH", "TEAMS", "CAPTURE FLAG"])
 	_cycle(opts, "MAP", "map", _map_names())
 	var opts2 := _row(right)
 	_cycle(opts2, "BOTS", "difficulty", Data.DIFFICULTY.map(func(d): return d.name))
@@ -663,7 +664,7 @@ func _events_button() -> void:
 	icon.offset_right = -12
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(icon)
-	if profile.event_winter >= Data.WINTER_MATCHES and not profile.event_winter_claimed: # a reward is waiting
+	if (profile.event_winter >= Data.WINTER_MATCHES and not profile.event_winter_claimed) or (profile.event_wave >= Data.WAVE_KILLS and not profile.event_wave_claimed): # a reward is waiting
 		var dot := Panel.new()
 		dot.add_theme_stylebox_override("panel", _style(Color("#ff4a3d"), Color.WHITE))
 		dot.custom_minimum_size = Vector2(22, 22)
@@ -779,6 +780,43 @@ func show_events(back: Callable) -> void:
 	if claimed:
 		var note := _label(rcol, "Equipped on your pistol. Open WEAPONS and tap the pistol to change it.", 13, Color("#bcd3e8"))
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# second event: kill 25 in survival, get the wave emote
+	var wave_done: int = mini(profile.event_wave, Data.WAVE_KILLS)
+	var wave_claimed: bool = profile.event_wave_claimed
+	var wcard := PanelContainer.new()
+	wcard.add_theme_stylebox_override("panel", _style(Color("#2a1f3a"), Color("#ffd23f")))
+	list.add_child(wcard)
+	var wcol := VBoxContainer.new()
+	wcol.add_theme_constant_override("separation", 10)
+	wcard.add_child(wcol)
+	_label(wcol, "EVENT: HAI!  -  FREE WAVE EMOTE", 22, Color("#ffd23f"))
+	_label(wcol, "MISSION: GET %d KILLS IN SURVIVAL" % Data.WAVE_KILLS, 18, Color.WHITE)
+	var whow := _label(wcol, "Kill players or bots in SURVIVAL mode. Kills add up across matches (story fights do not count).", 14, Color("#d8c9ee"))
+	whow.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var wbar := ProgressBar.new()
+	wbar.min_value = 0
+	wbar.max_value = Data.WAVE_KILLS
+	wbar.value = wave_done
+	wbar.show_percentage = false
+	wbar.custom_minimum_size = Vector2(0, 26)
+	wbar.mouse_filter = Control.MOUSE_FILTER_PASS
+	wcol.add_child(wbar)
+	_label(wcol, "%d / %d KILLS" % [wave_done, Data.WAVE_KILLS], 18, Color("#ffd23f"))
+	_button(wcol, "PLAY SURVIVAL", func(): start_solo(Data.SURVIVAL), 56, Color("#9a6ad0"))
+	_label(wcol, "REWARD: WAVE EMOTE  (a hand waves and says HAI! above your head)", 15, Color("#ffffff"))
+	if wave_claimed:
+		_button(wcol, "CLAIMED  -  equip it in VAULT > EMOTE", Screens.vault.bind(self, show_home, 2), 58, Color("#4cae6a"))
+	else:
+		var wclaim := _button(wcol, "CLAIM" if wave_done >= Data.WAVE_KILLS else "LOCKED  -  %d MORE KILLS" % (Data.WAVE_KILLS - wave_done), func():
+			profile.event_wave_claimed = true
+			if not profile.owned_emotes.has("wave"):
+				profile.owned_emotes.append("wave")
+			profile.emote = "wave"
+			_save_profile()
+			apply_settings()
+			show_events(back)
+		, 58, Color("#e0a82c") if wave_done >= Data.WAVE_KILLS else Color("#3a4658"))
+		wclaim.disabled = wave_done < Data.WAVE_KILLS
 	_label(list, "More events coming soon.", 14, Color("#9fb3c8"))
 	_scroll_friendly(list)
 	_button(root, "BACK", back, 52)
@@ -1115,6 +1153,10 @@ func _add_bots(roster: Array, total: int, royale := false) -> void:
 		roster.append({"id": id, "name": names[(-id - 1) % names.size()], "team": 0 if blue * 2 <= roster.size() else 1, "hero": randi() % Data.HEROES.size(), "look": Wardrobe.random_look(), "bot": true, "tier": randi() % Data.ROYALE_TIERS.size() if royale else -1})
 		id -= 1
 
+## Quick play mode picked on the home screen: 0 deathmatch, 1 teams, 2 capture the flag.
+func _quick_mode() -> int:
+	return [Data.DEATHMATCH, Data.TEAM, Data.CTF][clampi(int(profile.mode), 0, 2)]
+
 func start_solo(mode: int) -> void:
 	_leave_network("", false)
 	var roster: Array = [_entry(1, profile, 0)]
@@ -1209,6 +1251,11 @@ func _show_pause() -> void:
 
 func _on_match_ended(result: Dictionary) -> void:
 	_event_note = ""
+	if result.mode == Data.SURVIVAL and result.get("story", {}).is_empty() and not profile.event_wave_claimed and profile.event_wave < Data.WAVE_KILLS and int(result.kills) > 0:
+		profile.event_wave = mini(Data.WAVE_KILLS, profile.event_wave + int(result.kills))
+		_event_note = "HAI! EVENT: %d / %d survival kills" % [profile.event_wave, Data.WAVE_KILLS]
+		if profile.event_wave >= Data.WAVE_KILLS:
+			_event_note += "  -  reward ready in EVENTS!"
 	if result.mode == Data.ROYALE and not online and game.map_index == Data.NYC_MAP and not profile.event_winter_claimed and profile.event_winter < Data.WINTER_MATCHES:
 		profile.event_winter += 1
 		_event_note = "WINTER LAND EVENT: %d / %d matches" % [profile.event_winter, Data.WINTER_MATCHES]
@@ -1241,7 +1288,7 @@ func _results_screen(result: Dictionary) -> void:
 		_label(root, "The fortress holds. Try again.", 18)
 	elif result.mode == Data.SURVIVAL:
 		_label(root, "Best wave: %d" % profile.best_wave, 20)
-	elif result.mode == Data.TEAM:
+	elif result.mode == Data.TEAM or result.mode == Data.CTF:
 		_label(root, "BLUE %d  -  %d RED" % [result.teams[0], result.teams[1]], 22)
 	if _event_note != "":
 		_label(root, _event_note, 18, Color("#9fe0ff"))
@@ -1249,7 +1296,7 @@ func _results_screen(result: Dictionary) -> void:
 		if result.mode == Data.ROYALE:
 			_label(root, "#%d   %s     %d kills" % [r.place, r.name, r.kills], 18, Color("#8fe0ff") if r.me else Color("#dbe3ee"))
 			continue
-		var team_tag := ("[BLUE] " if r.team == 0 else "[RED] ") if result.mode == Data.TEAM else ""
+		var team_tag := ("[BLUE] " if r.team == 0 else "[RED] ") if result.mode == Data.TEAM or result.mode == Data.CTF else ""
 		_label(root, "%s%s     %d kills     %d deaths" % [team_tag, r.name, r.kills, r.deaths], 18, Color("#8fe0ff") if r.me else Color("#dbe3ee"))
 	var row := _row(root)
 	if online:

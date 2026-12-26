@@ -91,8 +91,8 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 	var profile: Dictionary = app.profile
 	app._label(root, "VAULT", 34, Color("#ffd23f"))
 	var tabs := app._row(root) as HBoxContainer
-	for i in range(2):
-		app._button(tabs, ["MUSIC", "PARACHUTE"][i], func(): vault(app, back, i), 52, GOLD if i == tab else Color("#3a5172"))
+	for i in range(3):
+		app._button(tabs, ["MUSIC", "PARACHUTE", "EMOTE"][i], func(): vault(app, back, i), 52, GOLD if i == tab else Color("#3a5172"))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -116,6 +116,40 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 			card.add_theme_font_size_override("font_size", 18)
 		var note: Label = app._label(list, "More tracks will be added here later. Music can be switched off in SETTINGS.", 13)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif tab == 2:
+		app._label(list, "EMOTE  -  press the EMOTE button in a match to show it above your head", 15, Color("#e8eefb"))
+		var none_on: bool = profile.emote == ""
+		var none_row := app._row(list) as HBoxContainer
+		var none_card: Button = app._button(none_row, "NO EMOTE%s\nNothing is shown. Everyone starts like this." % ("   [IN USE]" if none_on else ""), func():
+			profile.emote = ""
+			app._save_profile()
+			app.apply_settings()
+			vault(app, back, 2)
+		, 90, Color("#4cae6a") if none_on else Color("#3a5172"))
+		none_card.add_theme_font_size_override("font_size", 18)
+		for e: Dictionary in Data.EMOTES:
+			var owned: bool = profile.owned_emotes.has(e.id)
+			var chosen: bool = profile.emote == e.id and owned
+			var erow := app._row(list) as HBoxContainer
+			var epre := EmotePreview.new()
+			epre.custom_minimum_size = Vector2(130, 110)
+			epre.text = e.text
+			epre.locked = not owned
+			erow.add_child(epre)
+			var title := "%s%s" % [e.name, "   [IN USE]" if chosen else ""]
+			var ecard: Button = app._button(erow, "%s\n%s" % [title, e.desc if owned else "LOCKED  -  win it in EVENTS (get 25 kills in SURVIVAL)"], func():
+				if owned:
+					profile.emote = e.id
+					app._save_profile()
+					app.apply_settings()
+					vault(app, back, 2)
+				else:
+					app.show_events(vault.bind(app, back, 2))
+			, 0, Color("#4cae6a") if chosen else (Color("#3a5172") if owned else Color("#2a3140")))
+			ecard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ecard.custom_minimum_size = Vector2(0, 110)
+			ecard.add_theme_font_size_override("font_size", 17)
+		app._label(list, "More emotes will be added here later.", 13)
 	else:
 		app._label(list, "BATTLE ROYALE PARACHUTE", 15, Color("#e8eefb"))
 		for i in range(Data.CHUTES.size()):
@@ -319,3 +353,32 @@ static func _compact(button: Button) -> void:
 		box.border_width_bottom = 4
 		box.shadow_size = 0
 		button.add_theme_stylebox_override(state, box)
+
+
+## A small animated hand-wave with its speech bubble, for the vault.
+class EmotePreview extends Control:
+	var text := "HAI!"
+	var locked := false
+	func _process(_delta: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		var t := Time.get_ticks_msec() * 0.001
+		var c := size * 0.5
+		var a := 0.35 if locked else 1.0
+		var font := ThemeDB.fallback_font
+		draw_rect(Rect2(c + Vector2(-40, -42), Vector2(80, 34)), Color(1, 1, 1, 0.95 * a))
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-8, -8), c + Vector2(8, -8), c + Vector2(0, 4)]), Color(1, 1, 1, 0.95 * a))
+		draw_string(font, c + Vector2(-40, -17), text, HORIZONTAL_ALIGNMENT_CENTER, 80, 22, Color(0.1, 0.1, 0.15, a))
+		var wrist := c + Vector2(0, 40)
+		var ang := -0.1 if locked else sin(t * 9.0) * 0.5
+		var skin := Color(0.95, 0.76, 0.55, a)
+		for i in range(4):
+			var d := Vector2.UP.rotated(ang + (i - 1.5) * 0.28) * 24.0
+			draw_line(wrist, wrist + d, Color(0.1, 0.1, 0.15, a), 8.0)
+			draw_line(wrist, wrist + d, skin, 5.5)
+		draw_line(wrist, wrist + Vector2.UP.rotated(ang - 1.0) * 15.0, Color(0.1, 0.1, 0.15, a), 8.0)
+		draw_line(wrist, wrist + Vector2.UP.rotated(ang - 1.0) * 15.0, skin, 5.5)
+		draw_circle(wrist, 12.0, Color(0.1, 0.1, 0.15, a))
+		draw_circle(wrist, 10.0, skin)
+		if locked:
+			draw_string(font, c + Vector2(-60, 62), "LOCKED", HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color(1, 1, 1, 0.8))

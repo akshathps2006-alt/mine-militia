@@ -101,6 +101,7 @@ class Soldier:
 	# battle royale
 	var tier := -1 # bot brain: index into Data.ROYALE_TIERS
 	var aboard := false # still on the plane
+	var portal_cd := 0.0
 	var chute := false # gliding down
 	var place := 0
 	var goal := Vector2.ZERO
@@ -109,6 +110,16 @@ class Soldier:
 	var on_drone := -1 # id of the mystery drone this soldier stands on
 	var cat_look := {}
 	var blocked := 0.0
+	# bot stuck handling
+	var stuck_pos := Vector2.ZERO
+	var emote_t := 0.0 # seconds left showing an emote above the head
+	var emote := ""
+	var role := 0 # capture the flag: 0 defends the base, 1 and 2 attack
+	var stuck_t := 0.0
+	var stuck_n := 0
+	var unstick := 0.0
+	var unstick_dir := 1.0
+	var no_target_t := 0.0 # ignore targets for a moment after getting stuck, to roam free
 
 	func weapon() -> int:
 		return slots[slot]
@@ -211,6 +222,10 @@ var feed: Array[Dictionary] = []
 var banner := ""
 var banner_time := 0.0
 var team_score := [0, 0]
+# capture the flag: one entry per team (the flag OF that team): home, pos, at_home, carrier, away
+var flags: Array = []
+var emote_id := "" # the emote the local player has equipped ("" = none)
+const INK_COLOR := Color("#1a1d24")
 var wave := 0
 var wave_to_spawn := 0
 var wave_timer := 0.0
@@ -347,6 +362,15 @@ func start(cfg: Dictionary) -> void:
 		index += 1
 	if royale:
 		_royale_setup()
+	_setup_flags()
+	if mode == Data.CTF:
+		var slot := [0, 0]
+		for s: Soldier in soldiers.values():
+			var mine_spawns := _team_spawns(s.team)
+			s.pos = mine_spawns[slot[s.team] % mine_spawns.size()]
+			s.net_pos = s.pos
+			slot[s.team] += 1
+			s.role = slot[s.team] % 3
 	if cfg.roster.size() > 0:
 		_next_bot_id = mini(-1, int(cfg.roster.map(func(e): return e.id).min()) - 1)
 	if not royale:
@@ -365,7 +389,7 @@ func start(cfg: Dictionary) -> void:
 	if royale:
 		_say("BATTLE ROYALE  •  JUMP FROM THE PLANE", 4.0)
 	else:
-		_say("SURVIVE" if mode == Data.SURVIVAL else Data.MODE_NAMES[mode] + "  •  FIRST TO %d" % kill_limit, 2.5)
+		_say("SURVIVE" if mode == Data.SURVIVAL else (Data.MODE_NAMES[mode] + "  •  FIRST TO %d CAPTURES" % Data.CTF_CAPTURES if mode == Data.CTF else Data.MODE_NAMES[mode] + "  •  FIRST TO %d" % kill_limit), 2.5)
 
 func stop() -> void:
 	running = false
@@ -446,7 +470,8 @@ func _process(delta: float) -> void:
 				_control_player(s, delta)
 		elif s.bot and is_authority():
 			if s.alive and not over:
-				_control_bot(s, delta)
+				if not _bot_unstick(s, delta):
+					_control_bot(s, delta)
 		elif s.pos.distance_to(s.net_pos) > 600.0:
 			s.pos = s.net_pos # wrapped around or teleported
 		else:
@@ -491,6 +516,7 @@ func _tick_timers(s: Soldier, delta: float) -> void:
 	s.absorb = maxf(0.0, s.absorb - delta)
 	s.hurt = maxf(0.0, s.hurt - delta)
 	s.since_hit += delta
+	s.emote_t = maxf(0.0, s.emote_t - delta)
 	s.punch_cd = maxf(0.0, s.punch_cd - delta)
 	s.punch = maxf(0.0, s.punch - delta)
 	s.reveal = maxf(0.0, s.reveal - delta)
@@ -783,6 +809,43 @@ func skin_of(s: Soldier, w: int) -> Dictionary:
 		if k.id == s.skins[str(w)] and k.weapon == w:
 			return k
 	return {}
+
+## Show the equipped emote above the player (cosmetic, everyone sees it).
+func play_emote(s: Soldier) -> void:
+	if emote_id == "" or s.emote_t > 1.0:
+		return
+	_show_emote(s.id, emote_id)
+	if online:
+		if multiplayer.is_server():
+			net_emote.rpc(s.id, emote_id)
+		else:
+			net_emote_req.rpc_id(1, emote_id)
+
+func emote_label() -> String:
+	for e: Dictionary in Data.EMOTES:
+		if e.id == emote_id:
+			return e.name
+	return "EMOTE"
+
+func _show_emote(sid: int, id: String) -> void:
+	var s: Soldier = soldiers.get(sid)
+	if s != null and s.alive:
+		s.emote = id
+		s.emote_t = 2.6
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_emote_req(id: String) -> void:
+	var s := _sender()
+	if s == null or not Data.EMOTES.any(func(e: Dictionary): return e.id == id):
+		return
+	_show_emote(s.id, id)
+	for peer in multiplayer.get_peers():
+		if peer != s.id:
+			net_emote.rpc_id(peer, s.id, id)
+
+@rpc("authority", "call_remote", "reliable")
+func net_emote(sid: int, id: String) -> void:
+	_show_emote(sid, id)
 
 func try_fire(s: Soldier) -> void:
 	if not s.alive or over or s.fire_cd > 0.0 or s.reload > 0.0 or s.flame > 0.0:
@@ -1713,7 +1776,11 @@ func _check_limits() -> void:
 		_check_royale_end()
 		return
 	var winner := ""
-	if mode == Data.TEAM:
+	if mode == Data.CTF:
+		for t in range(2):
+			if team_score[t] >= Data.CTF_CAPTURES:
+				winner = ["BLUE", "RED"][t] + " TEAM WINS"
+	elif mode == Data.TEAM:
 		for t in range(2):
 			if team_score[t] >= kill_limit:
 				winner = ["BLUE", "RED"][t] + " TEAM WINS"
@@ -1784,15 +1851,20 @@ func _update_rules(delta: float) -> void:
 		if time_left == 0.0:
 			_finish(_timeout_title())
 			return
+		if mode == Data.CTF:
+			_update_ctf(delta)
+			if over:
+				return
 	for s: Soldier in soldiers.values():
 		if not s.alive and s.respawn > 0.0:
 			s.respawn -= delta
 			if s.respawn <= 0.0:
 				_respawn(s)
 	_update_pickups(delta)
+	_update_portals(delta)
 
 func _timeout_title() -> String:
-	if mode == Data.TEAM:
+	if mode == Data.TEAM or mode == Data.CTF:
 		if team_score[0] == team_score[1]:
 			return "DRAW"
 		return ("BLUE" if team_score[0] > team_score[1] else "RED") + " TEAM WINS"
@@ -1809,7 +1881,8 @@ func _timeout_title() -> String:
 func _respawn(s: Soldier) -> void:
 	var best := Vector2.ZERO
 	var best_score := -1.0
-	for point: Vector2 in Data.MAPS[map_index].spawns:
+	var points: Array = _team_spawns(s.team) if mode == Data.CTF else Data.MAPS[map_index].spawns
+	for point: Vector2 in points:
 		var nearest := 99999.0
 		for other: Soldier in soldiers.values():
 			if other.alive and enemies(s, other):
@@ -2233,12 +2306,324 @@ func _bot_power(s: Soldier, target: Soldier, visible_now: bool) -> void:
 	if use:
 		use_power(s)
 
+## True when a soldier-sized box can slide from a to b without touching a block (a thin line check lets bots catch corners).
+func box_clear(a: Vector2, b: Vector2) -> bool:
+	var steps := int(a.distance_to(b) / 16.0) + 1
+	for i in range(1, steps + 1):
+		var p := a.lerp(b, float(i) / steps)
+		var box := _box(p)
+		for r: Rect2 in _near(p.x):
+			if box.intersects(r):
+				return false
+	return true
+
+# ---------------------------------------------------------------- capture the flag
+
+## Spawn points on a team's own side: the half of the points nearest its flag.
+func _team_spawns(team: int) -> Array:
+	var all: Array = Data.MAPS[map_index].spawns.duplicate()
+	if flags.size() < 2:
+		return all
+	var home: Vector2 = flags[team].home
+	all.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_to(home) < b.distance_to(home))
+	return all.slice(0, maxi(2, (all.size() + 1) / 2))
+
+func _setup_flags() -> void:
+	flags = []
+	if mode != Data.CTF:
+		return
+	var spawns: Array = Data.MAPS[map_index].spawns
+	var left: Vector2 = spawns[0]
+	var right: Vector2 = spawns[0]
+	for p: Vector2 in spawns:
+		if p.x < left.x:
+			left = p
+		if p.x > right.x:
+			right = p
+	for base: Vector2 in [left, right]:
+		var home := _drop_spot(base)
+		flags.append({"home": home, "pos": home, "at_home": true, "carrier": 0, "away": 0.0})
+
+func _team_name(t: int) -> String:
+	return ["BLUE", "RED"][t]
+
+func _update_ctf(delta: float) -> void:
+	if flags.size() < 2:
+		return
+	for t in range(2):
+		var f: Dictionary = flags[t]
+		if f.carrier != 0:
+			var c: Soldier = soldiers.get(f.carrier)
+			if c == null or not c.alive:
+				_drop_flag(t, c.pos if c != null else f.pos)
+			else:
+				f.pos = c.pos
+		elif not f.at_home:
+			f.away += delta
+			if f.away >= Data.CTF_RETURN:
+				_return_flag(t, null)
+	for s: Soldier in soldiers.values():
+		if not s.alive or s.aboard:
+			continue
+		for t in range(2):
+			var f: Dictionary = flags[t]
+			if f.carrier != 0 or absf(s.pos.x - f.pos.x) > 44.0 or absf(s.pos.y - f.pos.y) > 70.0:
+				continue
+			if t == s.team:
+				if not f.at_home:
+					_return_flag(t, s)
+			else:
+				_take_flag(t, s)
+		var foe: Dictionary = flags[1 - s.team]
+		var own: Dictionary = flags[s.team]
+		if foe.carrier == s.id and own.at_home and absf(s.pos.x - own.home.x) < 60.0 and absf(s.pos.y - own.home.y) < 80.0:
+			_capture(s)
+			if over:
+				return
+
+func _take_flag(t: int, s: Soldier) -> void:
+	var f: Dictionary = flags[t]
+	f.carrier = s.id
+	f.at_home = false
+	f.away = 0.0
+	f.pos = s.pos
+	_sound("pickup", s.pos)
+	_feed_line("%s took the %s flag" % [s.name, _team_name(t)])
+	if s.id == my_id:
+		_say("YOU HAVE THE %s FLAG  •  RUN TO YOUR BASE" % _team_name(t), 2.5)
+	elif me() != null and me().team != s.team:
+		_say("YOUR FLAG WAS TAKEN", 2.0)
+
+func _drop_flag(t: int, at: Vector2) -> void:
+	var f: Dictionary = flags[t]
+	f.carrier = 0
+	f.away = 0.0
+	f.pos = _drop_spot(at)
+	_feed_line("%s flag dropped" % _team_name(t))
+
+func _return_flag(t: int, by: Soldier) -> void:
+	var f: Dictionary = flags[t]
+	f.carrier = 0
+	f.at_home = true
+	f.pos = f.home
+	f.away = 0.0
+	_feed_line("%s flag returned%s" % [_team_name(t), " by " + by.name if by != null else ""])
+	if by != null and by.id == my_id:
+		_say("FLAG RETURNED", 1.5)
+
+func _capture(s: Soldier) -> void:
+	var t := 1 - s.team
+	team_score[s.team] += 1
+	s.kills += 1
+	var f: Dictionary = flags[t]
+	f.carrier = 0
+	f.at_home = true
+	f.pos = f.home
+	f.away = 0.0
+	_sound("pickup", s.pos)
+	_feed_line("%s CAPTURED THE FLAG for %s" % [s.name, _team_name(s.team)])
+	_say("%s TEAM CAPTURED THE FLAG!  %d - %d" % [_team_name(s.team), team_score[0], team_score[1]], 2.5)
+	_check_limits()
+
+## Where a bot should go in capture the flag.
+func _ctf_goal(s: Soldier) -> Vector2:
+	var own: Dictionary = flags[s.team]
+	var foe: Dictionary = flags[1 - s.team]
+	if foe.carrier == s.id: # carrying: take it home (first fetch our own flag if it is lying around)
+		return own.home if own.at_home else own.pos
+	if own.carrier != 0: # they have our flag: hunt the carrier
+		var c: Soldier = soldiers.get(own.carrier)
+		if c != null:
+			return c.pos
+	if not own.at_home and own.carrier == 0: # our flag is lying around: bring it back
+		return own.pos
+	if s.role == 0: # defender
+		return own.home + Vector2(randf_range(-320.0, 320.0), -30.0)
+	if foe.carrier != 0: # a mate has their flag: escort
+		var mate: Soldier = soldiers.get(foe.carrier)
+		if mate != null:
+			return mate.pos + Vector2(randf_range(-120.0, 120.0), 0.0)
+	return foe.pos
+
+func _control_bot_ctf(s: Soldier, delta: float) -> void:
+	var diff: Dictionary = _diff(s)
+	s.think -= delta
+	if s.think <= 0.0:
+		s.think = randf_range(0.25, 0.45)
+		s.target = _pick_target(s)
+		s.wander = _ctf_goal(s)
+		if s.hp < 40.0:
+			for p in pickups:
+				if p.timer <= 0.0 and p.kind is String and p.kind == "health":
+					s.wander = p.pos
+					break
+	var target: Soldier = soldiers.get(s.target)
+	var carrying: bool = flags[1 - s.team].carrier == s.id
+	var visible_now := false
+	if target != null and target.alive and not target.hidden():
+		visible_now = s.pos.distance_to(target.pos) < 800.0 and line_clear(s.pos, target.pos)
+	s.seen = s.seen + delta if visible_now else 0.0
+	var goal: Vector2 = s.wander if s.wander != Vector2.ZERO else flags[s.team].home
+	# an enemy close by is fought first (the flag carrier just keeps running)
+	if visible_now and not carrying and s.pos.distance_to(target.pos) < (480.0 if s.role == 0 else 300.0) and s.hp > 40.0:
+		var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS] else 300.0
+		var side := signf(s.pos.x - target.pos.x)
+		goal = target.pos + Vector2((side if side != 0.0 else 1.0) * keep, -40.0)
+	_bot_travel(s, goal, delta)
+	if visible_now:
+		if s.punch_cd <= 0.0 and s.pos.distance_to(target.pos) < Data.PUNCH_RANGE - 10.0 and s.seen > diff.react:
+			try_punch(s)
+		_bot_power(s, target, true)
+		var lead: Vector2 = target.pos + target.vel * (s.pos.distance_to(target.pos) / Data.WEAPONS[s.weapon()].speed) * 0.5
+		var desired: Vector2 = (lead - s.pos).normalized()
+		s.aim = Vector2.from_angle(lerp_angle(s.aim.angle(), desired.angle(), minf(1.0, delta * 9.0)))
+		if s.seen > diff.react:
+			var clean := s.aim
+			s.aim = clean.rotated(randf_range(-diff.aim_error, diff.aim_error))
+			try_fire(s)
+			s.aim = clean
+
+## Walk and fly along the path to a goal.
+func _bot_travel(s: Soldier, goal: Vector2, delta: float) -> void:
+	goal = _portal_goal(s.pos, goal)
+	if s.next_point == Vector2.ZERO or s.think >= 0.2 or s.pos.distance_to(s.next_point) < 24.0:
+		s.next_point = _waypoint(s.pos, goal)
+	var to_next: Vector2 = s.next_point - s.pos
+	var move := signf(to_next.x) if absf(to_next.x) > 10.0 else 0.0
+	if s.fuel < 5.0:
+		s.refuel = true
+	elif s.fuel > 80.0:
+		s.refuel = false
+	if s.refuel and s.grounded:
+		move = 0.0
+	var jet := not s.refuel and (to_next.y < -12.0 or (not s.grounded and to_next.y < 8.0 and s.vel.y > 120.0))
+	if falls and not s.grounded and s.vel.y > 520.0 and s.fuel > 25.0 and to_next.y < 120.0:
+		jet = true
+	if s.since_hit < 0.5 and s.fuel > 35.0 and randf() < delta * 5.0:
+		jet = true
+	_move(s, move, jet, delta)
+
+## Two linked teleport portals (Neon Arena): step into one and you come out of the other.
+var portal_clock := 0.0
+
+func _portals() -> Array:
+	return Data.MAPS[map_index].get("portals", [])
+
+func _update_portals(delta: float) -> void:
+	portal_clock += delta
+	var ps := _portals()
+	if ps.size() != 2:
+		return
+	for s: Soldier in soldiers.values():
+		s.portal_cd = maxf(0.0, s.portal_cd - delta)
+		if not s.alive or s.aboard or s.chute or s.portal_cd > 0.0:
+			continue
+		for i in range(2):
+			var here: Vector2 = ps[i].pos
+			if absf(s.pos.x - here.x) < 34.0 and absf(s.pos.y - (here.y - 40.0)) < 60.0:
+				var there: Vector2 = ps[1 - i].pos
+				_portal_burst(here, ps[i].color)
+				s.pos = there + Vector2(signf(Data.MAPS[map_index].size.x * 0.5 - there.x) * 70.0, -34)
+				s.net_pos = s.pos
+				s.vel = Vector2.ZERO
+				s.next_point = Vector2.ZERO
+				s.portal_cd = 1.2
+				_portal_burst(there, ps[1 - i].color)
+				break
+
+func _portal_burst(at: Vector2, color: Color) -> void:
+	for k in range(14):
+		_fx("spark", at + Vector2(0, -40), Vector2.from_angle(randf() * TAU) * randf_range(60, 280), randf_range(0.3, 0.6), color, 4.0)
+
+## A bot heads for a portal when going through it is clearly shorter than walking.
+func _portal_goal(from: Vector2, goal: Vector2) -> Vector2:
+	var ps := _portals()
+	if ps.size() != 2:
+		return goal
+	var direct := from.distance_to(goal)
+	var best := goal
+	var best_cost := direct
+	for i in range(2):
+		var cost: float = from.distance_to(ps[i].pos) + (ps[1 - i].pos as Vector2).distance_to(goal)
+		if cost < best_cost * 0.7 and from.distance_to(ps[i].pos) > 30.0:
+			best_cost = cost
+			best = (ps[i].pos as Vector2) + Vector2(0, -30)
+	return best
+
+func _draw_portals(c: CanvasItem, view: Rect2) -> void:
+	var ps := _portals()
+	for p in ps:
+		var at: Vector2 = p.pos + Vector2(0, -40)
+		if not view.grow(120).has_point(at):
+			continue
+		var col: Color = p.color
+		for k in range(5):
+			var r := 60.0 - k * 9.0
+			c.draw_set_transform(at, 0.0, Vector2(0.55, 1.0))
+			c.draw_arc(Vector2.ZERO, r, portal_clock * (1.5 + k * 0.4), portal_clock * (1.5 + k * 0.4) + TAU * 0.78, 28, Color(col, 0.85 - k * 0.12), 4.0)
+		c.draw_set_transform(at, 0.0, Vector2(0.55, 1.0))
+		c.draw_circle(Vector2.ZERO, 34.0, Color(col, 0.28 + 0.1 * sin(portal_clock * 5.0)))
+		c.draw_circle(Vector2.ZERO, 16.0, Color(1, 1, 1, 0.55))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 ## The next point to head for on the way from a to b.
 func _waypoint(a: Vector2, b: Vector2) -> Vector2:
 	var path := _nav.get_point_path(_free_cell(a), _free_cell(b))
 	if path.size() < 2:
 		return b
-	return path[mini(2, path.size() - 1)] if path.size() > 2 and line_clear(a, path[2]) else path[1]
+	# skip ahead only while the whole body fits through, so corners are never clipped
+	var best := 1
+	for i in range(2, mini(path.size(), 5)):
+		if box_clear(a, path[i]):
+			best = i
+		else:
+			break
+	return path[best]
+
+## Every bot: when it wants to travel but makes no progress, it climbs out (jetpack up, sideways), tries
+## the other direction next time, and after repeated failures roams somewhere else for a few seconds.
+## Returns true while the escape manoeuvre is running (the normal brain is skipped).
+func _bot_unstick(s: Soldier, delta: float) -> bool:
+	if s.aboard or s.chute or s.swim or s.robot or s.anchor != Vector2.ZERO or s.web > 0.0 or s.spider > 0.0 or s.shock > 0.0:
+		s.stuck_t = 0.0
+		return false
+	s.no_target_t = maxf(0.0, s.no_target_t - delta)
+	if s.unstick > 0.0:
+		s.unstick -= delta
+		_move(s, s.unstick_dir, s.fuel > 6.0 and s.unstick > 0.2, delta)
+		if s.unstick <= 0.0:
+			s.next_point = Vector2.ZERO
+			s.roam = Vector2.ZERO
+			s.goal = Vector2.ZERO
+			s.think = 0.0
+			s.stuck_pos = s.pos
+			s.stuck_t = 0.0
+		return true
+	s.stuck_t += delta
+	if s.stuck_t < 0.6:
+		return false
+	s.stuck_t = 0.0
+	var moved := s.pos.distance_to(s.stuck_pos)
+	s.stuck_pos = s.pos
+	var dest: Vector2 = s.next_point if s.next_point != Vector2.ZERO else (s.goal if s.goal != Vector2.ZERO else (s.wander if royale else Vector2.ZERO))
+	var wants := dest != Vector2.ZERO and s.pos.distance_to(dest) > 60.0
+	if moved < 14.0 and wants and s.hp > 0.0 and not (s.refuel and s.grounded and s.fuel < 80.0):
+		s.stuck_n += 1
+		var toward := signf(dest.x - s.pos.x)
+		s.unstick_dir = toward if s.stuck_n % 2 == 1 else -toward
+		if s.unstick_dir == 0.0:
+			s.unstick_dir = 1.0 if randf() < 0.5 else -1.0
+		s.unstick = 0.8
+		if s.stuck_n >= 3:
+			s.no_target_t = 3.0
+			s.target = 0
+			s.stuck_n = 0
+			var spawns: Array = Data.MAPS[map_index].spawns
+			s.roam = spawns.pick_random()
+		return true
+	if moved > 40.0:
+		s.stuck_n = 0
+	return false
 
 func _control_bot(s: Soldier, delta: float) -> void:
 	if s.robot:
@@ -2246,6 +2631,9 @@ func _control_bot(s: Soldier, delta: float) -> void:
 		return
 	if royale:
 		_control_bot_royale(s, delta)
+		return
+	if mode == Data.CTF and flags.size() == 2:
+		_control_bot_ctf(s, delta)
 		return
 	var diff: Dictionary = _diff(s)
 	s.think -= delta
@@ -2294,6 +2682,9 @@ func _control_bot(s: Soldier, delta: float) -> void:
 	var jet := not s.refuel and (to_next.y < -12.0 or (not s.grounded and to_next.y < 8.0 and s.vel.y > 120.0))
 	if falls and not s.grounded and s.vel.y > 520.0 and s.fuel > 25.0 and to_next.y < 120.0:
 		jet = true
+	if visible_now and s.since_hit < 0.5 and s.fuel > 35.0 and randf() < delta * 5.0: # hop out of the line of fire
+		jet = true
+		move = signf(randf() - 0.5) if move == 0.0 else move
 	_move(s, move, jet, delta)
 	if s.punch_cd <= 0.0 and s.pos.distance_to(target.pos) < Data.PUNCH_RANGE - 10.0 and s.seen > diff.react:
 		try_punch(s)
@@ -2319,6 +2710,8 @@ func _bot_roam(s: Soldier, delta: float) -> void:
 	_move(s, signf(to_next.x) * 0.6 if absf(to_next.x) > 10.0 else 0.0, to_next.y < -12.0 and s.fuel > 25.0, delta)
 
 func _pick_target(s: Soldier) -> int:
+	if s.no_target_t > 0.0:
+		return 0
 	var best := 0
 	var best_score := INF
 	for other: Soldier in soldiers.values():
@@ -2569,7 +2962,7 @@ func _look(s: Soldier) -> Array:
 		var friend: bool = mine != null and s.team == mine.team
 		var c := Color("#3f8ff0") if friend else Color("#e8493f")
 		return [c, c.lightened(0.35)]
-	if mode == Data.TEAM:
+	if mode == Data.TEAM or mode == Data.CTF:
 		var team := Color("#3f8ff0") if s.team == 0 else Color("#e8493f")
 		return [team, team.lightened(0.35)]
 	if not story.is_empty() and s.bot:
@@ -2593,6 +2986,59 @@ func _sprite(c: CanvasItem, tex: Texture2D, at: Vector2, rot := 0.0, k := 1.0) -
 func _draw_puff(c: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
 	c.draw_texture_rect(Art.puff(), Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, color)
 
+## An emote above the head: a speech bubble and a waving hand.
+func _draw_emote(c: CanvasItem, s: Soldier) -> void:
+	var e: Dictionary = {"text": "HAI!"}
+	for d: Dictionary in Data.EMOTES:
+		if d.id == s.emote:
+			e = d
+	var a := clampf(s.emote_t / 0.35, 0.0, 1.0)
+	var pop := clampf((2.6 - s.emote_t) / 0.18, 0.0, 1.0)
+	var at := s.pos + Vector2(0, -74.0 - (1.0 - pop) * 14.0)
+	var font := ThemeDB.fallback_font
+	c.draw_rect(Rect2(at + Vector2(-34, -30), Vector2(68, 30)), Color(1, 1, 1, 0.96 * a))
+	c.draw_rect(Rect2(at + Vector2(-34, -30), Vector2(68, 30)), Color(INK_COLOR, a), false, 2.0)
+	c.draw_colored_polygon(PackedVector2Array([at + Vector2(-7, 0), at + Vector2(7, 0), at + Vector2(0, 10)]), Color(1, 1, 1, 0.96 * a))
+	c.draw_string(font, at + Vector2(-34, -8), str(e.text), HORIZONTAL_ALIGNMENT_CENTER, 68, 20, Color(0.1, 0.1, 0.15, a))
+	var wrist := at + Vector2(50, -2)
+	var ang := sin(clock * 11.0) * 0.5
+	var skin := Color(0.95, 0.76, 0.55, a)
+	for i in range(4):
+		var d := Vector2.UP.rotated(ang + (i - 1.5) * 0.28) * 16.0
+		c.draw_line(wrist, wrist + d, Color(INK_COLOR, a), 6.0)
+		c.draw_line(wrist, wrist + d, skin, 3.8)
+	c.draw_line(wrist, wrist + Vector2.UP.rotated(ang - 1.0) * 10.0, Color(INK_COLOR, a), 6.0)
+	c.draw_line(wrist, wrist + Vector2.UP.rotated(ang - 1.0) * 10.0, skin, 3.8)
+	c.draw_circle(wrist, 8.0, Color(INK_COLOR, a))
+	c.draw_circle(wrist, 6.5, skin)
+
+## Capture the flag: bases with a light beam, flag poles and waving cloth (small and on the back when carried).
+func _draw_flags(c: CanvasItem, view: Rect2) -> void:
+	if flags.size() < 2:
+		return
+	for t in range(2):
+		var f: Dictionary = flags[t]
+		var team := Color("#3f8ff0") if t == 0 else Color("#e8493f")
+		var home: Vector2 = f.home
+		if view.grow(120.0).has_point(home): # the base: a glowing ring on the ground
+			c.draw_arc(home + Vector2(0, 30), 46.0, 0.0, TAU, 40, Color(team, 0.8), 3.0)
+			c.draw_circle(home + Vector2(0, 30), 40.0, Color(team, 0.18))
+		var carried: bool = f.carrier != 0
+		var p: Vector2 = f.pos
+		if not carried and view.grow(300.0).has_point(p):
+			c.draw_rect(Rect2(p.x - 6, p.y - 330, 12, 330), Color(team, 0.18))
+			c.draw_rect(Rect2(p.x - 2, p.y - 330, 4, 330), Color(team.lightened(0.4), 0.35))
+		var h := 40.0 if carried else 84.0
+		var base := p + Vector2(0, 30) if not carried else p + Vector2(-12, 14)
+		var top := base + Vector2(0, -h)
+		c.draw_line(base, top, INK_COLOR, 4.0)
+		c.draw_line(base, top, Color("#d8d8d8"), 2.0)
+		var w := 0.55 if carried else 1.0
+		var wave := sin(clock * 6.0 + t) * 4.0
+		var cloth := PackedVector2Array([top, top + Vector2(46.0 * w, 5.0 + wave), top + Vector2(40.0 * w, 20.0 * w + wave * 0.5), top + Vector2(0, 28.0 * w)])
+		c.draw_colored_polygon(cloth, team)
+		c.draw_polyline(PackedVector2Array([top, cloth[1], cloth[2], cloth[3], top]), INK_COLOR, 2.0)
+
 func _draw_actors() -> void:
 	if not running:
 		return
@@ -2605,6 +3051,11 @@ func _draw_actors() -> void:
 	var view := _view_rect()
 	var mine := me()
 	var near_pos: Vector2 = mine.pos if mine != null else camera.position
+	_draw_flags(c, view)
+	_draw_portals(c, view)
+	for s: Soldier in soldiers.values():
+		if s.emote_t > 0.0 and s.alive and not s.aboard and view.has_point(s.pos):
+			_draw_emote(c, s)
 	for p in pickups:
 		if p.timer > 0.0 or not view.has_point(p.pos):
 			continue

@@ -2,7 +2,7 @@ extends RefCounted
 ## Static game data: weapons, heroes, difficulty levels and maps.
 
 enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER, ARC, MINIGUN, SPAS, UZI, MP5, DEAGLE }
-enum { DEATHMATCH, TEAM, SURVIVAL, ROYALE }
+enum { DEATHMATCH, TEAM, SURVIVAL, ROYALE, CTF }
 enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH, SG }
 enum { FRAG, SMOKE, HOLE, SENSOR, WEB, SPIDER, ICE }
 
@@ -63,9 +63,16 @@ const CHUTES := [
 const SKINS := [
 	{"id": "winter_pistol", "weapon": 0, "name": "WINTERLAND PISTOL", "desc": "Frozen pistol from the Winter Land event", "rate": 1.2, "damage": 1.05, "reload": 0.95},
 ]
+# Emotes. Nobody owns one at the start: each is a reward (see the EVENTS screen).
+const EMOTES := [
+	{"id": "wave", "name": "WAVE", "text": "HAI!", "desc": "Wave hello above your head", "event": "wave"},
+]
+const WAVE_KILLS := 25 # Wave emote event: kills in SURVIVAL to play
 const WINTER_MATCHES := 5 # Winter Land event: battle royale matches on New York to play
 
-const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL", "BATTLE ROYALE"]
+const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL", "BATTLE ROYALE", "CAPTURE THE FLAG"]
+const CTF_CAPTURES := 3 # captures needed to win
+const CTF_RETURN := 18.0 # seconds before a dropped flag flies home by itself
 
 # Rish: for a few seconds half of every hit he takes heals him instead of hurting.
 const RISH_TIME := 3.0

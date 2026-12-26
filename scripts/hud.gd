@@ -40,6 +40,7 @@ static func default_layout(area: Vector2) -> Dictionary:
 	var h := area.y
 	return {
 		"scope": [Vector2(62, 258), 44.0],
+		"emote": [Vector2(62, 350), 40.0],
 		"punch": [Vector2(w * 0.64, h * 0.5), 54.0],
 		"grenade": [Vector2(w - 70, h - 300), 46.0],
 		"type": [Vector2(w - 56, h - 208), 32.0],
@@ -72,6 +73,8 @@ func _buttons() -> Dictionary:
 	var list := {"pause": [Vector2(size.x - 48, 44), 30.0]}
 	var s = game.me()
 	list["scope"] = all.scope
+	if s != null and s.alive and game.emote_id != "":
+		list["emote"] = all.emote
 	if s != null and s.alive:
 		list["punch"] = all.punch
 	if s != null and s.alive and s.aboard:
@@ -127,6 +130,7 @@ func _input(event: InputEvent) -> void:
 			KEY_F: _action("take")
 			KEY_V: _action("punch")
 			KEY_C: _action("scope")
+			KEY_B: _action("emote")
 			KEY_J: _action("jump")
 
 func _hit(p: Vector2) -> String:
@@ -184,6 +188,7 @@ func _action(key: String) -> void:
 		"jump": game.player_jump()
 		"punch": game.try_punch(s)
 		"scope": game.cycle_scope()
+		"emote": game.play_emote(s)
 
 ## mouse_aim is the world-space vector from the soldier to the cursor.
 func read_input(mouse_aim: Vector2) -> Dictionary:
@@ -296,11 +301,13 @@ func _draw() -> void:
 			head = "WAVE %d    ENEMIES %d    LIVES %d    KILLS %d" % [maxi(1, game.wave), game.enemies_left, maxi(0, game.lives), s.kills]
 	else:
 		var t := int(ceil(game.time_left))
-		var score := "BLUE %d  -  %d RED" % [game.team_score[0], game.team_score[1]] if game.mode == Data.TEAM else "KILLS %d    DEATHS %d" % [s.kills, s.deaths]
+		var score := "BLUE %d  -  %d RED" % [game.team_score[0], game.team_score[1]] if game.mode == Data.TEAM or game.mode == Data.CTF else "KILLS %d    DEATHS %d" % [s.kills, s.deaths]
 		head = "%d:%02d    %s" % [t / 60, t % 60, score]
 	var head_width := ThemeDB.fallback_font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 40
 	_panel(Rect2((w - head_width) * 0.5, 7, head_width, 32))
 	_text(Vector2(0, 30), head, 20, Color.WHITE, w, HORIZONTAL_ALIGNMENT_CENTER)
+	if game.mode == Data.CTF and game.flags.size() == 2:
+		_ctf_hud(s, w, h)
 	for i in range(game.feed.size()):
 		_text(Vector2(w - 430, 94 + i * 20), game.feed[i].text, 14, Color("#f2ead5"), 410, HORIZONTAL_ALIGNMENT_RIGHT)
 	if game.banner_time > 0.0:
@@ -324,7 +331,7 @@ func _draw() -> void:
 		var r: float = list[key][1]
 		var enabled: bool = not (key == "grenade" and s.nade_count(s.nade) <= 0) and not (key == "power" and s.power_cd > 0.0) and not (key == "punch" and s.punch_cd > 0.0)
 		var alpha := 1.0 if key == "pause" else button_alpha
-		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "power_label": game.power_label(s), "scope": game.scope, "take": _take_label()})
+		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "power_label": game.power_label(s), "scope": game.scope, "take": _take_label(), "emote_label": game.emote_label()})
 	if use_touch:
 		var all := _all_controls()
 		draw_stick(self, all.move[0], _move, Color("#bfe4ff"), "MOVE / UP = JET", button_alpha)
@@ -358,11 +365,11 @@ static func draw_button(c: CanvasItem, key: String, at: Vector2, r: float, alpha
 		else:
 			c.draw_texture_rect(Art.fist_icon(), Rect2(at - Vector2(r, r) * 0.66, Vector2(r, r) * 1.32), false, rim)
 		return
-	var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d"), "jump": Color("#ffd23f")}[key]
+	var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d"), "jump": Color("#ffd23f"), "emote": Color("#ffb3f0")}[key]
 	c.draw_circle(at, r, Color(0.06, 0.09, 0.13, 0.55 * alpha))
 	c.draw_circle(at, r * 0.82, Color(accent, (0.28 if enabled else 0.08) * alpha))
 	c.draw_arc(at, r, 0.0, TAU, 40, Color(accent, (0.9 if enabled else 0.3) * alpha), 4.0, true)
-	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": info.get("power_label", hero.ability), "take": info.get("take", "PICK UP"), "jump": "JUMP"}[key]
+	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": info.get("power_label", hero.ability), "take": info.get("take", "PICK UP"), "jump": "JUMP", "emote": info.get("emote_label", "EMOTE")}[key]
 	_label_on(c, at + Vector2(-r, 6), label, 15 if label.length() <= 9 else (11 if label.length() <= 12 else 9), Color(1, 1, 1, (1.0 if enabled else 0.4) * alpha), r * 2.0)
 
 static func draw_stick(c: CanvasItem, origin: Vector2, value: Vector2, color: Color, hint: String, alpha := 1.0) -> void:
@@ -435,3 +442,39 @@ func _take_label() -> String:
 	if i >= 0 and game.pickups[i].kind is int and game.pickups[i].kind in Data.DUALABLE:
 		return "DUAL"
 	return "PICK UP"
+
+
+## Capture the flag: the state of both flags, and arrows to flags that are off screen.
+func _ctf_hud(s: Variant, w: float, h: float) -> void:
+	var parts: Array[String] = []
+	for t in range(2):
+		var f: Dictionary = game.flags[t]
+		var state := "HOME" if f.at_home else ("TAKEN" if f.carrier != 0 else "DROPPED")
+		parts.append("%s FLAG: %s" % [["BLUE", "RED"][t], state])
+	_text(Vector2(0, 62), "     ".join(parts), 15, Color("#ffe9a8"), w, HORIZONTAL_ALIGNMENT_CENTER)
+	var foe: Dictionary = game.flags[1 - s.team]
+	var own: Dictionary = game.flags[s.team]
+	var carrying: bool = foe.carrier == s.id
+	if carrying:
+		_text(Vector2(0, 86), "YOU HAVE THE FLAG  •  RUN TO YOUR BASE" if own.at_home else "YOU HAVE THE FLAG  •  GET YOUR OWN FLAG BACK FIRST", 18, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
+	var spots: Array = []
+	if carrying:
+		spots.append([own.home if own.at_home else own.pos, Color("#3f8ff0") if s.team == 0 else Color("#e8493f")])
+	else:
+		spots.append([foe.pos, Color("#e8493f") if s.team == 0 else Color("#3f8ff0")])
+		if not own.at_home:
+			spots.append([own.pos, Color("#3f8ff0") if s.team == 0 else Color("#e8493f")])
+	var cam: Camera2D = game.camera
+	var zoom := cam.zoom.x
+	var view := Vector2(w, h)
+	var center := cam.get_screen_center_position()
+	for spot in spots:
+		var at: Vector2 = (spot[0] - center) * zoom + view * 0.5
+		if Rect2(Vector2.ZERO, view).grow(-30.0).has_point(at):
+			continue
+		var dir := (at - view * 0.5).normalized()
+		var edge := Vector2(clampf(at.x, 50.0, w - 50.0), clampf(at.y, 90.0, h - 50.0))
+		draw_circle(edge, 20.0, Color(spot[1], 0.85))
+		var tip := edge + dir * 14.0
+		draw_colored_polygon(PackedVector2Array([tip + dir * 12.0, tip + dir.orthogonal() * 8.0, tip - dir.orthogonal() * 8.0]), Color.WHITE)
+		_text(edge + Vector2(-20, 5), "F", 16, Color.WHITE, 40.0, HORIZONTAL_ALIGNMENT_CENTER)
