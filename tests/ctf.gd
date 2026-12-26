@@ -18,6 +18,12 @@ func _initialize() -> void:
 		var g = main.game
 		g.set_process(false)
 		check(g.flags.size() == 2 and g.flags[0].home.x != g.flags[1].home.x, "map %d has two flag bases" % m)
+		for t in range(2):
+			var ok := true
+			for sp: Vector2 in g._team_spawns(t):
+				if sp.distance_to(g.flags[t].home) >= sp.distance_to(g.flags[1 - t].home):
+					ok = false
+			check(ok and not g._team_spawns(t).is_empty(), "map %d team %d spawns only on its own flag side" % [m, t])
 		for i in 300: g._process(1.0 / 60.0)
 		check(not g.over, "map %d runs 5 s with bots" % m)
 	main.profile.map = 0

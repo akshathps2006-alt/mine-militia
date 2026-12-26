@@ -9,10 +9,11 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const LobbyAnim := preload("res://scripts/lobby_anim.gd")
 const Screens := preload("res://scripts/screens.gd")
+const Social := preload("res://scripts/social.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "6.5"
+const VERSION := "6.6"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -120,7 +121,7 @@ class Portrait extends Control:
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
 	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
-	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": ""}
+	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0}
 var game: Node2D
 var hud: Control
 var sfx: Node
@@ -182,6 +183,9 @@ func _ready() -> void:
 	if args.has("--server"):
 		_start_server(args)
 	else:
+		_invite_udp = PacketPeerUDP.new()
+		if _invite_udp.bind(Social.INVITE_PORT) != OK:
+			_invite_udp = null # another copy is already listening; invites just will not arrive
 		show_title()
 
 func _notification(what: int) -> void:
@@ -211,6 +215,11 @@ func _load_profile() -> void:
 	if profile.look.is_empty():
 		profile.look = {"hat": profile.helmet}
 	profile.look = Wardrobe.clean(profile.look)
+	# every player gets one permanent ID the first time the game runs
+	if Social.clean_pid(profile.pid) == "":
+		profile.pid = Social.new_pid()
+		_save_profile()
+	profile.friends = profile.friends.filter(func(f: Variant) -> bool: return f is Dictionary and Social.clean_pid(f.get("id", "")) != "" and f.has("name"))
 
 func _save_profile() -> void:
 	var cfg := ConfigFile.new()
@@ -530,6 +539,12 @@ func show_home() -> void:
 	_name_field(left, func(): pass)
 	var hero_info := _label(left, "%s: %s" % [Data.HEROES[profile.hero].ability, Data.HEROES[profile.hero].desc], 14, Color("#e8eefb"))
 	hero_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var social := _row(left)
+	var gap := Control.new() # keeps the buttons clear of the round side buttons
+	gap.custom_minimum_size = Vector2(76, 0)
+	social.add_child(gap)
+	_button(social, "PROFILE", Social.profile_screen.bind(self, show_home), 46, Color("#4cae6a"))
+	_button(social, "FRIENDS  %d" % profile.friends.size(), Social.friends_screen.bind(self, show_home), 46, Color("#4cae6a"))
 	var look := _row(left)
 	_button(look, "HERO: " + Data.HEROES[profile.hero].name, show_heroes.bind(show_home), 52, Data.HEROES[profile.hero].color)
 	_button(look, "AVATAR", Screens.wardrobe.bind(self, show_home), 52, Color("#b06ad9"))
@@ -1261,6 +1276,8 @@ func _on_match_ended(result: Dictionary) -> void:
 		_event_note = "WINTER LAND EVENT: %d / %d matches" % [profile.event_winter, Data.WINTER_MATCHES]
 		if profile.event_winter >= Data.WINTER_MATCHES:
 			_event_note += "  -  reward ready in EVENTS!"
+	profile.matches += 1
+	profile.kills += int(result.kills)
 	profile.xp += result.kills * 10
 	if result.mode == Data.ROYALE:
 		profile.xp += maxi(0, 31 - result.place) * 3
@@ -1368,6 +1385,7 @@ func show_lobby() -> void:
 	var last := _row(root)
 	if hosting:
 		_button(last, "START MATCH", start_online_match, 60, Color("#c79a3c"))
+	_button(last, "FRIENDS / INVITE", Social.friends_screen.bind(self, show_lobby), 60, Color("#4cae6a"))
 	_button(last, "LEAVE ROOM", _leave_network.bind("Left the room."), 60, Color("#a8484a"))
 	_refresh_roster()
 
@@ -1389,7 +1407,18 @@ func _refresh_roster() -> void:
 		for id in members:
 			var info: Dictionary = lobby[id]
 			var tags := (" (host)" if id == 1 else "") + (" (you)" if id == my_id else "")
-			_label(col, "%s%s  [%s]  -  %s" % [info.name, tags, Data.HEROES[info.hero].name, "READY" if info.ready else "waiting"], 17, Color("#74e3a3") if info.ready else Color("#d8b169"))
+			var pid := str(info.get("pid", ""))
+			Social.note_seen(self, pid, info.name)
+			var line := _row(col)
+			var txt := _label(line, "%s%s  [%s]  -  %s%s" % [info.name, tags, Data.HEROES[info.hero].name, "READY" if info.ready else "waiting", "  ★" if Social.is_friend(self, pid) else ""], 17, Color("#74e3a3") if info.ready else Color("#d8b169"), false)
+			txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if pid != "" and pid != profile.pid and not Social.is_friend(self, pid):
+				var add := _button(line, "+ FRIEND", func(): pass, 34, Color("#4cae6a"))
+				add.size_flags_horizontal = Control.SIZE_SHRINK_END
+				add.pressed.connect(func():
+					Social.add_friend(self, pid, info.name)
+					_refresh_roster()
+				)
 
 func _set_status(text: String) -> void:
 	status = text
@@ -1414,7 +1443,7 @@ func _clean_skins(raw: Variant) -> Dictionary:
 	return out
 
 func _my_info() -> Dictionary:
-	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look, "skins": _my_skins()}
+	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look, "skins": _my_skins(), "pid": profile.pid}
 
 func local_addresses() -> String:
 	var found: Array = Array(IP.get_local_addresses()).filter(func(a: String): return a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."))
@@ -1506,6 +1535,7 @@ func net_hello(info: Dictionary, version: String) -> void:
 		"hero": clampi(int(info.get("hero", 0)), 0, Data.HEROES.size() - 1),
 		"look": Wardrobe.clean(info.get("look")),
 		"skins": _clean_skins(info.get("skins")),
+		"pid": Social.clean_pid(info.get("pid", "")),
 	}
 	_push_lobby()
 
@@ -1759,10 +1789,16 @@ func _mm_join() -> void:
 	_roster_box = null
 	_set_status("Joining the match...")
 
+var _invite_udp: PacketPeerUDP
+
 func _process(delta: float) -> void:
 	if server_mode:
 		_server_tick(delta)
 		return
+	if _invite_udp != null and not game.running:
+		var inv := Social.read_invite(self, _invite_udp)
+		if not inv.is_empty():
+			Social.show_invite(self, inv)
 	var st := str(_mm.get("state", ""))
 	if st == "searching" or st == "queueing" and _mm.get("ticket", "") != "":
 		_mm.left = maxf(0.0, float(_mm.get("left", 0)) - delta)

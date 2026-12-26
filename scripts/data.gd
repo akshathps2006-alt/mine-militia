@@ -1,7 +1,7 @@
 extends RefCounted
 ## Static game data: weapons, heroes, difficulty levels and maps.
 
-enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER, ARC, MINIGUN, SPAS, UZI, MP5, DEAGLE }
+enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER, ARC, MINIGUN, SPAS, UZI, MP5, DEAGLE, AK47, P90, MP40 }
 enum { DEATHMATCH, TEAM, SURVIVAL, ROYALE, CTF }
 enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH, SG }
 enum { FRAG, SMOKE, HOLE, SENSOR, WEB, SPIDER, ICE }
@@ -46,7 +46,7 @@ const PUNCH_DELAY := 0.55
 const PUNCH_TIME := 0.22
 const REVEAL_TIME := 1.0 # how long attacking gives away your hiding place
 # Highest scope step for each weapon (pistol, assault, shotgun, sniper, rocket).
-const SCOPE_MAX := [3, 4, 4, 7, 6, 7, 4, 5, 3, 3, 3, 2, 3, 3]
+const SCOPE_MAX := [3, 4, 4, 7, 6, 7, 4, 5, 3, 3, 3, 2, 3, 3, 4, 3, 3]
 
 # Vault: lobby music and parachutes the player can pick from.
 const LOBBY_TRACKS := [
@@ -146,6 +146,12 @@ const WEAPONS := [
 	{"name": "UZI", "damage": 8.0, "delay": 0.065, "speed": 1250.0, "mag": 25, "reload": 1.1, "spread": 0.09, "pellets": 1, "len": 18.0, "color": Color("#ffe39a")},
 	{"name": "MP5", "damage": 10.0, "delay": 0.085, "speed": 1300.0, "mag": 30, "reload": 1.3, "spread": 0.05, "pellets": 1, "len": 24.0, "color": Color("#ffd9a0")},
 	{"name": "DESERT EAGLE", "damage": 38.0, "delay": 0.5, "speed": 1500.0, "mag": 7, "reload": 1.6, "spread": 0.01, "pellets": 1, "len": 22.0, "color": Color("#fff0b0")},
+	# AK-47: heavy hitting assault rifle with a big kick
+	{"name": "AK-47", "damage": 14.0, "delay": 0.105, "speed": 1350.0, "mag": 30, "reload": 1.9, "spread": 0.065, "pellets": 1, "len": 32.0, "color": Color("#ffb347"), "kick": 3.5},
+	# P90: tiny bullets, huge magazine, very fast
+	{"name": "P90", "damage": 6.5, "delay": 0.052, "speed": 1300.0, "mag": 50, "reload": 1.8, "spread": 0.07, "pellets": 1, "len": 22.0, "color": Color("#bfe9ff"), "kick": 1.2},
+	# MP40: old-school steady submachine gun
+	{"name": "MP40", "damage": 9.0, "delay": 0.088, "speed": 1250.0, "mag": 32, "reload": 1.5, "spread": 0.06, "pellets": 1, "len": 26.0, "color": Color("#ffd27a"), "kick": 2.0},
 ]
 
 ## Guns you can hold two of (a second copy goes in the other hand).
@@ -175,7 +181,7 @@ const DIFFICULTY := [
 ]
 
 # Weapon names as written in downloadable map packs.
-const WEAPON_KEYS := {"PISTOL": PISTOL, "ASSAULT": ASSAULT, "SHOTGUN": SHOTGUN, "SNIPER": SNIPER, "ROCKET": ROCKET, "AWM": AWM, "FLAMER": FLAMER, "LASER": LASER, "ARC": ARC, "MINIGUN": MINIGUN, "SPAS": SPAS, "UZI": UZI, "MP5": MP5, "DEAGLE": DEAGLE}
+const WEAPON_KEYS := {"PISTOL": PISTOL, "ASSAULT": ASSAULT, "SHOTGUN": SHOTGUN, "SNIPER": SNIPER, "ROCKET": ROCKET, "AWM": AWM, "FLAMER": FLAMER, "LASER": LASER, "ARC": ARC, "MINIGUN": MINIGUN, "SPAS": SPAS, "UZI": UZI, "MP5": MP5, "DEAGLE": DEAGLE, "AK47": AK47, "P90": P90, "MP40": MP40}
 
 const BOT_NAMES := ["Rusty", "Boomer", "Hawk", "Pepper", "Tank", "Ziggy", "Maverick", "Biscuit", "Nova", "Grit"]
 

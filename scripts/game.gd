@@ -53,7 +53,7 @@ class Soldier:
 	var jetting := false
 	var slots: Array[int] = [1, 0]
 	var slot := 0
-	var mags: Array[int] = [12, 30, 6, 5, 2, 5, 140, 160, 8, 150, 8, 25, 30, 7]
+	var mags: Array[int] = [12, 30, 6, 5, 2, 5, 140, 160, 8, 150, 8, 25, 30, 7, 30, 50, 32]
 	var grenades := 3
 	var smokes := 0
 	var holes := 0
@@ -864,7 +864,7 @@ func try_fire(s: Soldier) -> void:
 	var seed_value := randi()
 	_spawn_shot(s.id, origin, s.aim, w, seed_value)
 	if s.id == my_id:
-		shake = maxf(shake, 6.0 if w in [Data.SHOTGUN, Data.SNIPER, Data.ROCKET, Data.AWM, Data.SPAS, Data.DEAGLE] else (0.0 if Data.WEAPONS[w].has("stream") else 2.0))
+		shake = maxf(shake, 6.0 if w in [Data.SHOTGUN, Data.SNIPER, Data.ROCKET, Data.AWM, Data.SPAS, Data.DEAGLE] else (0.0 if Data.WEAPONS[w].has("stream") else float(Data.WEAPONS[w].get("kick", 2.0))))
 	if online:
 		if multiplayer.is_server():
 			net_shot.rpc(s.id, origin, s.aim, w, seed_value)
@@ -891,7 +891,7 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 		if twin: # the second pistol fires beside the first
 			var d2 := dir.rotated(rng.randf_range(-data.spread, data.spread))
 			bullets.append({"pos": origin + d2 * 14.0 + dir.orthogonal() * 9.0, "vel": d2 * data.speed, "owner": owner_id, "weapon": w, "life": 1.6})
-	_fx("flash", muzzle, dir, 0.08, data.color, 19.0 if w in [Data.PISTOL, Data.ASSAULT, Data.UZI, Data.MP5] else 30.0)
+	_fx("flash", muzzle, dir, 0.08, data.color, (26.0 if w == Data.AK47 else 19.0) if w in [Data.PISTOL, Data.ASSAULT, Data.UZI, Data.MP5, Data.AK47, Data.P90, Data.MP40] else 30.0)
 	_fx("smoke", muzzle, dir * 60.0, 0.3, Color(0.9, 0.9, 0.9, 0.35), 6.0)
 	if w != Data.ROCKET and w != Data.ARC:
 		_fx("casing", origin + dir * 8.0, Vector2(-signf(dir.x) * randf_range(60, 130), randf_range(-220, -140)), 0.8, Color("#e8b84a"), 3.0)
@@ -2325,8 +2325,13 @@ func _team_spawns(team: int) -> Array:
 	if flags.size() < 2:
 		return all
 	var home: Vector2 = flags[team].home
-	all.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_to(home) < b.distance_to(home))
-	return all.slice(0, maxi(2, (all.size() + 1) / 2))
+	var enemy_home: Vector2 = flags[1 - team].home
+	# only spawn points that are on your own flag's side of the map
+	var mine: Array = all.filter(func(p: Vector2) -> bool: return p.distance_to(home) < p.distance_to(enemy_home))
+	if mine.is_empty():
+		all.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_to(home) < b.distance_to(home))
+		return all.slice(0, 1)
+	return mine
 
 func _setup_flags() -> void:
 	flags = []
@@ -3419,7 +3424,7 @@ func _draw_glow() -> void:
 
 # ---------------------------------------------------------------- battle royale
 
-const LOOT_TABLE := [[Data.PISTOL, 8], [Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], [Data.ARC, 3], [Data.MINIGUN, 2], [Data.SPAS, 6], [Data.UZI, 8], [Data.MP5, 8], [Data.DEAGLE, 6], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
+const LOOT_TABLE := [[Data.PISTOL, 8], [Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], [Data.ARC, 3], [Data.MINIGUN, 2], [Data.SPAS, 6], [Data.UZI, 8], [Data.MP5, 8], [Data.DEAGLE, 6], [Data.AK47, 6], [Data.P90, 5], [Data.MP40, 6], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
 
 ## The plane crosses any map in the same 28 seconds, so a bigger map means a faster plane.
 func plane_speed() -> float:

@@ -46,6 +46,11 @@ func _ready() -> void:
 	}
 	for key in specs:
 		_streams[key] = _make(specs[key])
+	# the three real-gun sounds: crack + body thump + room echo, each with its own character
+	# [length, crack Hz (noise brightness), body start Hz, body end Hz, body length, ring Hz, ring amount, echo delay, echo level, volume]
+	_streams["shot14"] = _make_gun([0.42, 0.9, 150.0, 48.0, 0.10, 0.0, 0.0, 0.11, 0.38, 0.85]) # AK-47: deep, heavy bark with a tail
+	_streams["shot15"] = _make_gun([0.20, 1.0, 420.0, 170.0, 0.035, 0.0, 0.0, 0.05, 0.22, 0.5]) # P90: light, sharp, very quick "pap"
+	_streams["shot16"] = _make_gun([0.30, 0.7, 230.0, 85.0, 0.07, 2300.0, 0.35, 0.08, 0.3, 0.65]) # MP40: mid clatter with a metallic ring
 
 func _make(s: Array) -> AudioStreamWAV:
 	var count := int(float(s[0]) * RATE)
@@ -59,6 +64,41 @@ func _make(s: Array) -> AudioStreamWAV:
 		noise = lerpf(noise, randf_range(-1.0, 1.0), 0.55)
 		var tone := 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
 		var v := lerpf(tone * 0.6, noise, float(s[3])) * pow(1.0 - t, 2.0) * float(s[4])
+		bytes.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.data = bytes
+	return wav
+
+func _make_gun(s: Array) -> AudioStreamWAV:
+	var count := int(float(s[0]) * RATE)
+	var dry := PackedFloat32Array()
+	dry.resize(count)
+	var noise := 0.0
+	var bp := 0.0
+	var ring_phase := 0.0
+	for i in range(count):
+		var t := float(i) / RATE
+		noise = lerpf(noise, randf_range(-1.0, 1.0), float(s[1]) * 0.8 + 0.15)
+		var crack: float = noise * exp(-t * 260.0) * 1.2
+		var body_t: float = clampf(t / float(s[4]), 0.0, 1.0)
+		bp += lerpf(float(s[2]), float(s[3]), body_t) / RATE
+		var body: float = sin(bp * TAU) * exp(-t * (6.0 / float(s[4]))) * 0.9
+		ring_phase += float(s[5]) / RATE
+		var ring: float = sin(ring_phase * TAU) * exp(-t * 55.0) * float(s[6])
+		var hiss: float = randf_range(-1.0, 1.0) * exp(-t * 22.0) * 0.18
+		dry[i] = crack + body + ring + hiss
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var delay := int(float(s[7]) * RATE)
+	for i in range(count):
+		var v: float = dry[i]
+		if i >= delay:
+			v += dry[i - delay] * float(s[8])
+		if i >= delay * 2:
+			v += dry[i - delay * 2] * float(s[8]) * 0.5
+		v = tanh(v * 1.6) * float(s[9]) # soft clip = that crunchy gunshot punch
 		bytes.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000.0))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
