@@ -10,10 +10,11 @@ const Wardrobe := preload("res://scripts/wardrobe.gd")
 const LobbyAnim := preload("res://scripts/lobby_anim.gd")
 const Screens := preload("res://scripts/screens.gd")
 const Social := preload("res://scripts/social.gd")
+const Store := preload("res://scripts/store.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "6.6"
+const VERSION := "6.7"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -121,7 +122,7 @@ class Portrait extends Control:
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
 	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
-	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0}
+	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "crate_month": "", "crates_bought": 0}
 var game: Node2D
 var hud: Control
 var sfx: Node
@@ -219,6 +220,16 @@ func _load_profile() -> void:
 	if Social.clean_pid(profile.pid) == "":
 		profile.pid = Social.new_pid()
 		_save_profile()
+	# the old XP counter becomes the first rank XP, once
+	if not profile.rank_migrated:
+		profile.rank_migrated = true
+		profile.rxp = int(profile.xp) / 5
+		_save_profile()
+	for base_chute in [0, 1, 2]:
+		if not profile.owned_chutes.has(base_chute):
+			profile.owned_chutes.append(base_chute)
+	if not profile.owned_chutes.has(profile.chute):
+		profile.chute = 0
 	profile.friends = profile.friends.filter(func(f: Variant) -> bool: return f is Dictionary and Social.clean_pid(f.get("id", "")) != "" and f.has("name"))
 
 func _save_profile() -> void:
@@ -560,6 +571,7 @@ func show_home() -> void:
 	_cycle(opts, "MAP", "map", _map_names())
 	var opts2 := _row(right)
 	_cycle(opts2, "BOTS", "difficulty", Data.DIFFICULTY.map(func(d): return d.name))
+	_button(opts2, "STORE", Store.screen.bind(self, show_home), 0, Color("#ffd23f"))
 	_button(opts2, "VAULT", Screens.vault.bind(self, show_home), 0, Color("#d9a441"))
 	_button(opts2, "SETTINGS", Screens.settings.bind(self, show_home))
 	_weapons_button()
@@ -1034,7 +1046,7 @@ func show_weapons(back: Callable) -> void:
 	grid.add_theme_constant_override("v_separation", 12)
 	scroll.add_child(grid)
 	for k: Dictionary in Data.SKINS: # claimed skins come first
-		if not profile.owned_skins.has(k.id):
+		if not profile.owned_skins.has(k.id) or k.weapon < 0:
 			continue
 		var equipped: bool = profile.equipped_skins.get(str(k.weapon), "") == k.id
 		var kcard := PanelContainer.new()
@@ -1045,7 +1057,7 @@ func show_weapons(back: Callable) -> void:
 		krow.add_theme_constant_override("separation", 12)
 		kcard.add_child(krow)
 		var kpic := TextureRect.new()
-		kpic.texture = Art.skin_big()
+		kpic.texture = Art.skin_big(k.weapon)
 		kpic.custom_minimum_size = Vector2(130, 70)
 		kpic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		kpic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1124,7 +1136,7 @@ func show_skin(skin: Dictionary, back: Callable) -> void:
 	var body := _row(root)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var stage := SkinStage.new()
-	stage.texture = Art.skin_big()
+	stage.texture = Art.skin_big(skin.weapon)
 	stage.custom_minimum_size = Vector2(420, 220)
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1276,6 +1288,7 @@ func _on_match_ended(result: Dictionary) -> void:
 		_event_note = "WINTER LAND EVENT: %d / %d matches" % [profile.event_winter, Data.WINTER_MATCHES]
 		if profile.event_winter >= Data.WINTER_MATCHES:
 			_event_note += "  -  reward ready in EVENTS!"
+	_award(result)
 	profile.matches += 1
 	profile.kills += int(result.kills)
 	profile.xp += result.kills * 10
@@ -1294,6 +1307,33 @@ func _on_match_ended(result: Dictionary) -> void:
 			return
 	_results_screen(result)
 
+var _award_note := ""
+
+## Coins and rank XP for a finished match.
+func _award(result: Dictionary) -> void:
+	var coins := Data.COINS_GAME
+	var title := str(result.title)
+	var won: bool = title.contains("CHAMPION") or result.get("story_win", false)
+	if title.ends_with("WINS"):
+		if result.mode == Data.TEAM or result.mode == Data.CTF:
+			won = title.begins_with("BLUE")
+		else:
+			won = title.begins_with(profile.name.to_upper())
+	if result.mode == Data.ROYALE and title.contains("CHAMPION"):
+		coins = Data.COINS_BR_WIN
+	var xp := 20 + 8 * int(result.kills) + (40 if won else 0)
+	if result.mode == Data.ROYALE:
+		xp += maxi(0, 31 - int(result.place)) * 2
+	if result.mode == Data.SURVIVAL:
+		xp += int(result.wave) * 10
+	var before := Data.rank_of(int(profile.rxp))
+	profile.coins += coins
+	profile.rxp += xp
+	var after := Data.rank_of(int(profile.rxp))
+	_award_note = "+%d COINS   •   +%d RANK XP" % [coins, xp]
+	if after > before:
+		_award_note += "\nPROMOTED TO %s!" % Data.RANKS[after].name
+
 func _results_screen(result: Dictionary) -> void:
 	var root := _new_screen("results", true)
 	root.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1309,6 +1349,8 @@ func _results_screen(result: Dictionary) -> void:
 		_label(root, "BLUE %d  -  %d RED" % [result.teams[0], result.teams[1]], 22)
 	if _event_note != "":
 		_label(root, _event_note, 18, Color("#9fe0ff"))
+	if _award_note != "":
+		_label(root, _award_note, 18, Color("#ffd23f"))
 	for r in result.rows:
 		if result.mode == Data.ROYALE:
 			_label(root, "#%d   %s     %d kills" % [r.place, r.name, r.kills], 18, Color("#8fe0ff") if r.me else Color("#dbe3ee"))
@@ -1368,8 +1410,28 @@ func show_lobby() -> void:
 	_button(me_row, "AVATAR", Screens.wardrobe.bind(self, back), 50, Color("#b06ad9"))
 	_button(me_row, "VAULT", Screens.vault.bind(self, back), 50, Color("#d9a441"))
 	_button(me_row, "SETTINGS", Screens.settings.bind(self, show_lobby), 50)
-	_roster_box = _row(root)
-	_roster_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var middle := _row(root)
+	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_roster_box = _row(middle)
+	_roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_roster_box.size_flags_stretch_ratio = 2.0
+	var fpanel := PanelContainer.new()
+	fpanel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fpanel.add_theme_stylebox_override("panel", _style(Color("#0f1a2c"), Color("#2c456b")))
+	middle.add_child(fpanel)
+	var fcol := VBoxContainer.new()
+	fpanel.add_child(fcol)
+	_label(fcol, "FRIENDS", 18, Color("#ffd23f"))
+	_friend_note = _label(fcol, "", 12, Color("#9fd0ff"))
+	var fscroll := ScrollContainer.new()
+	fscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	fcol.add_child(fscroll)
+	_friend_box = VBoxContainer.new()
+	_friend_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_friend_box.add_theme_constant_override("separation", 6)
+	fscroll.add_child(_friend_box)
+	_scroll_friendly(_friend_box)
 	var controls := _row(root)
 	_button(controls, "READY / NOT READY", func(): _change_me("ready"))
 	_button(controls, "SWITCH TEAM", func(): _change_me("team"))
@@ -1389,9 +1451,14 @@ func show_lobby() -> void:
 	_button(last, "LEAVE ROOM", _leave_network.bind("Left the room."), 60, Color("#a8484a"))
 	_refresh_roster()
 
+var _friend_box: VBoxContainer
+var _friend_note: Label
+
 func _refresh_roster() -> void:
 	if _roster_box == null or not is_instance_valid(_roster_box):
 		return
+	if _friend_box != null and is_instance_valid(_friend_box):
+		Social.fill_friends(self, _friend_box, _friend_note, show_lobby, true)
 	for child in _roster_box.get_children():
 		_roster_box.remove_child(child)
 		child.queue_free()
@@ -1408,10 +1475,12 @@ func _refresh_roster() -> void:
 			var info: Dictionary = lobby[id]
 			var tags := (" (host)" if id == 1 else "") + (" (you)" if id == my_id else "")
 			var pid := str(info.get("pid", ""))
-			Social.note_seen(self, pid, info.name)
+			Social.note_seen(self, pid, info.name, {"rxp": info.get("rxp", 0), "hero": info.hero, "look": info.look})
 			var line := _row(col)
 			var txt := _label(line, "%s%s  [%s]  -  %s%s" % [info.name, tags, Data.HEROES[info.hero].name, "READY" if info.ready else "waiting", "  ★" if Social.is_friend(self, pid) else ""], 17, Color("#74e3a3") if info.ready else Color("#d8b169"), false)
 			txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var view := _button(line, "VIEW", Social.inspect_screen.bind(self, {"name": info.name, "pid": pid, "rxp": info.get("rxp", 0), "hero": info.hero, "look": info.look}, show_lobby), 34, Color("#3a5172"))
+			view.size_flags_horizontal = Control.SIZE_SHRINK_END
 			if pid != "" and pid != profile.pid and not Social.is_friend(self, pid):
 				var add := _button(line, "+ FRIEND", func(): pass, 34, Color("#4cae6a"))
 				add.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -1443,7 +1512,7 @@ func _clean_skins(raw: Variant) -> Dictionary:
 	return out
 
 func _my_info() -> Dictionary:
-	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look, "skins": _my_skins(), "pid": profile.pid}
+	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look, "skins": _my_skins(), "pid": profile.pid, "rxp": int(profile.rxp)}
 
 func local_addresses() -> String:
 	var found: Array = Array(IP.get_local_addresses()).filter(func(a: String): return a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."))
@@ -1536,6 +1605,7 @@ func net_hello(info: Dictionary, version: String) -> void:
 		"look": Wardrobe.clean(info.get("look")),
 		"skins": _clean_skins(info.get("skins")),
 		"pid": Social.clean_pid(info.get("pid", "")),
+		"rxp": clampi(int(info.get("rxp", 0)), 0, 200000),
 	}
 	_push_lobby()
 

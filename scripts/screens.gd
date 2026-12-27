@@ -154,21 +154,25 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 		app._label(list, "BATTLE ROYALE PARACHUTE", 15, Color("#e8eefb"))
 		for i in range(Data.CHUTES.size()):
 			var chosen: bool = profile.chute == i
+			var have: bool = profile.owned_chutes.has(i)
 			var row := app._row(list) as HBoxContainer
 			var preview := ChutePreview.new()
 			preview.custom_minimum_size = Vector2(130, 130)
 			preview.tint = Data.HEROES[profile.hero].color
 			preview.style = i
 			row.add_child(preview)
-			var card: Button = app._button(row, "%s%s\n%s" % [Data.CHUTES[i].name, "   [IN USE]" if chosen else "", Data.CHUTES[i].desc], func():
+			var card: Button = app._button(row, "%s%s\n%s" % [Data.CHUTES[i].name, "   [IN USE]" if chosen else "", Data.CHUTES[i].desc if have else "LOCKED  -  %d coins in the STORE" % Data.CHUTES[i].price], func():
+				if not have:
+					app.Store.screen.call(app, vault.bind(app, back, 1), 2)
+					return
 				profile.chute = i
 				app._save_profile()
 				app.apply_settings()
 				vault(app, back, 1)
-			, 0, Color("#4cae6a") if chosen else Color("#3a5172"))
+			, 0, Color("#4cae6a") if chosen else (Color("#3a5172") if have else Color("#2a3140")))
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.custom_minimum_size = Vector2(0, 130)
-		app._label(list, "More parachutes will be added here later.", 13)
+		app._label(list, "Buy more parachutes in the STORE.", 13)
 	app._scroll_friendly(list)
 	app._button(root, "BACK", back, 56)
 	app.back_action = back

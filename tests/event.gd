@@ -9,7 +9,7 @@ func _initialize() -> void:
 	var main = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
-	check(Data.CHUTES.size() == 3, "three parachutes")
+	check(Data.CHUTES.size() == 8 and Data.CHUTES.slice(0, 3).all(func(c): return c.price == 0), "three free and five paid parachutes")
 	main.profile.event_winter = 0
 	main.profile.event_winter_claimed = false
 	main.profile.owned_skins = []

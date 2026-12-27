@@ -84,6 +84,10 @@ class Soldier:
 	var deaths := 0
 	var life := 0
 	var punch_cd := 0.0
+	var melee := 0 # 0 fists, otherwise an index into Data.MELEE
+	var streak := 0 # kills since the last death
+	var multi := 0 # kills inside the current multi-kill window
+	var multi_t := 0.0
 	var punch := 0.0 # swing animation
 	var punch_dir := Vector2.RIGHT
 	var in_bush := false
@@ -353,6 +357,10 @@ func start(cfg: Dictionary) -> void:
 	for p in map.pickups:
 		var special: bool = p.kind is String and p.kind == "special"
 		pickups.append({"pos": p.pos, "kind": "smoke" if special else p.kind, "timer": 6.0 if special else 0.0, "special": special})
+	if not map.get("royale", false) and map.pickups.size() >= 3:
+		var spots: Array = map.pickups.filter(func(p: Dictionary) -> bool: return p.kind is int)
+		for n in range(mini(3, spots.size())):
+			pickups.append({"pos": spots[(n * 2 + 1) % spots.size()].pos + Vector2(34, 0), "kind": ["bat", "sword", "katana"][n], "timer": 0.0, "special": false})
 	var index := 0
 	for entry in cfg.roster:
 		var s := _add_soldier(entry)
@@ -518,6 +526,7 @@ func _tick_timers(s: Soldier, delta: float) -> void:
 	s.since_hit += delta
 	s.emote_t = maxf(0.0, s.emote_t - delta)
 	s.punch_cd = maxf(0.0, s.punch_cd - delta)
+	s.multi_t = maxf(0.0, s.multi_t - delta)
 	s.punch = maxf(0.0, s.punch - delta)
 	s.reveal = maxf(0.0, s.reveal - delta)
 	s.web = maxf(0.0, s.web - delta)
@@ -966,13 +975,29 @@ func _burn_along(a: Vector2, b: Vector2) -> void:
 			if Geometry2D.get_closest_point_to_segment(spot, a, b).distance_to(spot) < 34.0:
 				_burn_bush(i)
 
+## Every kind of gun has its own reload sound.
+func reload_key(w: int) -> String:
+	if w in [Data.PISTOL, Data.DEAGLE, Data.UZI]:
+		return "reload_pistol"
+	if w in [Data.SHOTGUN, Data.SPAS]:
+		return "reload_pump"
+	if w in [Data.SNIPER, Data.AWM]:
+		return "reload_bolt"
+	if w in [Data.ROCKET, Data.MINIGUN, Data.FLAMER, Data.LASER, Data.ARC]:
+		return "reload_heavy"
+	if w == Data.AK47:
+		return "reload_ak"
+	if w == Data.MP40:
+		return "reload_mp40"
+	return "reload_rifle"
+
 func start_reload(s: Soldier) -> void:
 	var w := s.weapon()
 	if s.reload > 0.0 or s.mags[w] >= mag_max(s, w):
 		return
 	s.reload = Data.WEAPONS[w].reload * float(skin_of(s, w).get("reload", 1.0))
 	if s.id == my_id:
-		_sound("reload", s.pos)
+		_sound(reload_key(w), s.pos)
 
 func swap_weapon(s: Soldier) -> void:
 	s.slot = 1 - s.slot
@@ -1046,24 +1071,26 @@ func punch_target(s: Soldier, reach := Data.PUNCH_RANGE) -> Soldier:
 func try_punch(s: Soldier) -> void:
 	if s == null or not s.alive or over or s.punch_cd > 0.0 or s.flame > 0.0:
 		return
-	var target := punch_target(s)
+	var target := punch_target(s, Data.MELEE[s.melee].reach)
 	var dir: Vector2 = (target.pos - s.pos).normalized() if target != null and target.pos != s.pos else s.aim
 	_swing(s, dir)
 	if is_authority():
-		_resolve_punch(s, dir, Data.PUNCH_RANGE)
+		_resolve_punch(s, dir, Data.MELEE[s.melee].reach)
 		if online:
 			net_punched.rpc(s.id, dir)
 	else:
 		net_punch.rpc_id(1, dir)
 
 func _swing(s: Soldier, dir: Vector2) -> void:
-	s.punch_cd = Data.PUNCH_DELAY
+	s.punch_cd = Data.MELEE[s.melee].delay
 	s.punch = Data.PUNCH_TIME
 	s.punch_dir = dir
 	s.grass = 0.0
 	s.reveal = Data.REVEAL_TIME
 	s.protect = 0.0
 	_sound("swing", s.pos)
+	if s.melee > 0:
+		_fx("ring", s.pos + dir * 40.0, Vector2.ZERO, 0.18, Color(1, 1, 1, 0.6), 34.0)
 
 ## Host only: the fist lands on the closest enemy in front of the puncher.
 func _resolve_punch(s: Soldier, dir: Vector2, reach: float) -> void:
@@ -1078,7 +1105,7 @@ func _resolve_punch(s: Soldier, dir: Vector2, reach: float) -> void:
 			best_dist = to.length()
 	if best == null:
 		return
-	var damage := Data.PUNCH_DAMAGE
+	var damage: float = Data.MELEE[s.melee].damage
 	if s.bot:
 		damage *= _diff(s).damage_scale
 	var at: Vector2 = best.pos + Vector2(0, -8)
@@ -1086,7 +1113,7 @@ func _resolve_punch(s: Soldier, dir: Vector2, reach: float) -> void:
 	_sound("punch", at)
 	if online:
 		net_smack.rpc(at)
-	damage_soldier(best, damage, s.id, "PUNCH")
+	damage_soldier(best, damage, s.id, "PUNCH" if s.melee == 0 else str(Data.MELEE[s.melee].name))
 
 @rpc("any_peer", "call_remote", "reliable")
 func net_punch(dir: Vector2) -> void:
@@ -1095,7 +1122,7 @@ func net_punch(dir: Vector2) -> void:
 		return
 	dir = dir.normalized()
 	_swing(s, dir)
-	_resolve_punch(s, dir, Data.PUNCH_RANGE + 40.0) # allow for network delay
+	_resolve_punch(s, dir, float(Data.MELEE[s.melee].reach) + 40.0) # allow for network delay
 	for peer in multiplayer.get_peers():
 		if peer != s.id:
 			net_punched.rpc_id(peer, s.id, dir)
@@ -1571,13 +1598,14 @@ func _build_wall(s: Soldier) -> void:
 		if rect.intersects(r):
 			return
 	_wall_count += 1
+	var flame: bool = not s.bot and s.skins.get("-1", "") == "flame_wall"
 	if online:
-		net_wall.rpc(_wall_count, rect)
-	net_wall(_wall_count, rect)
+		net_wall.rpc(_wall_count, rect, flame)
+	net_wall(_wall_count, rect, flame)
 
 @rpc("authority", "call_remote", "reliable")
-func net_wall(id: int, rect: Rect2) -> void:
-	walls.append({"id": id, "rect": rect, "hp": Data.WALL_HP, "life": Data.WALL_LIFE})
+func net_wall(id: int, rect: Rect2, flame := false) -> void:
+	walls.append({"id": id, "rect": rect, "hp": Data.WALL_HP, "life": Data.WALL_LIFE, "flame": flame})
 	solids.append(rect)
 	_fx("ring", rect.get_center(), Vector2.ZERO, 0.35, Color("#bdeaff"), 70.0)
 	for i in range(8):
@@ -1726,8 +1754,13 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 		if s.id == my_id:
 			_say("ELIMINATED  •  #%d  •  SPECTATING" % s.place, 4.0)
 	var killer: Soldier = soldiers.get(attacker_id)
+	s.streak = 0
+	s.multi = 0
+	if s.id == my_id and killer != null and killer != s and not royale:
+		_say("KILLED BY %s  [%s]" % [killer.name.to_upper(), label], 3.0)
 	if killer != null and killer != s:
 		killer.kills += 1
+		_kill_call(killer)
 		if mode == Data.TEAM:
 			team_score[killer.team] += 1
 		_feed_line("%s  [%s]  %s" % [killer.name, label, s.name])
@@ -1915,6 +1948,7 @@ func net_spawn(id: int, at: Vector2, life: int) -> void:
 	s.smokes = 0
 	s.holes = 0
 	s.extras = [0, 0, 0, 0]
+	s.melee = 0
 	s.nade = Data.FRAG
 	if id == my_id:
 		scope = 1
@@ -2172,6 +2206,7 @@ func _auto_takes(s: Soldier, kind: Variant) -> bool:
 			"web": return s.extras[1] < 1
 			"spider": return s.extras[2] < 1
 			"ice": return s.extras[3] < 2
+			"bat", "sword", "katana": return s.melee == 0
 		return s.grenades < 5
 	if s.slots.has(kind):
 		if kind in Data.DUALABLE: # a spare copy: bots pair up at once, players press DUAL
@@ -2198,6 +2233,10 @@ func net_taken(index: int, id: int) -> void:
 			"sensor": s.extras[0] = mini(3, s.extras[0] + 1)
 			"web": s.extras[1] = mini(1, s.extras[1] + 1)
 			"spider": s.extras[2] = mini(1, s.extras[2] + 1)
+			"bat", "sword", "katana":
+				s.melee = Data.melee_index(kind)
+				if s.id == my_id:
+					_say("YOU GOT A %s  -  press PUNCH to swing" % Data.MELEE[s.melee].name, 2.0)
 			"ice": s.extras[3] = mini(2, s.extras[3] + 1)
 			_: s.grenades = mini(5, s.grenades + 2)
 	else:
@@ -2240,7 +2279,7 @@ func _roll_special() -> String:
 
 func _pickup_name(kind: Variant) -> String:
 	if kind is String:
-		return {"health": "HEALTH", "grenade": "GRENADES", "smoke": "SMOKE GRENADE", "hole": "BLACK HOLE GRENADE", "sensor": "SENSOR BLAST", "web": "WEB BOMB", "spider": "SPIDER BOMB", "ice": "ICE WALL"}[kind]
+		return {"health": "HEALTH", "grenade": "GRENADES", "smoke": "SMOKE GRENADE", "hole": "BLACK HOLE GRENADE", "sensor": "SENSOR BLAST", "web": "WEB BOMB", "spider": "SPIDER BOMB", "ice": "ICE WALL", "bat": "BASEBALL BAT", "sword": "SWORD", "katana": "KATANA"}[kind]
 	return Data.WEAPONS[kind].name
 
 ## Index of a weapon crate the local player could swap to by pressing PICK UP, or -1.
@@ -2860,6 +2899,27 @@ func _say(text: String, seconds: float) -> void:
 	banner = text
 	banner_time = seconds
 
+## Multi-kill and killstreak banners ("DOUBLE KILL", "KILLING SPREE" ...).
+const MULTI_NAMES := ["", "", "DOUBLE KILL", "TRIPLE KILL", "QUADRA KILL", "PENTA KILL"]
+const STREAK_NAMES := {3: "KILLING SPREE", 5: "RAMPAGE", 7: "UNSTOPPABLE", 10: "LEGENDARY"}
+
+func _kill_call(killer: Soldier) -> void:
+	killer.streak += 1
+	killer.multi = killer.multi + 1 if killer.multi_t > 0.0 else 1
+	killer.multi_t = 4.0
+	var text := ""
+	if killer.multi >= 2:
+		text = MULTI_NAMES[mini(killer.multi, MULTI_NAMES.size() - 1)]
+	if STREAK_NAMES.has(killer.streak):
+		text = (text + "  •  " if text != "" else "") + STREAK_NAMES[killer.streak]
+	if text == "":
+		return
+	if killer.id == my_id:
+		_say(text, 2.2)
+		_sound("power", killer.pos)
+	else:
+		_feed_line("%s: %s" % [killer.name, text])
+
 func _feed_line(text: String) -> void:
 	feed.append({"text": text, "time": 4.0})
 	if feed.size() > 4:
@@ -3069,6 +3129,10 @@ func _draw_actors() -> void:
 		if p.kind is String:
 			if p.kind == "health":
 				_sprite(c, Art.medkit(), at)
+			elif p.kind in ["bat", "sword", "katana"]:
+				_sprite(c, Art.melee_texture(Data.melee_index(p.kind)), at, -0.5, 1.25)
+				c.draw_string_outline(font, at + Vector2(-40, -26), _pickup_name(p.kind), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, 4, Art.INK)
+				c.draw_string(font, at + Vector2(-40, -26), _pickup_name(p.kind), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fff3b0"))
 			else:
 				var type: int = {"grenade": Data.FRAG, "smoke": Data.SMOKE, "hole": Data.HOLE, "sensor": Data.SENSOR, "web": Data.WEB, "spider": Data.SPIDER, "ice": Data.ICE}[p.kind]
 				_sprite(c, Art.nade_texture(type), at, 0.0, 1.25)
@@ -3082,7 +3146,9 @@ func _draw_actors() -> void:
 				c.draw_string(font, at + Vector2(-40, -22), Data.WEAPONS[p.kind].name, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color("#fff3b0"))
 	for w in walls:
 		var rect: Rect2 = w.rect
-		c.draw_texture_rect(Art.ice_wall(rect.size.x, rect.size.y, 1.0 - w.hp / Data.WALL_HP), rect, false)
+		c.draw_texture_rect(Art.ice_wall(rect.size.x, rect.size.y, 1.0 - w.hp / Data.WALL_HP), rect, false, Color(0.9, 0.95, 1.0) if w.get("flame", false) else Color.WHITE)
+		if w.get("flame", false):
+			_draw_wall_fire(c, rect)
 	for i in range(bushes.size()):
 		if not view.has_point(bushes[i]):
 			continue
@@ -3123,6 +3189,8 @@ func _draw_actors() -> void:
 			s.cat_look = Art.cat_look(s.look, s.hero)
 		if s.flame <= 0.0: # while on fire ORI is only the burning circle
 			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon() + (Art.SKIN_BASE if not skin_of(s, s.weapon()).is_empty() else 0), s.cat_look if s.hero in [Data.AVA, Data.RISH, Data.SG] else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir, is_dual(s, s.weapon()))
+		if s.melee > 0 and s.flame <= 0.0:
+			_draw_melee(c, s, size)
 		if s.shock > 0.0:
 			_draw_arcs(c, s.pos + Vector2(0, -8), 34.0 * size, Color("#fff36b"))
 		if s.web > 0.0:
@@ -3424,7 +3492,7 @@ func _draw_glow() -> void:
 
 # ---------------------------------------------------------------- battle royale
 
-const LOOT_TABLE := [[Data.PISTOL, 8], [Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], [Data.ARC, 3], [Data.MINIGUN, 2], [Data.SPAS, 6], [Data.UZI, 8], [Data.MP5, 8], [Data.DEAGLE, 6], [Data.AK47, 6], [Data.P90, 5], [Data.MP40, 6], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
+const LOOT_TABLE := [[Data.PISTOL, 8], [Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], [Data.ARC, 3], [Data.MINIGUN, 2], [Data.SPAS, 6], [Data.UZI, 8], [Data.MP5, 8], [Data.DEAGLE, 6], [Data.AK47, 6], [Data.P90, 5], [Data.MP40, 6], ["bat", 3], ["sword", 3], ["katana", 2], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
 
 ## The plane crosses any map in the same 28 seconds, so a bigger map means a faster plane.
 func plane_speed() -> float:
@@ -3911,6 +3979,47 @@ func _view_rect() -> Rect2:
 	var half := get_viewport_rect().size / camera.zoom * 0.5 + Vector2(160, 160)
 	var centre := camera.get_screen_center_position()
 	return Rect2(centre - half, half * 2.0)
+
+## Blue-white fire licking up the sides and top of a flaming ice wall.
+func _draw_wall_fire(c: CanvasItem, rect: Rect2) -> void:
+	c.draw_texture_rect(Art.puff(), Rect2(rect.position + Vector2(-26, -28), rect.size + Vector2(52, 50)), false, Color(0.35, 0.65, 1.0, 0.22 + 0.1 * sin(clock * 4.0)))
+	var n := int(rect.size.y / 10.0)
+	for i in range(n + 6):
+		var side := i % 3 # 0 left edge, 1 right edge, 2 top
+		var seed_t := clock * (2.2 + (i % 4) * 0.5) + i * 1.7
+		var flick := 0.5 + 0.5 * sin(seed_t)
+		var base: Vector2
+		if side == 0:
+			base = rect.position + Vector2(2, rect.size.y - fposmod(float(i) * 23.0 + clock * 30.0, rect.size.y))
+		elif side == 1:
+			base = rect.position + Vector2(rect.size.x - 2, rect.size.y - fposmod(float(i) * 31.0 + clock * 26.0, rect.size.y))
+		else:
+			base = rect.position + Vector2(rect.size.x * (float(i % 7) / 6.0), 2)
+		var h := 12.0 + flick * 16.0
+		var flame := PackedVector2Array([base + Vector2(-5, 0), base + Vector2(sin(seed_t * 1.3) * 3.0, -h), base + Vector2(5, 0)])
+		c.draw_colored_polygon(flame, Color(0.35, 0.7, 1.0, 0.75))
+		c.draw_colored_polygon(PackedVector2Array([base + Vector2(-2.5, 0), base + Vector2(sin(seed_t * 1.3) * 2.0, -h * 0.6), base + Vector2(2.5, 0)]), Color(0.9, 0.97, 1.0, 0.9))
+
+## The melee weapon rests on the back and sweeps in an arc when swung.
+func _draw_melee(c: CanvasItem, s: Soldier, size: float) -> void:
+	var tex := Art.melee_texture(s.melee)
+	var f := 1.0 if s.aim.x >= 0.0 else -1.0
+	if s.punch > 0.0:
+		var progress := 1.0 - s.punch / Data.PUNCH_TIME
+		var base_angle := s.punch_dir.angle()
+		var sweep := lerpf(-1.1, 1.1, progress) * f
+		var origin := s.pos + Vector2(0, -8)
+		c.draw_set_transform(origin, base_angle + sweep, Vector2(size, size))
+		c.draw_texture_rect(tex, Rect2(4, -7, 68, 14), false)
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var r := 74.0 + 12.0 * s.melee
+		var a0 := base_angle - 1.1 * f
+		var a1 := base_angle + sweep
+		c.draw_arc(origin, r, minf(a0, a1), maxf(a0, a1), 14, Color(1, 1, 1, 0.55 * (1.0 - progress)), 5.0)
+	else:
+		c.draw_set_transform(s.pos + Vector2(-f * 8.0, -14.0), -PI / 2.0 - 0.4 * f, Vector2(size * 0.8, size * 0.8))
+		c.draw_texture_rect(tex, Rect2(0, -7, 68, 14), false)
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_chute(c: CanvasItem, s: Soldier) -> void:
 	Art.chute(c, s.pos + Vector2(0, -92), s.pos + Vector2(0, -20), Data.HEROES[s.hero].color, chute_style)

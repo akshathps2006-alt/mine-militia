@@ -54,20 +54,88 @@ const LOBBY_TRACKS := [
 	{"key": "squad", "name": "SQUAD READY", "desc": "Upbeat squad-up theme"},
 ]
 const CHUTES := [
-	{"name": "CLASSIC CHUTE", "desc": "Canopy in your hero colour"},
-	{"name": "STANDARD CHUTE", "desc": "Normal red and white stripes"},
-	{"name": "WINTERLAND CHUTE", "desc": "Icy canopy with a snowfall aura"},
+	{"name": "CLASSIC CHUTE", "desc": "Canopy in your hero colour", "price": 0},
+	{"name": "STANDARD CHUTE", "desc": "Normal red and white stripes", "price": 0},
+	{"name": "WINTERLAND CHUTE", "desc": "Icy canopy with a snowfall aura", "price": 0},
+	{"name": "NEON PULSE CHUTE", "desc": "Cyan and magenta stripes that glow", "price": 100},
+	{"name": "FLAME CHUTE", "desc": "Red and orange canopy shedding embers", "price": 250},
+	{"name": "GALAXY CHUTE", "desc": "Deep space canopy with twinkling stars", "price": 500},
+	{"name": "GOLDEN KING CHUTE", "desc": "Shiny gold canopy with sparkles", "price": 900},
+	{"name": "DRAGON JADE CHUTE", "desc": "Jade and gold, trailing green mist", "price": 1500},
 ]
 
 # Weapon skins (rewards). rate: fire rate multiplier, damage: damage multiplier, reload: reload time multiplier.
 const SKINS := [
-	{"id": "winter_pistol", "weapon": 0, "name": "WINTERLAND PISTOL", "desc": "Frozen pistol from the Winter Land event", "rate": 1.2, "damage": 1.05, "reload": 0.95},
+	{"id": "winter_pistol", "weapon": 0, "name": "WINTERLAND PISTOL", "desc": "Frozen pistol from the Winter Land event", "rate": 1.2, "damage": 1.05, "reload": 0.95, "price": 0},
+	{"id": "winter_ak", "weapon": 14, "name": "WINTERLAND AK-47", "desc": "Glowing frozen AK-47 with a snowfall aura", "rate": 1.2, "damage": 1.1, "reload": 1.0, "price": 1000},
+	{"id": "flame_wall", "weapon": -1, "name": "FLAMING ICE WALL", "desc": "Your ice wall burns with blue-white fire", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 10000},
+]
+
+# Coins
+const COINS_GAME := 5 # every finished match
+const COINS_BR_WIN := 15 # winning a battle royale
+const CRATE_PRICE := 50
+const CRATE_LIMIT := 3 # per calendar month
+
+# Ranks, lowest to highest. The groups are shown on the profile.
+const RANKS := [
+	{"name": "SOLDIER", "group": "LOW RANK", "color": Color("#9aa3ad")},
+	{"name": "LIEUTENANT", "group": "MID RANK", "color": Color("#7fc47f")},
+	{"name": "CAPTAIN", "group": "MID RANK", "color": Color("#6fd0c0")},
+	{"name": "MAJOR", "group": "MID RANK", "color": Color("#5fb4e8")},
+	{"name": "LT. COLONEL", "group": "SUPERIOR OFFICER", "color": Color("#8a9cf0")},
+	{"name": "COLONEL", "group": "SUPERIOR OFFICER", "color": Color("#b07cf0")},
+	{"name": "BRIGADIER", "group": "SUPERIOR OFFICER", "color": Color("#e079d8")},
+	{"name": "MAJOR GENERAL", "group": "HIGH RANK", "color": Color("#ffb347")},
+	{"name": "LT. GENERAL", "group": "HIGH RANK", "color": Color("#ff8a3c")},
+	{"name": "GENERAL", "group": "HIGH RANK", "color": Color("#ffd23f")},
+]
+# XP needed to climb out of each rank. It grows by 60% every step, so the top is far away.
+const RANK_STEP_BASE := 300.0
+const RANK_STEP_GROWTH := 1.6
+
+# Melee weapons found on the map. Index 0 is bare fists.
+const MELEE := [
+	{"id": "fist", "name": "FISTS", "damage": 25.0, "reach": 64.0, "delay": 0.55},
+	{"id": "bat", "name": "BASEBALL BAT", "damage": 38.0, "reach": 82.0, "delay": 0.58},
+	{"id": "sword", "name": "SWORD", "damage": 46.0, "reach": 96.0, "delay": 0.5},
+	{"id": "katana", "name": "KATANA", "damage": 55.0, "reach": 108.0, "delay": 0.42},
 ]
 # Emotes. Nobody owns one at the start: each is a reward (see the EVENTS screen).
 const EMOTES := [
 	{"id": "wave", "name": "WAVE", "text": "HAI!", "desc": "Wave hello above your head", "event": "wave"},
 ]
 const WAVE_KILLS := 25 # Wave emote event: kills in SURVIVAL to play
+static func melee_index(kind: String) -> int:
+	for i in range(MELEE.size()):
+		if MELEE[i].id == kind:
+			return i
+	return 0
+
+## XP needed to leave rank i for the next one.
+static func rank_step(i: int) -> int:
+	return int(round(RANK_STEP_BASE * pow(RANK_STEP_GROWTH, i) / 10.0)) * 10
+
+## Rank index for a total of rxp XP.
+static func rank_of(rxp: int) -> int:
+	var left := rxp
+	for i in range(RANKS.size() - 1):
+		var step := rank_step(i)
+		if left < step:
+			return i
+		left -= step
+	return RANKS.size() - 1
+
+## [xp into this rank, xp needed for the next]; needed is 0 at the top rank.
+static func rank_progress(rxp: int) -> Array:
+	var left := rxp
+	for i in range(RANKS.size() - 1):
+		var step := rank_step(i)
+		if left < step:
+			return [left, step]
+		left -= step
+	return [left, 0]
+
 const WINTER_MATCHES := 5 # Winter Land event: battle royale matches on New York to play
 
 const MODE_NAMES := ["DEATHMATCH", "TEAM DEATHMATCH", "SURVIVAL", "BATTLE ROYALE", "CAPTURE THE FLAG"]

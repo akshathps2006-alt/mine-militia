@@ -48,6 +48,15 @@ func _ready() -> void:
 		_streams[key] = _make(specs[key])
 	# the three real-gun sounds: crack + body thump + room echo, each with its own character
 	# [length, crack Hz (noise brightness), body start Hz, body end Hz, body length, ring Hz, ring amount, echo delay, echo level, volume]
+	# reload sounds: each gun family has its own sequence of clicks
+	# events: [time, tone Hz, decay speed, noise amount, volume]
+	_streams["reload_pistol"] = _make_clicks(0.55, [[0.0, 900.0, 90.0, 0.6, 0.8], [0.22, 1400.0, 110.0, 0.4, 0.9], [0.4, 600.0, 120.0, 0.7, 0.7]])
+	_streams["reload_rifle"] = _make_clicks(0.9, [[0.0, 520.0, 60.0, 0.7, 0.8], [0.4, 760.0, 70.0, 0.5, 0.9], [0.7, 380.0, 50.0, 0.8, 1.0]])
+	_streams["reload_ak"] = _make_clicks(1.0, [[0.0, 300.0, 45.0, 0.8, 0.9], [0.35, 700.0, 60.0, 0.4, 0.9], [0.62, 420.0, 40.0, 0.9, 1.0], [0.85, 260.0, 40.0, 0.7, 0.8]])
+	_streams["reload_mp40"] = _make_clicks(0.85, [[0.0, 1100.0, 80.0, 0.5, 0.8], [0.3, 500.0, 50.0, 0.7, 0.9], [0.6, 1500.0, 100.0, 0.3, 1.0]])
+	_streams["reload_pump"] = _make_clicks(1.0, [[0.0, 240.0, 35.0, 0.9, 0.7], [0.3, 240.0, 35.0, 0.9, 0.7], [0.6, 180.0, 30.0, 0.9, 1.0], [0.8, 420.0, 45.0, 0.8, 1.0]])
+	_streams["reload_bolt"] = _make_clicks(1.1, [[0.0, 700.0, 70.0, 0.5, 0.7], [0.35, 300.0, 40.0, 0.8, 1.0], [0.65, 900.0, 80.0, 0.4, 0.8], [0.9, 260.0, 40.0, 0.8, 1.0]])
+	_streams["reload_heavy"] = _make_clicks(1.2, [[0.0, 150.0, 20.0, 0.9, 0.8], [0.3, 200.0, 25.0, 0.9, 0.8], [0.6, 150.0, 20.0, 0.9, 0.8], [0.95, 330.0, 30.0, 0.7, 1.0]])
 	_streams["shot14"] = _make_gun([0.42, 0.9, 150.0, 48.0, 0.10, 0.0, 0.0, 0.11, 0.38, 0.85]) # AK-47: deep, heavy bark with a tail
 	_streams["shot15"] = _make_gun([0.20, 1.0, 420.0, 170.0, 0.035, 0.0, 0.0, 0.05, 0.22, 0.5]) # P90: light, sharp, very quick "pap"
 	_streams["shot16"] = _make_gun([0.30, 0.7, 230.0, 85.0, 0.07, 2300.0, 0.35, 0.08, 0.3, 0.65]) # MP40: mid clatter with a metallic ring
@@ -65,6 +74,26 @@ func _make(s: Array) -> AudioStreamWAV:
 		var tone := 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
 		var v := lerpf(tone * 0.6, noise, float(s[3])) * pow(1.0 - t, 2.0) * float(s[4])
 		bytes.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.data = bytes
+	return wav
+
+## A row of mechanical clicks and clacks: [time, tone Hz, decay speed, noise amount, volume] each.
+func _make_clicks(length: float, events: Array) -> AudioStreamWAV:
+	var count := int(length * RATE)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in range(count):
+		var t := float(i) / RATE
+		var v := 0.0
+		for e: Array in events:
+			var dt: float = t - float(e[0])
+			if dt >= 0.0 and dt < 0.2:
+				var env: float = exp(-dt * float(e[2]) * 1.5)
+				v += (sin(dt * float(e[1]) * TAU) * (1.0 - float(e[3])) + randf_range(-1.0, 1.0) * float(e[3])) * env * float(e[4])
+		bytes.encode_s16(i * 2, int(clampf(v * 0.5, -1.0, 1.0) * 32000.0))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = RATE

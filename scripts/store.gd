@@ -1,0 +1,296 @@
+extends RefCounted
+## The coin store: gun skins, parachutes, crates and the flaming ice wall.
+
+const Data := preload("res://scripts/data.gd")
+const Art := preload("res://scripts/art.gd")
+const GOLD := Color("#ffd23f")
+const TABS := ["HIGHLIGHT", "WEAPON SKINS", "PARACHUTES", "CRATES", "SPECIAL"]
+
+# ---------------------------------------------------------------- rules (no UI, easy to test)
+
+static func month_key() -> String:
+	var d := Time.get_date_dict_from_system()
+	return "%04d-%02d" % [d.year, d.month]
+
+## Crates left this month. The counter starts over when the month changes.
+static func crates_left(app: Node) -> int:
+	if app.profile.crate_month != month_key():
+		app.profile.crate_month = month_key()
+		app.profile.crates_bought = 0
+	return maxi(0, Data.CRATE_LIMIT - int(app.profile.crates_bought))
+
+static func skin_by_id(id: String) -> Dictionary:
+	for k: Dictionary in Data.SKINS:
+		if k.id == id:
+			return k
+	return {}
+
+static func _spend(app: Node, price: int) -> bool:
+	if int(app.profile.coins) < price:
+		return false
+	app.profile.coins -= price
+	return true
+
+## Returns "" on success or the reason it failed.
+static func buy_skin(app: Node, id: String) -> String:
+	var k := skin_by_id(id)
+	if k.is_empty() or int(k.price) <= 0:
+		return "Not for sale."
+	if app.profile.owned_skins.has(id):
+		return "You already own this."
+	if not _spend(app, int(k.price)):
+		return "Not enough coins. Play matches to earn more."
+	app.profile.owned_skins.append(id)
+	app.profile.equipped_skins[str(k.weapon)] = id
+	app._save_profile()
+	return ""
+
+static func buy_chute(app: Node, index: int) -> String:
+	if index < 0 or index >= Data.CHUTES.size() or int(Data.CHUTES[index].price) <= 0:
+		return "Not for sale."
+	if app.profile.owned_chutes.has(index):
+		return "You already own this."
+	if not _spend(app, int(Data.CHUTES[index].price)):
+		return "Not enough coins. Play matches to earn more."
+	app.profile.owned_chutes.append(index)
+	app.profile.chute = index
+	app._save_profile()
+	return ""
+
+## Opens one crate. Returns {"error": "..."} or {"text": "...", "coins": n, "chute": index or -1}.
+static func buy_crate(app: Node, rng := RandomNumberGenerator.new()) -> Dictionary:
+	if crates_left(app) <= 0:
+		return {"error": "Crate limit reached: %d per month." % Data.CRATE_LIMIT}
+	if not _spend(app, Data.CRATE_PRICE):
+		return {"error": "Not enough coins. Play matches to earn more."}
+	app.profile.crates_bought += 1
+	var missing: Array = []
+	for i in range(Data.CHUTES.size()):
+		if int(Data.CHUTES[i].price) > 0 and int(Data.CHUTES[i].price) <= 500 and not app.profile.owned_chutes.has(i):
+			missing.append(i)
+	var roll := rng.randf()
+	var result := {"coins": 0, "chute": -1, "text": ""}
+	if roll < 0.2 and not missing.is_empty():
+		var pick: int = missing[rng.randi() % missing.size()]
+		app.profile.owned_chutes.append(pick)
+		result.chute = pick
+		result.text = "NEW PARACHUTE: %s!" % Data.CHUTES[pick].name
+	elif roll < 0.27:
+		result.coins = 300
+		result.text = "JACKPOT!  +300 COINS"
+	else:
+		result.coins = rng.randi_range(20, 90)
+		result.text = "+%d COINS" % result.coins
+	app.profile.coins += int(result.coins)
+	app._save_profile()
+	return result
+
+# ---------------------------------------------------------------- screen
+
+class Coin extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5 - 1.0
+		draw_circle(c, r, Color("#a8741a"))
+		draw_circle(c, r - 2.0, Color("#ffd23f"))
+		draw_arc(c, r - 5.0, 0.0, TAU, 24, Color("#c18a1f"), 2.0)
+		draw_string(ThemeDB.fallback_font, c + Vector2(-5, 6), "M", HORIZONTAL_ALIGNMENT_CENTER, -1, 16, Color("#8a5a10"))
+
+## Animated preview of any store item.
+class Preview extends Control:
+	var kind := ""
+	var index := 0
+	var skin_texture: Texture2D
+	var tint := Color.WHITE
+	func _process(_delta: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		var t := Time.get_ticks_msec() * 0.001
+		var w := size.x
+		var h := size.y
+		for i in range(8):
+			draw_rect(Rect2(0, h * i / 8.0, w, h / 8.0 + 1.0), Color("#10264a").lerp(Color("#3a74b8"), float(i) / 7.0))
+		var mid := size * 0.5
+		var k := minf(1.0, h / 230.0) if kind in ["chute", "wall"] else 1.0
+		draw_set_transform_matrix(Transform2D(Vector2(k, 0), Vector2(0, k), mid * (1.0 - k)))
+		match kind:
+			"skin":
+				draw_circle(mid, minf(w, h) * 0.4, Color(0.7, 0.92, 1.0, 0.12 + 0.1 * sin(t * 2.6)))
+				var gw := minf(w * 0.85, 420.0)
+				var gh := gw * 26.0 / 60.0
+				draw_texture_rect(skin_texture, Rect2(mid.x - gw * 0.5, mid.y - gh * 0.5 + sin(t * 1.6) * 5.0, gw, gh), false)
+				for i in range(30):
+					draw_circle(Vector2(fposmod(float(i) * 61.0 + sin(t + i) * 12.0, maxf(w, 1.0)), fposmod(t * (22.0 + (i % 5) * 7.0) + i * 41.0, maxf(h, 1.0))), 1.4 + float(i % 3) * 0.6, Color(1, 1, 1, 0.85))
+			"chute":
+				Art.chute(self, mid + Vector2(0, -30), mid + Vector2(0, 34), tint, index)
+				Art.soldier(self, mid + Vector2(0, 46), Vector2(1, 0), tint, Color("#f2c94c"), -1, preload("res://scripts/wardrobe.gd").default_look(), 0.0, false, 0.0, 1.0)
+			"crate":
+				var s := minf(w, h) * 0.42
+				var bob := sin(t * 2.0) * 5.0
+				draw_circle(mid, s * 1.1, Color(1.0, 0.85, 0.3, 0.12 + 0.08 * sin(t * 3.0)))
+				var box := Rect2(mid.x - s * 0.5, mid.y - s * 0.4 + bob, s, s * 0.8)
+				draw_rect(box, Color("#3c5d8a"))
+				draw_rect(box, Color("#101827"), false, 4.0)
+				draw_rect(Rect2(box.position.x, box.position.y + box.size.y * 0.35, box.size.x, box.size.y * 0.3), Color("#ffd23f"))
+				draw_rect(Rect2(mid.x - 7, box.position.y, 14, box.size.y), Color("#ffd23f"))
+				draw_string(ThemeDB.fallback_font, Vector2(mid.x - 8, mid.y + 8 + bob), "?", HORIZONTAL_ALIGNMENT_CENTER, -1, 30, Color("#101827"))
+			"wall":
+				var rect := Rect2(mid.x - 24, mid.y - 90, 48, 180)
+				draw_texture_rect(Art.ice_wall(48, 180, 0.0), rect, false, Color(0.9, 0.95, 1.0))
+				draw_circle(mid, 100.0, Color(0.35, 0.65, 1.0, 0.16 + 0.08 * sin(t * 4.0)))
+				for i in range(26):
+					var side := i % 3
+					var flick := 0.5 + 0.5 * sin(t * (2.2 + (i % 4) * 0.5) + i * 1.7)
+					var base: Vector2
+					if side == 0:
+						base = rect.position + Vector2(2, rect.size.y - fposmod(float(i) * 23.0 + t * 30.0, rect.size.y))
+					elif side == 1:
+						base = rect.position + Vector2(rect.size.x - 2, rect.size.y - fposmod(float(i) * 31.0 + t * 26.0, rect.size.y))
+					else:
+						base = rect.position + Vector2(rect.size.x * float(i % 7) / 6.0, 2)
+					var fh := 14.0 + flick * 20.0
+					draw_colored_polygon(PackedVector2Array([base + Vector2(-6, 0), base + Vector2(sin(t * 3.0 + i) * 4.0, -fh), base + Vector2(6, 0)]), Color(0.35, 0.7, 1.0, 0.75))
+					draw_colored_polygon(PackedVector2Array([base + Vector2(-3, 0), base + Vector2(0, -fh * 0.6), base + Vector2(3, 0)]), Color(0.92, 0.98, 1.0, 0.9))
+
+## Everything for sale, as plain dictionaries.
+static func items(app: Node, tab: int) -> Array:
+	var out: Array = []
+	if tab == 0 or tab == 1:
+		var k := skin_by_id("winter_ak")
+		out.append({"type": "skin", "id": k.id, "name": k.name, "desc": k.desc, "price": k.price, "owned": app.profile.owned_skins.has(k.id), "power": "+20% fire rate   •   +10% damage   •   glow, snowfall"})
+	if tab == 0 or tab == 3:
+		out.append({"type": "crate", "id": "crate", "name": "SUPPLY CRATE", "desc": "Random coins, a rare parachute or a 300 coin jackpot.", "price": Data.CRATE_PRICE, "owned": false, "power": "%d left this month (limit %d)" % [crates_left(app), Data.CRATE_LIMIT]})
+	if tab == 0 or tab == 2:
+		for i in range(Data.CHUTES.size()):
+			if int(Data.CHUTES[i].price) > 0:
+				out.append({"type": "chute", "id": str(i), "index": i, "name": Data.CHUTES[i].name, "desc": Data.CHUTES[i].desc, "price": Data.CHUTES[i].price, "owned": app.profile.owned_chutes.has(i), "power": "Battle Royale parachute"})
+	if tab == 0 or tab == 4:
+		var w := skin_by_id("flame_wall")
+		out.append({"type": "wall", "id": w.id, "name": w.name, "desc": w.desc, "price": w.price, "owned": app.profile.owned_skins.has(w.id), "power": "Hero ice wall skin (cosmetic)"})
+	return out
+
+static func screen(app: Node, back: Callable, tab := 0, selected := 0, message := "") -> void:
+	var root: VBoxContainer = app._new_screen("store")
+	app.back_action = back
+	var top := app._row(root) as HBoxContainer
+	app._label(top, "STORE", 32, GOLD, false)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
+	var coin := Coin.new()
+	coin.custom_minimum_size = Vector2(34, 34)
+	top.add_child(coin)
+	app._label(top, "%d" % app.profile.coins, 26, GOLD, false)
+	app._button(top, "BACK", back, 46).size_flags_horizontal = Control.SIZE_SHRINK_END
+	var body := app._row(root) as HBoxContainer
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# left tabs, like Free Fire
+	var tabs: VBoxContainer = app._column(body)
+	tabs.custom_minimum_size = Vector2(190, 0)
+	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	for i in range(TABS.size()):
+		var tb: Button = app._button(tabs, TABS[i], screen.bind(app, back, i, 0, ""), 56, GOLD if i == tab else Color("#3a5172"))
+		tb.add_theme_font_size_override("font_size", 17)
+	# item grid
+	var list := items(app, tab)
+	selected = clampi(selected, 0, maxi(0, list.size() - 1))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(grid)
+	for n in range(list.size()):
+		var it: Dictionary = list[n]
+		var card: Button = app._button(grid, "", screen.bind(app, back, tab, n, ""), 110, GOLD if n == selected else Color("#3a5172"))
+		var pv := Preview.new()
+		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pv.clip_contents = true
+		_setup_preview(pv, it, app)
+		pv.custom_minimum_size = Vector2(110, 90)
+		pv.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+		pv.offset_left = 8
+		pv.offset_top = 8
+		pv.offset_bottom = -8
+		pv.offset_right = 118
+		card.add_child(pv)
+		var name_label := Label.new()
+		name_label.text = it.name
+		name_label.add_theme_font_size_override("font_size", 15)
+		name_label.position = Vector2(128, 14)
+		name_label.size = Vector2(210, 40)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(name_label)
+		var price := Label.new()
+		price.text = "OWNED" if it.owned else "%d coins" % it.price
+		price.add_theme_font_size_override("font_size", 16)
+		price.add_theme_color_override("font_color", Color("#74e3a3") if it.owned else GOLD)
+		price.position = Vector2(128, 74)
+		price.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(price)
+	app._scroll_friendly(grid)
+	# preview + obtain
+	var side := PanelContainer.new()
+	side.custom_minimum_size = Vector2(330, 0)
+	side.add_theme_stylebox_override("panel", app._style(Color("#0f1a2c"), Color("#2c456b")))
+	body.add_child(side)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	side.add_child(col)
+	if list.is_empty():
+		app._label(col, "Nothing here yet.", 18)
+		return
+	var sel: Dictionary = list[selected]
+	var big := Preview.new()
+	big.custom_minimum_size = Vector2(0, 210)
+	big.clip_contents = true
+	big.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_setup_preview(big, sel, app)
+	col.add_child(big)
+	app._label(col, sel.name, 22, Color("#bfe6fb"), false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	app._label(col, sel.desc, 14, Color("#dbe4f2"), false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	app._label(col, sel.power, 14, GOLD, false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var note: Label = app._label(col, message, 15, Color("#ff9f7a") if message != "" and not message.begins_with("Got") and not message.begins_with("NEW") and not message.begins_with("JACKPOT") and not message.begins_with("+") else Color("#74e3a3"), false)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var buy: Button
+	if sel.owned:
+		buy = app._button(col, "OWNED", func(): pass, 58, Color("#4cae6a"))
+		buy.disabled = true
+	else:
+		buy = app._button(col, "OBTAIN   %d coins" % sel.price, func():
+			var msg := ""
+			match sel.type:
+				"skin", "wall":
+					msg = buy_skin(app, sel.id)
+					if msg == "":
+						msg = "Got %s! Equipped." % sel.name
+				"chute":
+					msg = buy_chute(app, sel.index)
+					if msg == "":
+						msg = "Got %s! Equipped." % sel.name
+				"crate":
+					var r := buy_crate(app)
+					msg = r.get("error", r.get("text", ""))
+			app.apply_settings()
+			screen(app, back, tab, selected, msg)
+		, 62, GOLD)
+
+static func _setup_preview(pv: Preview, it: Dictionary, app: Node) -> void:
+	match it.type:
+		"skin":
+			pv.kind = "skin"
+			pv.skin_texture = Art.skin_big(skin_by_id(it.id).weapon)
+		"chute":
+			pv.kind = "chute"
+			pv.index = it.index
+			pv.tint = Data.HEROES[app.profile.hero].color
+		"crate":
+			pv.kind = "crate"
+		"wall":
+			pv.kind = "wall"
