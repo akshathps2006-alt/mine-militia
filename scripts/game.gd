@@ -389,7 +389,7 @@ func start(cfg: Dictionary) -> void:
 	camera.enabled = true
 	camera.make_current()
 	camera.position = me().pos
-	camera.zoom = Vector2.ONE * 0.9
+	camera.zoom = Vector2.ONE * scope_zoom(1)
 	_fit_camera()
 	camera.reset_smoothing()
 	scenery.quality = quality
@@ -1149,8 +1149,11 @@ func cycle_scope() -> void:
 	scope = scope % int(Data.SCOPE_MAX[s.weapon()]) + 1
 	_sound("reload", s.pos)
 
+## Measured from Mini Militia screenshots: a soldier is about 16% of the screen height at 1x and the
+## view zooms out in even steps, so the soldier is 0.9, 0.8 ... 0.4 of that size at 2x ... 7x.
+const ZOOM_1X := 1.4
 func scope_zoom(level: int) -> float:
-	return 0.9 / (1.0 + (level - 1) * 0.2)
+	return ZOOM_1X * (1.0 - (clampi(level, 1, 7) - 1) * 0.1)
 
 func use_power(s: Soldier) -> void:
 	if not s.alive or over or s.power_cd > 0.0:
@@ -2996,15 +2999,38 @@ func _update_camera(delta: float) -> void:
 		camera.position = camera.position.lerp(goal, minf(1.0, delta * 11.0))
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
 
-## Keeps the view inside the map, or centres the map when the scope sees wider.
+## Like Mini Militia the camera never stops at the map edge: it stays with the player and shows
+## what lies beyond the map end (drawn as a dark void by _draw_void).
 func _fit_camera() -> void:
-	var view := get_viewport_rect().size / camera.zoom
-	var left := minf(0.0, (world.x - view.x) * 0.5)
-	camera.limit_left = int(left)
-	camera.limit_right = int(ceil(maxf(world.x, left + view.x)))
-	var top := minf(0.0, world.y - view.y) * (0.5 if falls else 1.0)
-	camera.limit_top = int(top)
-	camera.limit_bottom = int(ceil(maxf(world.y, top + view.y)))
+	camera.limit_left = -1000000
+	camera.limit_right = 1000000
+	camera.limit_top = -1000000
+	camera.limit_bottom = 1000000
+
+## The area outside the map: a dark hatched void with a glowing line at the map end.
+func _draw_void(c: CanvasItem, view: Rect2) -> void:
+	var col := Color(0.04, 0.06, 0.11, 0.97)
+	var edge := Color(1.0, 0.45, 0.2)
+	var pad := 80.0
+	var rects: Array = []
+	if view.position.x < 0.0:
+		rects.append([Rect2(view.position.x - pad, view.position.y - pad, -view.position.x + pad, view.size.y + pad * 2.0), Vector2(0, view.position.y), Vector2(0, view.end.y)])
+	if view.end.x > world.x:
+		rects.append([Rect2(world.x, view.position.y - pad, view.end.x - world.x + pad, view.size.y + pad * 2.0), Vector2(world.x, view.position.y), Vector2(world.x, view.end.y)])
+	if not falls and not royale:
+		if view.position.y < 0.0:
+			rects.append([Rect2(view.position.x - pad, view.position.y - pad, view.size.x + pad * 2.0, -view.position.y + pad), Vector2(view.position.x, 0), Vector2(view.end.x, 0)])
+		if view.end.y > world.y:
+			rects.append([Rect2(view.position.x - pad, world.y, view.size.x + pad * 2.0, view.end.y - world.y + pad), Vector2(view.position.x, world.y), Vector2(view.end.x, world.y)])
+	for r: Array in rects:
+		var rect: Rect2 = r[0]
+		c.draw_rect(rect, col)
+		var x := floorf(rect.position.x / 60.0) * 60.0
+		while x < rect.end.x + rect.size.y:
+			c.draw_line(Vector2(x, rect.position.y), Vector2(x - rect.size.y, rect.end.y), Color(0.2, 0.3, 0.5, 0.18), 2.0)
+			x += 60.0
+		c.draw_line(r[1], r[2], Color(edge, 0.25 + 0.1 * sin(clock * 3.0)), 14.0)
+		c.draw_line(r[1], r[2], edge, 3.0)
 
 # ---------------------------------------------------------------- drawing
 
@@ -3146,6 +3172,7 @@ func _draw_actors() -> void:
 			var t: float = e.life / e.max
 			_draw_puff(c, e.pos, e.size * (1.9 - t), Color(e.color, e.color.a * t))
 	var view := _view_rect()
+	_draw_void(c, view)
 	var mine := me()
 	var near_pos: Vector2 = mine.pos if mine != null else camera.position
 	_draw_flags(c, view)

@@ -105,13 +105,13 @@ func _run() -> void:
 	p[0].slots[p[0].slot] = Data.SNIPER
 	game.scope = 7
 	run(1.5)
-	check(game.camera.zoom.x < 0.45, "7x sees much further")
+	check(game.camera.zoom.x < 0.6 and game.camera.zoom.x > 0.5, "7x sees much further (0.56)")
 	p[0].slots[p[0].slot] = Data.PISTOL
 	run(1.5)
 	check(game.scope == 3, "changing to the pistol lowers the scope to 3x")
 	game.scope = 1
 	run(1.5)
-	check(absf(game.camera.zoom.x - 0.9) < 0.01, "1x is the normal view")
+	check(absf(game.camera.zoom.x - 1.4) < 0.02, "1x is the Mini Militia view")
 
 	# punch
 	p = setup()
