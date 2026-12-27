@@ -3007,9 +3007,10 @@ func _fit_camera() -> void:
 	camera.limit_top = -1000000
 	camera.limit_bottom = 1000000
 
-## The area outside the map: a dark hatched void with a glowing line at the map end.
+## The area outside the map shows the map carrying on (see Scenery._mirror_blocks), slightly veiled,
+## with a glowing line at the map end. Nobody can go there.
 func _draw_void(c: CanvasItem, view: Rect2) -> void:
-	var col := Color(0.04, 0.06, 0.11, 0.97)
+	var veil := Color(0.02, 0.04, 0.1, 0.38)
 	var edge := Color(1.0, 0.45, 0.2)
 	var pad := 80.0
 	var rects: Array = []
@@ -3023,14 +3024,9 @@ func _draw_void(c: CanvasItem, view: Rect2) -> void:
 		if view.end.y > world.y:
 			rects.append([Rect2(view.position.x - pad, world.y, view.size.x + pad * 2.0, view.end.y - world.y + pad), Vector2(view.position.x, world.y), Vector2(view.end.x, world.y)])
 	for r: Array in rects:
-		var rect: Rect2 = r[0]
-		c.draw_rect(rect, col)
-		var x := floorf(rect.position.x / 60.0) * 60.0
-		while x < rect.end.x + rect.size.y:
-			c.draw_line(Vector2(x, rect.position.y), Vector2(x - rect.size.y, rect.end.y), Color(0.2, 0.3, 0.5, 0.18), 2.0)
-			x += 60.0
-		c.draw_line(r[1], r[2], Color(edge, 0.25 + 0.1 * sin(clock * 3.0)), 14.0)
-		c.draw_line(r[1], r[2], edge, 3.0)
+		c.draw_rect(r[0], veil)
+		c.draw_line(r[1], r[2], Color(edge, 0.2 + 0.08 * sin(clock * 3.0)), 10.0)
+		c.draw_line(r[1], r[2], Color(edge, 0.9), 2.0)
 
 # ---------------------------------------------------------------- drawing
 

@@ -70,6 +70,16 @@ func build(index: int, cam: Camera2D) -> void:
 			var plate := Node2D.new()
 			plate.draw.connect(_draw_space_plate.bind(plate, space_solids[k], k))
 			_blocks.add_child(plate)
+		_mirror_blocks(func(wrap: Node2D):
+			for d in _space_decor():
+				var dc := Node2D.new()
+				dc.draw.connect(_draw_space_decor.bind(dc, d))
+				wrap.add_child(dc)
+			for k in range(space_solids.size()):
+				var pl := Node2D.new()
+				pl.draw.connect(_draw_space_plate.bind(pl, space_solids[k], k))
+				wrap.add_child(pl)
+		, false)
 		_clouds.visible = false
 		_motes = _node(_draw_motes)
 		_mote_list.clear()
@@ -118,6 +128,12 @@ func build(index: int, cam: Camera2D) -> void:
 		var piece := Node2D.new()
 		piece.draw.connect(_draw_block.bind(piece, r, solids, shared))
 		_blocks.add_child(piece)
+	_mirror_blocks(func(wrap: Node2D):
+		for r: Rect2 in solids:
+			var copy := Node2D.new()
+			copy.draw.connect(_draw_block.bind(copy, r, solids, shared))
+			wrap.add_child(copy)
+	, true)
 	if map_index == VALE:
 		_build_vale()
 	if Data.MAPS[map_index].get("bank", false):
@@ -128,6 +144,22 @@ func build(index: int, cam: Camera2D) -> void:
 	_mote_list.clear()
 	for i in range([0, 22, 46][quality]):
 		_mote_list.append(Vector3(randf() * 2400.0, randf() * 1200.0, randf()))
+
+## Past the map end the map seems to carry on: its platforms are repeated as a mirror image,
+## a little darker. They are only scenery; nobody can enter them.
+func _mirror_blocks(fill: Callable, vertical: bool) -> void:
+	var specs: Array = [[Vector2(-1, 1), Vector2(0, 0)], [Vector2(-1, 1), Vector2(2.0 * world.x, 0)]]
+	if vertical and not Data.MAPS[map_index].get("fall", false):
+		specs.append([Vector2(1, -1), Vector2(0, 0)])
+		specs.append([Vector2(1, -1), Vector2(0, 2.0 * world.y)])
+	for spec: Array in specs:
+		var wrap := Node2D.new()
+		wrap.scale = spec[0]
+		wrap.position = spec[1]
+		wrap.modulate = Color(0.66, 0.72, 0.86)
+		wrap.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		add_child(wrap)
+		fill.call(wrap)
 
 func _node(painter: Callable) -> Node2D:
 	var n := Node2D.new()
