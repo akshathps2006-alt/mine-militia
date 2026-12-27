@@ -48,5 +48,30 @@ func _run() -> void:
 	var end: Vector2 = main.game.laser_end(me)
 	check(end.distance_to(me.pos) > 20.0, "laser ray has length")
 	for i in range(5): await process_frame
+	# v6.9: gun crate
+	var Data = load("res://scripts/data.gd")
+	main.profile.owned_skins = []
+	main.profile.equipped_skins = {}
+	main.profile.coins = 24
+	check(Store.buy_gun_crate(main).has("error") and main.profile.coins == 24, "gun crate costs 25")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var legend := 0
+	var seen := {}
+	var n := 4000
+	for i in range(n):
+		main.profile.coins = 25
+		var had: bool = main.profile.owned_skins.has("flame_mp5")
+		var r: Dictionary = Store.buy_gun_crate(main, rng)
+		if r.legend: legend += 1
+		elif not had and not r.legend and r.coins == 0: check(false, "empty crate")
+		if r.coins > 0 and not r.text.begins_with("LEGENDARY"): seen[r.coins] = true
+	check(seen.has(5) and seen.has(10) and seen.has(15) and seen.size() == 3, "coin prizes are 5, 10 and 15 only: " + str(seen.keys()))
+	check(legend == 1 and main.profile.owned_skins.has("flame_mp5") and main.profile.equipped_skins["12"] == "flame_mp5", "legendary MP5 is won once and equipped (won %d)" % legend)
+	check(Data.LEGEND_CHANCE == 0.05, "legendary chance is 5%")
+	main.profile.lobby_bg = "frozen"
+	main.show_home()
+	for i in range(30): await process_frame
+	check(main.screen != null, "frozen falls lobby runs")
 	print("failures: ", failures)
 	quit(failures)

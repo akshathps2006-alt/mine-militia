@@ -59,11 +59,14 @@ static func apply_quality(m: ShaderMaterial, quality: int) -> void:
 	m.set_shader_parameter("strength", 0.6 if quality <= 1 else 0.95)
 
 ## A full-screen rect that applies the effect to whatever is drawn under it.
-static func make_rect(quality: int) -> ColorRect:
+static func make_rect(quality: int, soft := false) -> ColorRect:
 	var r := ColorRect.new()
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	r.material = make_material(quality)
+	if soft: # bright pictures: only the very brightest bleeds, so the picture does not wash out
+		(r.material as ShaderMaterial).set_shader_parameter("threshold", 0.9)
+		(r.material as ShaderMaterial).set_shader_parameter("strength", 0.4)
 	return r
 
 var rect: ColorRect

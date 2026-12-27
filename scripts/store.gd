@@ -69,6 +69,29 @@ static func buy_laser(app: Node) -> String:
 	app._save_profile()
 	return ""
 
+## The 25 coin GUN CRATE: 5% the legendary Inferno MP5, otherwise 5, 10 or 15 coins.
+## A duplicate legendary is paid back as coins. Returns {"error"} or {"text","coins","legend"}.
+static func buy_gun_crate(app: Node, rng := RandomNumberGenerator.new()) -> Dictionary:
+	if not _spend(app, Data.GUN_CRATE_PRICE):
+		return {"error": "Not enough coins. Play matches to earn more."}
+	var result := {"coins": 0, "legend": false, "text": ""}
+	if rng.randf() < Data.LEGEND_CHANCE:
+		if app.profile.owned_skins.has("flame_mp5"):
+			result.coins = Data.GUN_CRATE_PRICE
+			result.text = "LEGENDARY INFERNO MP5 again! Paid back as +%d COINS" % result.coins
+		else:
+			app.profile.owned_skins.append("flame_mp5")
+			app.profile.equipped_skins[str(Data.MP5)] = "flame_mp5"
+			result.legend = true
+			result.text = "LEGENDARY!  INFERNO MP5 unlocked and equipped!"
+	else:
+		var roll := rng.randf()
+		result.coins = 5 if roll < 0.5 else (10 if roll < 0.8 else 15)
+		result.text = "+%d COINS" % result.coins
+	app.profile.coins += int(result.coins)
+	app._save_profile()
+	return result
+
 ## Opens one crate. Returns {"error": "..."} or {"text": "...", "coins": n, "chute": index or -1}.
 static func buy_crate(app: Node, rng := RandomNumberGenerator.new()) -> Dictionary:
 	if crates_left(app) <= 0:
@@ -146,6 +169,19 @@ class Preview extends Control:
 				draw_rect(Rect2(box.position.x, box.position.y + box.size.y * 0.35, box.size.x, box.size.y * 0.3), Color("#ffd23f"))
 				draw_rect(Rect2(mid.x - 7, box.position.y, 14, box.size.y), Color("#ffd23f"))
 				draw_string(ThemeDB.fallback_font, Vector2(mid.x - 8, mid.y + 8 + bob), "?", HORIZONTAL_ALIGNMENT_CENTER, -1, 30, Color("#101827"))
+			"guncrate":
+				var gs := minf(w, h) * 0.34
+				var gb := sin(t * 2.0) * 4.0
+				draw_circle(mid, gs * 1.5, Color(1.0, 0.7, 0.1, 0.14 + 0.08 * sin(t * 5.0)))
+				var gbox := Rect2(mid.x - gs * 0.5, mid.y + gs * 0.35 + gb, gs, gs * 0.7)
+				draw_rect(gbox, Color("#3a2a1a"))
+				draw_rect(gbox, Color("#140c06"), false, 4.0)
+				draw_rect(Rect2(gbox.position.x, gbox.position.y + gbox.size.y * 0.35, gbox.size.x, gbox.size.y * 0.25), Color("#ff9d1f"))
+				var gk := gs / 60.0 * 2.1
+				draw_set_transform_matrix(Transform2D(Vector2(gk, 0), Vector2(0, gk), Vector2(mid.x - 16 * gk, mid.y - gs * 0.45 + gb)))
+				draw_texture_rect(skin_texture, Rect2(-14, -13, 60, 26), false)
+				Art.mp5_flames(self, t)
+				draw_set_transform_matrix(Transform2D.IDENTITY)
 			"laser":
 				draw_texture_rect(Art.laser_icon(), Rect2(mid.x - 50, mid.y - 46 + sin(t * 1.8) * 3.0, 100, 100), false)
 				var gy := h * 0.78
@@ -184,6 +220,7 @@ static func items(app: Node, tab: int) -> Array:
 		var k := skin_by_id("winter_ak")
 		out.append({"type": "skin", "id": k.id, "name": k.name, "desc": k.desc, "price": k.price, "owned": app.profile.owned_skins.has(k.id), "power": "+20% fire rate   •   +10% damage   •   glow, snowfall"})
 	if tab == 0 or tab == 3:
+		out.append({"type": "guncrate", "id": "guncrate", "name": "GUN CRATE", "desc": "5% chance of the LEGENDARY Inferno MP5 with roaring yellow flame. Otherwise 5, 10 or 15 coins.", "price": Data.GUN_CRATE_PRICE, "owned": false, "power": "Legendary drop rate 5%   •   no monthly limit"})
 		out.append({"type": "crate", "id": "crate", "name": "SUPPLY CRATE", "desc": "Random coins, a rare parachute or a 300 coin jackpot.", "price": Data.CRATE_PRICE, "owned": false, "power": "%d left this month (limit %d)" % [crates_left(app), Data.CRATE_LIMIT]})
 	if tab == 0 or tab == 2:
 		for i in range(Data.CHUTES.size()):
@@ -283,7 +320,7 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 	app._label(col, sel.name, 22, Color("#bfe6fb"), false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	app._label(col, sel.desc, 14, Color("#dbe4f2"), false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	app._label(col, sel.power, 14, GOLD, false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var note: Label = app._label(col, message, 15, Color("#ff9f7a") if message != "" and not message.begins_with("Got") and not message.begins_with("NEW") and not message.begins_with("JACKPOT") and not message.begins_with("+") else Color("#74e3a3"), false)
+	var note: Label = app._label(col, message, 15, Color("#ff9f7a") if message != "" and not message.begins_with("Got") and not message.begins_with("NEW") and not message.begins_with("JACKPOT") and not message.begins_with("LEGENDARY") and not message.begins_with("+") else Color("#74e3a3"), false)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var buy: Button
 	if sel.owned and sel.type == "laser":
@@ -312,6 +349,9 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 					msg = buy_laser(app)
 					if msg == "":
 						msg = "Got the Laser Sight! It is ON."
+				"guncrate":
+					var gr := buy_gun_crate(app)
+					msg = gr.get("error", gr.get("text", ""))
 				"crate":
 					var r := buy_crate(app)
 					msg = r.get("error", r.get("text", ""))
@@ -328,6 +368,9 @@ static func _setup_preview(pv: Preview, it: Dictionary, app: Node) -> void:
 			pv.kind = "chute"
 			pv.index = it.index
 			pv.tint = Data.HEROES[app.profile.hero].color
+		"guncrate":
+			pv.kind = "guncrate"
+			pv.skin_texture = Art.skin_big(Data.MP5)
 		"crate":
 			pv.kind = "crate"
 		"laser":

@@ -125,7 +125,7 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	elif tab == 3:
 		app._label(list, "LOBBY BACKGROUND - tap one to use it", 15, Color("#e8eefb"))
-		var kinds := [["winter", "WINTER LAND", "Glowing aurora, falling snow and ice crystals with bloom. The new default."], ["classic", "CLASSIC SUNSET", "The original mountains and sunset lobby."], ["neon", "NEON ARENA", "Synthwave grid and twin portals, from the Solo Leveling arena."]]
+		var kinds := [["frozen", "FROZEN FALLS", "Your frozen waterfall base with falling snow, mist, shimmering ice and blinking lights. The new default."], ["winter", "WINTER LAND", "Glowing aurora, falling snow and ice crystals with bloom."], ["classic", "CLASSIC SUNSET", "The original mountains and sunset lobby."], ["neon", "NEON ARENA", "Synthwave grid and twin portals, from the Solo Leveling arena."]]
 		for kd: Array in kinds:
 			var on: bool = profile.lobby_bg == kd[0]
 			var brow := app._row(list) as HBoxContainer

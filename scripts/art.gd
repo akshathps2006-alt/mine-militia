@@ -132,7 +132,36 @@ const WINTER_PISTOL := '<defs><linearGradient id="i" x1="0" y1="0" x2="0" y2="1"
 
 ## Winterland AK-47: the same rifle shape in glittering ice.
 const WINTER_AK := '<defs><linearGradient id="i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6fdff"/><stop offset="0.5" stop-color="#a8dcf5"/><stop offset="1" stop-color="#4e92c8"/></linearGradient><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9f7ff"/><stop offset="1" stop-color="#6fb0dc"/></linearGradient></defs><g stroke="#1a1d24" stroke-width="1.8" stroke-linejoin="round"><path d="M0 8 L11 9 L11 16 L5 17 L0 21Z" fill="url(#g)"/><path d="M15 15 L20 15 L19 23 L14 22Z" fill="url(#g)"/><path d="M24 15 L31 15 Q35 20 32 25 L27 24 Q27 19 24 15Z" fill="#3c82bd"/><rect x="10" y="7" width="22" height="8" rx="1.5" fill="url(#i)"/><rect x="31" y="9" width="14" height="6" rx="1.5" fill="url(#g)"/><rect x="31" y="6" width="17" height="2.6" fill="#8cc3e6"/><rect x="44" y="9.8" width="14" height="2.8" fill="#9ccfee"/><path d="M55 6.5 L55 10" stroke-width="1.6"/><path d="M14 9 L28 9" stroke="#ffffff" stroke-width="1"/></g><path d="M34 15 L35 19.5 L36 15Z M38 15 L38.8 18.5 L39.6 15Z M42 15 L42.8 19 L43.6 15Z" fill="#e6f8ff" stroke="#1a1d24" stroke-width="0.8"/><g fill="#ffffff"><circle cx="48" cy="5" r="1"/><circle cx="4" cy="7" r="0.8"/><circle cx="24" cy="5" r="0.7"/></g>'
-const SKIN_ART := {0: WINTER_PISTOL, 14: WINTER_AK}
+## Legendary Inferno MP5: charred black steel with molten gold cracks. Its flames are drawn live by mp5_flames().
+const INFERNO_MP5 := '<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset="0.5" stop-color="#ffb81f"/><stop offset="1" stop-color="#d9480f"/></linearGradient><linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b4a3a"/><stop offset="1" stop-color="#16110d"/></linearGradient></defs><g stroke="#140c06" stroke-width="1.8" stroke-linejoin="round"><path d="M0 8 L9 8 L9 15 L2 16Z" fill="url(#k)"/><path d="M12 15 L18 15 L17 23 L11 22Z" fill="url(#f)"/><path d="M24 15 L30 15 L32 25 L26 26Z" fill="url(#k)"/><rect x="8" y="6" width="26" height="9" rx="2" fill="url(#k)"/><rect x="33" y="7" width="15" height="7.5" rx="2" fill="url(#f)"/><rect x="47" y="9" width="9" height="3.4" fill="#2a1a0c"/><circle cx="55" cy="10.7" r="2" fill="#ffcf40"/></g><path d="M11 9 L17 11 L21 8 L27 12 L31 9" stroke="#ffd23f" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M36 9.5 L46 9.5 M36 12 L46 12" stroke="#fff6c8" stroke-width="0.8"/>'
+const SKIN_ART := {0: WINTER_PISTOL, 14: WINTER_AK, 12: INFERNO_MP5}
+
+## Yellow flame licking along the gun, in the gun's own coordinates (the gun is the box x -14..46, y -13..13).
+## Layered teardrops that flicker, a hot core, rising embers and a muzzle glow, like a real fire.
+static func mp5_flames(c: CanvasItem, clock: float, k := 1.0) -> void:
+	c.draw_texture_rect(puff(), Rect2(-20, -30, 92, 60), false, Color(1.0, 0.7, 0.1, 0.30 + 0.12 * sin(clock * 9.0)))
+	c.draw_texture_rect(puff(), Rect2(38, -16, 36, 32), false, Color(1.0, 0.85, 0.3, 0.45 + 0.15 * sin(clock * 13.0)))
+	for i in range(11):
+		var x := -6.0 + float(i) * 4.6
+		var fl := 0.5 + 0.5 * sin(clock * (9.0 + (i % 4) * 2.3) + i * 1.9)
+		var fl2 := 0.5 + 0.5 * sin(clock * (6.0 + (i % 3) * 3.1) + i * 0.7)
+		var hgt := (7.0 + 9.0 * fl) * (1.2 if i % 3 == 0 else 1.0)
+		var sway := sin(clock * 5.0 + i) * 2.2 + fl2 * 1.5
+		var base := Vector2(x, -12.0)
+		for layer in range(3):
+			var wd := 3.4 - layer * 0.9
+			var hh := hgt * (1.0 - layer * 0.3)
+			var col: Color = [Color(1.0, 0.45, 0.05, 0.75), Color(1.0, 0.78, 0.15, 0.85), Color(1.0, 0.97, 0.7, 0.9)][layer]
+			c.draw_colored_polygon(PackedVector2Array([base + Vector2(-wd, 1), base + Vector2(-wd * 0.6, -hh * 0.5), base + Vector2(sway, -hh), base + Vector2(wd * 0.6, -hh * 0.5), base + Vector2(wd, 1)]), col)
+	for i in range(8): # embers
+		var life := fposmod(clock * (0.9 + (i % 3) * 0.3) + i * 0.37, 1.0)
+		var ex := -4.0 + float(i) * 6.0 + sin(clock * 3.0 + i * 2.0) * 4.0
+		c.draw_circle(Vector2(ex, -14.0 - life * 22.0), 1.2 * (1.0 - life) + 0.3, Color(1.0, 0.8, 0.25, 1.0 - life))
+	# the muzzle breathes a little fire forward
+	var m := 0.5 + 0.5 * sin(clock * 15.0)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(46, 2), Vector2(50 + 8.0 * m, -3), Vector2(60 + 6.0 * m, 0), Vector2(50 + 8.0 * m, 3), Vector2(46, 6)]), Color(1.0, 0.7, 0.1, 0.75))
+	c.draw_colored_polygon(PackedVector2Array([Vector2(47, 2.5), Vector2(52 + 5.0 * m, 0), Vector2(47, 5.5)]), Color(1.0, 0.96, 0.7, 0.9))
+
 
 static func skin_texture(w: int) -> Texture2D:
 	return svg("skin_winter%d" % w, 60, 26, SKIN_ART.get(w, WINTER_PISTOL))
@@ -270,12 +299,15 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 	c.draw_set_transform_matrix(base)
 	_limb(c, Vector2(f * 8, -8 + bob), Vector2(f * 8, 3 + bob), front, sleeve.darkened(0.25), 5.0)
 	c.draw_set_transform_matrix(base * Transform2D(aim.angle(), Vector2(1, f), 0.0, hold))
-	if skinned: # glow in, glow out
+	var flame_gun := skinned and weapon == Data.MP5 # the legendary yellow-flame MP5
+	if skinned and not flame_gun: # glow in, glow out
 		var pulse := 0.5 + 0.5 * sin(clock * 2.6)
 		c.draw_texture_rect(puff(), Rect2(-10, -26, 76, 52), false, Color(0.55, 0.88, 1.0, 0.18 + 0.4 * pulse))
 		c.draw_texture_rect(skin_texture(weapon), Rect2(-17, -16, 66, 32), false, Color(0.6, 0.92, 1.0, 0.1 + 0.34 * pulse))
 	c.draw_texture_rect(skin_texture(weapon) if skinned else gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash)
-	if skinned: # snowfall around the gun
+	if flame_gun:
+		mp5_flames(c, clock)
+	elif skinned: # snowfall around the gun
 		for i in range(6):
 			var fall := fposmod(clock * (14.0 + i * 3.0) + i * 9.0, 30.0)
 			c.draw_circle(Vector2(2.0 + i * 9.0 + sin(clock * 1.7 + i) * 3.0, -16.0 + fall), 1.1 + float(i % 2) * 0.5, Color(1, 1, 1, 0.9 * (1.0 - fall / 34.0)))

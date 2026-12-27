@@ -68,6 +68,7 @@ const CHUTES := [
 const SKINS := [
 	{"id": "winter_pistol", "weapon": 0, "name": "WINTERLAND PISTOL", "desc": "Frozen pistol from the Winter Land event", "rate": 1.2, "damage": 1.05, "reload": 0.95, "price": 0},
 	{"id": "winter_ak", "weapon": 14, "name": "WINTERLAND AK-47", "desc": "Glowing frozen AK-47 with a snowfall aura", "rate": 1.2, "damage": 1.1, "reload": 1.0, "price": 1000},
+	{"id": "flame_mp5", "weapon": 12, "name": "INFERNO MP5", "desc": "LEGENDARY. An MP5 wrapped in roaring yellow flame", "rate": 1.2, "damage": 1.1, "reload": 0.95, "price": 0},
 	{"id": "flame_wall", "weapon": -1, "name": "FLAMING ICE WALL", "desc": "Your ice wall burns with blue-white fire", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 10000},
 ]
 
@@ -75,6 +76,8 @@ const SKINS := [
 const COINS_GAME := 5 # every finished match
 const COINS_BR_WIN := 15 # winning a battle royale
 const CRATE_PRICE := 50
+const GUN_CRATE_PRICE := 25
+const LEGEND_CHANCE := 0.05
 const CRATE_LIMIT := 3 # per calendar month
 
 # Ranks, lowest to highest. The groups are shown on the profile.

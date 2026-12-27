@@ -16,7 +16,7 @@ const Store := preload("res://scripts/store.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "6.8"
+const VERSION := "6.9"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -124,7 +124,7 @@ class Portrait extends Control:
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
 	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
-	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "lobby_bg": "winter", "owned_laser": false, "laser_on": true, "bloom": true, "crate_month": "", "crates_bought": 0}
+	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "lobby_bg": "frozen", "bg_ver": 0, "owned_laser": false, "laser_on": true, "bloom": true, "crate_month": "", "crates_bought": 0}
 var game: Node2D
 var postfx: CanvasLayer
 var hud: Control
@@ -219,6 +219,9 @@ func _load_profile() -> void:
 	# Saves from before 4.3 had one sound switch and only a choice of headgear.
 	profile.fx = cfg.get_value("profile", "fx", cfg.get_value("profile", "sound", true))
 	profile.music = cfg.get_value("profile", "music", true)
+	if int(profile.bg_ver) < 2: # v6.9: the Frozen Falls picture is the default lobby
+		profile.lobby_bg = "frozen"
+		profile.bg_ver = 2
 	if profile.look.is_empty():
 		profile.look = {"hat": profile.helmet}
 	profile.look = Wardrobe.clean(profile.look)
@@ -549,7 +552,9 @@ func show_home() -> void:
 	var title := _label(root, "MINE MILITIA", 62, Color("#ffd23f"))
 	title.add_theme_color_override("font_outline_color", Color("#3a1d10"))
 	title.add_theme_constant_override("outline_size", 16)
-	_label(root, "v%s  •  %s  •  BEST SURVIVAL WAVE %d" % [VERSION, Data.RANKS[Data.rank_of(int(profile.rxp))].name, profile.best_wave], 15, Color("#e8eefb"))
+	var sub := _label(root, "v%s  •  %s  •  BEST SURVIVAL WAVE %d" % [VERSION, Data.RANKS[Data.rank_of(int(profile.rxp))].name, profile.best_wave], 15, Color("#e8eefb"))
+	sub.add_theme_color_override("font_outline_color", Color("#06101e"))
+	sub.add_theme_constant_override("outline_size", 8)
 	var body := _row(root)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := _column(body)
