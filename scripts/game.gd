@@ -228,6 +228,7 @@ var banner_time := 0.0
 var team_score := [0, 0]
 # capture the flag: one entry per team (the flag OF that team): home, pos, at_home, carrier, away
 var flags: Array = []
+var laser := false # laser sight attachment (bought in the store) for the local player
 var emote_id := "" # the emote the local player has equipped ("" = none)
 const INK_COLOR := Color("#1a1d24")
 var wave := 0
@@ -3051,6 +3052,37 @@ func _sprite(c: CanvasItem, tex: Texture2D, at: Vector2, rot := 0.0, k := 1.0) -
 func _draw_puff(c: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
 	c.draw_texture_rect(Art.puff(), Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, color)
 
+## Mini Militia style laser: a red line with white dashes that ends in a red dot where it hits.
+func laser_end(s: Soldier, reach := 900.0) -> Vector2:
+	var from: Vector2 = s.pos + Vector2(0, -6) + s.aim * 30.0
+	var at := from
+	var step := 8.0
+	var n := int(reach / step)
+	for i in range(n):
+		var p := from + s.aim * step * float(i)
+		if solid_at(p):
+			return p
+		for o: Soldier in soldiers.values():
+			if o != s and o.alive and not o.aboard and o.pos.distance_to(p) < 20.0:
+				return p
+		at = p
+	return at
+
+func _draw_laser(c: CanvasItem, s: Soldier) -> void:
+	var from: Vector2 = s.pos + Vector2(0, -6) + s.aim * 30.0
+	var to := laser_end(s)
+	var len := from.distance_to(to)
+	var dir := s.aim
+	c.draw_line(from, to, Color(1.0, 0.1, 0.1, 0.28), 6.0)
+	c.draw_line(from, to, Color(1.0, 0.15, 0.12, 0.9), 2.0)
+	var d := fposmod(-clock * 90.0, 26.0)
+	while d < len:
+		c.draw_line(from + dir * d, from + dir * minf(len, d + 9.0), Color(1, 1, 1, 0.95), 2.4)
+		d += 26.0
+	_draw_puff(c, to, 16.0 + sin(clock * 12.0) * 2.0, Color(1.0, 0.1, 0.05, 0.55))
+	c.draw_circle(to, 4.0, Color(1.0, 0.12, 0.1))
+	c.draw_circle(to, 1.6, Color(1, 1, 1, 0.9))
+
 ## An emote above the head: a speech bubble and a waving hand.
 func _draw_emote(c: CanvasItem, s: Soldier) -> void:
 	var e: Dictionary = {"text": "HAI!"}
@@ -3189,6 +3221,8 @@ func _draw_actors() -> void:
 			s.cat_look = Art.cat_look(s.look, s.hero)
 		if s.flame <= 0.0: # while on fire ORI is only the burning circle
 			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon() + (Art.SKIN_BASE if not skin_of(s, s.weapon()).is_empty() else 0), s.cat_look if s.hero in [Data.AVA, Data.RISH, Data.SG] else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir, is_dual(s, s.weapon()))
+		if s.id == my_id and laser and s.alive and s.flame <= 0.0 and not s.aboard and not s.chute:
+			_draw_laser(c, s)
 		if s.melee > 0 and s.flame <= 0.0:
 			_draw_melee(c, s, size)
 		if s.shock > 0.0:

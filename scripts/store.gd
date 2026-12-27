@@ -4,7 +4,7 @@ extends RefCounted
 const Data := preload("res://scripts/data.gd")
 const Art := preload("res://scripts/art.gd")
 const GOLD := Color("#ffd23f")
-const TABS := ["HIGHLIGHT", "WEAPON SKINS", "PARACHUTES", "CRATES", "SPECIAL"]
+const TABS := ["HIGHLIGHT", "WEAPON SKINS", "PARACHUTES", "CRATES", "SPECIAL", "ATTACHMENTS"]
 
 # ---------------------------------------------------------------- rules (no UI, easy to test)
 
@@ -54,6 +54,18 @@ static func buy_chute(app: Node, index: int) -> String:
 		return "Not enough coins. Play matches to earn more."
 	app.profile.owned_chutes.append(index)
 	app.profile.chute = index
+	app._save_profile()
+	return ""
+
+const LASER_PRICE := 55
+
+static func buy_laser(app: Node) -> String:
+	if app.profile.owned_laser:
+		return "You already own this."
+	if not _spend(app, LASER_PRICE):
+		return "Not enough coins. Play matches to earn more."
+	app.profile.owned_laser = true
+	app.profile.laser_on = true
 	app._save_profile()
 	return ""
 
@@ -134,6 +146,19 @@ class Preview extends Control:
 				draw_rect(Rect2(box.position.x, box.position.y + box.size.y * 0.35, box.size.x, box.size.y * 0.3), Color("#ffd23f"))
 				draw_rect(Rect2(mid.x - 7, box.position.y, 14, box.size.y), Color("#ffd23f"))
 				draw_string(ThemeDB.fallback_font, Vector2(mid.x - 8, mid.y + 8 + bob), "?", HORIZONTAL_ALIGNMENT_CENTER, -1, 30, Color("#101827"))
+			"laser":
+				draw_texture_rect(Art.laser_icon(), Rect2(mid.x - 50, mid.y - 46 + sin(t * 1.8) * 3.0, 100, 100), false)
+				var gy := h * 0.78
+				var x0 := w * 0.08
+				var x1 := w * 0.86
+				draw_line(Vector2(x0, gy), Vector2(x1, gy), Color(1, 0.1, 0.1, 0.3), 7.0)
+				draw_line(Vector2(x0, gy), Vector2(x1, gy), Color(1, 0.15, 0.12), 2.5)
+				var dd := fposmod(-t * 90.0, 26.0)
+				while x0 + dd < x1:
+					draw_line(Vector2(x0 + dd, gy), Vector2(minf(x1, x0 + dd + 9.0), gy), Color.WHITE, 2.5)
+					dd += 26.0
+				draw_circle(Vector2(x1, gy), 14.0 + sin(t * 10.0) * 2.0, Color(1, 0.1, 0.05, 0.4))
+				draw_circle(Vector2(x1, gy), 5.0, Color(1, 0.12, 0.1))
 			"wall":
 				var rect := Rect2(mid.x - 24, mid.y - 90, 48, 180)
 				draw_texture_rect(Art.ice_wall(48, 180, 0.0), rect, false, Color(0.9, 0.95, 1.0))
@@ -167,6 +192,8 @@ static func items(app: Node, tab: int) -> Array:
 	if tab == 0 or tab == 4:
 		var w := skin_by_id("flame_wall")
 		out.append({"type": "wall", "id": w.id, "name": w.name, "desc": w.desc, "price": w.price, "owned": app.profile.owned_skins.has(w.id), "power": "Hero ice wall skin (cosmetic)"})
+	if tab == 0 or tab == 5:
+		out.append({"type": "laser", "id": "laser", "name": "LASER SIGHT", "desc": "A red aim laser with a dot where your shots will land, just like Mini Militia. Switch it on or off any time.", "price": LASER_PRICE, "owned": app.profile.owned_laser, "power": "Attachment for every gun   •   %s" % ("ON" if app.profile.laser_on else "OFF")})
 	return out
 
 static func screen(app: Node, back: Callable, tab := 0, selected := 0, message := "") -> void:
@@ -259,7 +286,14 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 	var note: Label = app._label(col, message, 15, Color("#ff9f7a") if message != "" and not message.begins_with("Got") and not message.begins_with("NEW") and not message.begins_with("JACKPOT") and not message.begins_with("+") else Color("#74e3a3"), false)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var buy: Button
-	if sel.owned:
+	if sel.owned and sel.type == "laser":
+		buy = app._button(col, "LASER: %s  (tap to switch)" % ("ON" if app.profile.laser_on else "OFF"), func():
+			app.profile.laser_on = not app.profile.laser_on
+			app._save_profile()
+			app.apply_settings()
+			screen(app, back, tab, selected, "Laser is now %s." % ("ON" if app.profile.laser_on else "OFF"))
+		, 62, Color("#4cae6a") if app.profile.laser_on else Color("#7a3a3a"))
+	elif sel.owned:
 		buy = app._button(col, "OWNED", func(): pass, 58, Color("#4cae6a"))
 		buy.disabled = true
 	else:
@@ -274,6 +308,10 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 					msg = buy_chute(app, sel.index)
 					if msg == "":
 						msg = "Got %s! Equipped." % sel.name
+				"laser":
+					msg = buy_laser(app)
+					if msg == "":
+						msg = "Got the Laser Sight! It is ON."
 				"crate":
 					var r := buy_crate(app)
 					msg = r.get("error", r.get("text", ""))
@@ -292,5 +330,7 @@ static func _setup_preview(pv: Preview, it: Dictionary, app: Node) -> void:
 			pv.tint = Data.HEROES[app.profile.hero].color
 		"crate":
 			pv.kind = "crate"
+		"laser":
+			pv.kind = "laser"
 		"wall":
 			pv.kind = "wall"

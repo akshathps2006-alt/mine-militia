@@ -28,6 +28,13 @@ static func settings(app: Node, back: Callable) -> void:
 		app._save_profile()
 		app.apply_settings()
 	)
+	var bloom: Button = app._button(video, "BLOOM: " + ("ON" if profile.bloom else "OFF"), func(): pass, 60)
+	bloom.pressed.connect(func():
+		profile.bloom = not profile.bloom
+		bloom.text = "BLOOM: " + ("ON" if profile.bloom else "OFF")
+		app._save_profile()
+		app.apply_settings()
+	)
 	var fps: Button = app._button(video, "FPS LIMIT: %d" % app.FPS_STEPS[profile.fps], func(): pass, 60)
 	fps.pressed.connect(func():
 		profile.fps = (profile.fps + 1) % app.FPS_STEPS.size()
@@ -91,8 +98,8 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 	var profile: Dictionary = app.profile
 	app._label(root, "VAULT", 34, Color("#ffd23f"))
 	var tabs := app._row(root) as HBoxContainer
-	for i in range(3):
-		app._button(tabs, ["MUSIC", "PARACHUTE", "EMOTE"][i], func(): vault(app, back, i), 52, GOLD if i == tab else Color("#3a5172"))
+	for i in range(4):
+		app._button(tabs, ["MUSIC", "PARACHUTE", "EMOTE", "BACKGROUND"][i], func(): vault(app, back, i), 52, GOLD if i == tab else Color("#3a5172"))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -116,6 +123,26 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 			card.add_theme_font_size_override("font_size", 18)
 		var note: Label = app._label(list, "More tracks will be added here later. Music can be switched off in SETTINGS.", 13)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif tab == 3:
+		app._label(list, "LOBBY BACKGROUND - tap one to use it", 15, Color("#e8eefb"))
+		var kinds := [["winter", "WINTER LAND", "Glowing aurora, falling snow and ice crystals with bloom. The new default."], ["classic", "CLASSIC SUNSET", "The original mountains and sunset lobby."], ["neon", "NEON ARENA", "Synthwave grid and twin portals, from the Solo Leveling arena."]]
+		for kd: Array in kinds:
+			var on: bool = profile.lobby_bg == kd[0]
+			var brow := app._row(list) as HBoxContainer
+			var prev := Control.new()
+			prev.custom_minimum_size = Vector2(190, 110)
+			prev.clip_contents = true
+			prev.add_child(app.LobbyArt.build(kd[0], 0) if kd[0] != "classic" else app.MenuArt.new())
+			prev.get_child(0).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			brow.add_child(prev)
+			var bcard: Button = app._button(brow, "%s%s\n%s" % [kd[1], "   [IN USE]" if on else "", kd[2]], func():
+				profile.lobby_bg = kd[0]
+				app._save_profile()
+				vault(app, back, 3)
+			, 110, Color("#4cae6a") if on else Color("#3a5172"))
+			bcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bcard.add_theme_font_size_override("font_size", 17)
+		app._label(list, "Bloom and colour grading can be switched off in SETTINGS.", 13)
 	elif tab == 2:
 		app._label(list, "EMOTE  -  press the EMOTE button in a match to show it above your head", 15, Color("#e8eefb"))
 		var none_on: bool = profile.emote == ""

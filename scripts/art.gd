@@ -22,6 +22,17 @@ static func svg(key: String, w: float, h: float, body: String) -> Texture2D:
 static func puff() -> Texture2D:
 	return svg("puff", 64, 64, '<defs><radialGradient id="g"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="0.55" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><circle cx="32" cy="32" r="32" fill="url(#g)"/>')
 
+## Laser sight: a black box with two bumps, a red dot and a red burst.
+static func laser_icon() -> Texture2D:
+	return svg("laser_icon", 100, 100, '<defs><radialGradient id="b"><stop offset="0" stop-color="#ff4a3a" stop-opacity="0.9"/><stop offset="1" stop-color="#ff1a10" stop-opacity="0"/></radialGradient></defs><circle cx="76" cy="58" r="22" fill="url(#b)"/><polygon points="76,30 80,50 98,44 84,58 98,72 80,66 76,86 72,66 54,72 68,58 54,44 72,50" fill="#ff3b2e" opacity="0.85"/><rect x="14" y="46" width="52" height="26" rx="5" fill="#15171c" stroke="#555a66" stroke-width="2"/><rect x="24" y="38" width="12" height="10" rx="3" fill="#15171c" stroke="#555a66" stroke-width="2"/><rect x="46" y="38" width="12" height="10" rx="3" fill="#15171c" stroke="#555a66" stroke-width="2"/><circle cx="66" cy="59" r="6" fill="#ff2a1a"/><circle cx="66" cy="59" r="2.5" fill="#fff"/>')
+
+## Round lobby button icons: profile (ring and person) and add friend (person and circled plus).
+static func icon_profile() -> Texture2D:
+	return svg("icon_profile", 96, 96, '<circle cx="48" cy="48" r="38" fill="none" stroke="#f4f6fa" stroke-width="6"/><circle cx="48" cy="36" r="12" fill="#f4f6fa"/><path d="M24 70 Q24 52 48 52 Q72 52 72 70 Q60 78 48 78 Q36 78 24 70Z" fill="#f4f6fa"/>')
+
+static func icon_friends() -> Texture2D:
+	return svg("icon_friends", 96, 96, '<circle cx="40" cy="30" r="14" fill="#f4f6fa"/><path d="M12 76 Q12 50 40 50 Q56 50 62 58 L62 76Z" fill="#f4f6fa"/><circle cx="70" cy="66" r="19" fill="#11182b" stroke="#f4f6fa" stroke-width="5"/><path d="M70 55 L70 77 M59 66 L81 66" stroke="#f4f6fa" stroke-width="6" stroke-linecap="round"/>')
+
 static func _paint(body: String, tint: Color, band: Color) -> String:
 	return body.replace("{c}", "#" + tint.to_html(false)).replace("{d}", "#" + tint.darkened(0.38).to_html(false)).replace("{l}", "#" + tint.lightened(0.35).to_html(false)).replace("{b}", "#" + band.to_html(false))
 

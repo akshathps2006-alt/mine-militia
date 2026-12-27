@@ -9,12 +9,14 @@ const Sfx := preload("res://scripts/sfx.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const LobbyAnim := preload("res://scripts/lobby_anim.gd")
 const Screens := preload("res://scripts/screens.gd")
+const LobbyArt := preload("res://scripts/lobbyart.gd")
+const PostFX := preload("res://scripts/postfx.gd")
 const Social := preload("res://scripts/social.gd")
 const Store := preload("res://scripts/store.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "6.7"
+const VERSION := "6.8"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -122,8 +124,9 @@ class Portrait extends Control:
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
 	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
-	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "crate_month": "", "crates_bought": 0}
+	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "lobby_bg": "winter", "owned_laser": false, "laser_on": true, "bloom": true, "crate_month": "", "crates_bought": 0}
 var game: Node2D
+var postfx: CanvasLayer
 var hud: Control
 var sfx: Node
 var ui: CanvasLayer
@@ -162,7 +165,10 @@ func _ready() -> void:
 	game.name = "Game"
 	game.sfx = sfx
 	add_child(game)
+	postfx = PostFX.new()
+	add_child(postfx)
 	var hud_layer := CanvasLayer.new()
+	hud_layer.layer = 2
 	add_child(hud_layer)
 	hud = Hud.new()
 	hud.game = game
@@ -247,6 +253,7 @@ func apply_settings() -> void:
 	sfx.music_enabled = profile.music
 	sfx.lobby_choice = profile.lobby_music
 	game.emote_id = profile.emote if profile.owned_emotes.has(profile.emote) else ""
+	game.laser = bool(profile.owned_laser) and bool(profile.laser_on)
 	game.chute_style = clampi(profile.chute, 0, Data.CHUTES.size() - 1)
 	var quality: int = clampi(profile.graphics, 0, 2)
 	hud.sensitivity = profile.sensitivity
@@ -255,6 +262,8 @@ func apply_settings() -> void:
 	hud.button_alpha = profile.hud_alpha
 	hud.quality = quality
 	game.quality = quality
+	if postfx != null:
+		postfx.set_state(bool(profile.bloom) and game.running, quality)
 	if game.running:
 		game.scenery.quality = quality
 		game.scenery.build(game.map_index, game.camera)
@@ -293,10 +302,17 @@ func _new_screen(id: String, dim := false) -> VBoxContainer:
 	screen.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	ui.add_child(screen)
 	if not dim:
-		var art := MenuArt.new()
-		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		screen.add_child(art)
+		var bg: String = profile.lobby_bg
+		var bloom_q: int = clampi(profile.graphics, 0, 2) if profile.bloom else 0
+		if bg == "classic":
+			var art := MenuArt.new()
+			art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			screen.add_child(art)
+			if bloom_q > 0:
+				screen.add_child(PostFX.make_rect(bloom_q))
+		else:
+			screen.add_child(LobbyArt.build(bg, bloom_q))
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
@@ -533,7 +549,7 @@ func show_home() -> void:
 	var title := _label(root, "MINE MILITIA", 62, Color("#ffd23f"))
 	title.add_theme_color_override("font_outline_color", Color("#3a1d10"))
 	title.add_theme_constant_override("outline_size", 16)
-	_label(root, "v%s  •  %s  •  %d XP  •  BEST SURVIVAL WAVE %d" % [VERSION, _rank(), profile.xp, profile.best_wave], 15, Color("#e8eefb"))
+	_label(root, "v%s  •  %s  •  BEST SURVIVAL WAVE %d" % [VERSION, Data.RANKS[Data.rank_of(int(profile.rxp))].name, profile.best_wave], 15, Color("#e8eefb"))
 	var body := _row(root)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := _column(body)
@@ -550,12 +566,6 @@ func show_home() -> void:
 	_name_field(left, func(): pass)
 	var hero_info := _label(left, "%s: %s" % [Data.HEROES[profile.hero].ability, Data.HEROES[profile.hero].desc], 14, Color("#e8eefb"))
 	hero_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var social := _row(left)
-	var gap := Control.new() # keeps the buttons clear of the round side buttons
-	gap.custom_minimum_size = Vector2(76, 0)
-	social.add_child(gap)
-	_button(social, "PROFILE", Social.profile_screen.bind(self, show_home), 46, Color("#4cae6a"))
-	_button(social, "FRIENDS  %d" % profile.friends.size(), Social.friends_screen.bind(self, show_home), 46, Color("#4cae6a"))
 	var look := _row(left)
 	_button(look, "HERO: " + Data.HEROES[profile.hero].name, show_heroes.bind(show_home), 52, Data.HEROES[profile.hero].color)
 	_button(look, "AVATAR", Screens.wardrobe.bind(self, show_home), 52, Color("#b06ad9"))
@@ -575,7 +585,59 @@ func show_home() -> void:
 	_button(opts2, "VAULT", Screens.vault.bind(self, show_home), 0, Color("#d9a441"))
 	_button(opts2, "SETTINGS", Screens.settings.bind(self, show_home))
 	_weapons_button()
+	_social_buttons()
 	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, 1-3 or T, E, R, Q, F, V punch, C scope, Esc.", 13, Color("#e8eefb"))
+
+## Round PROFILE and FRIENDS buttons in the top-right corner of the lobby.
+func _social_buttons() -> void:
+	var specs := [
+		[Art.icon_friends(), Social.friends_screen.bind(self, show_home), Color("#4cae6a"), profile.friends.size()],
+		[Art.icon_profile(), Social.profile_screen.bind(self, show_home), Color("#3fa7d6"), 0],
+	]
+	for n in range(specs.size()):
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		for state in ["normal", "hover", "pressed"]:
+			var st := StyleBoxFlat.new()
+			st.bg_color = Color("#101a2e") if state != "hover" else Color("#1b2c4a")
+			st.set_corner_radius_all(40)
+			st.set_border_width_all(4)
+			st.border_color = specs[n][2] if state != "pressed" else Color("#ffd23f")
+			st.shadow_color = Color(specs[n][2], 0.45)
+			st.shadow_size = 8
+			b.add_theme_stylebox_override(state, st)
+		b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		b.offset_right = -14 - n * 92
+		b.offset_left = b.offset_right - 80
+		b.offset_top = 10
+		b.offset_bottom = 90
+		var icon := TextureRect.new()
+		icon.texture = specs[n][0]
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icon.offset_left = 16
+		icon.offset_right = -16
+		icon.offset_top = 16
+		icon.offset_bottom = -16
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(icon)
+		if specs[n][3] > 0:
+			var badge := Label.new()
+			badge.text = str(specs[n][3])
+			badge.add_theme_font_size_override("font_size", 14)
+			badge.add_theme_color_override("font_color", Color("#14161c"))
+			var bs := StyleBoxFlat.new()
+			bs.bg_color = Color("#ffd23f")
+			bs.set_corner_radius_all(10)
+			bs.content_margin_left = 6
+			bs.content_margin_right = 6
+			badge.add_theme_stylebox_override("normal", bs)
+			badge.position = Vector2(54, 0)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(badge)
+		b.pressed.connect(specs[n][1])
+		screen.add_child(b)
 
 ## A round gun button on the left of the home screen opens the weapon list.
 func _weapons_button() -> void:
@@ -1862,6 +1924,8 @@ func _mm_join() -> void:
 var _invite_udp: PacketPeerUDP
 
 func _process(delta: float) -> void:
+	if postfx != null:
+		postfx.visible = postfx.want and game.running
 	if server_mode:
 		_server_tick(delta)
 		return
