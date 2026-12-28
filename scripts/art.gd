@@ -79,7 +79,7 @@ static func cat_look(look: Dictionary, hero: int) -> Dictionary:
 		return look
 	var cat: Dictionary = look.duplicate()
 	cat.cat = true
-	cat.skin = 6 if hero == Data.RISH else 5
+	cat.skin = 6 if hero == Data.RISH else (7 if hero == Data.GABA else 5)
 	cat.rish = hero == Data.RISH
 	cat.gaba = hero == Data.GABA
 	return cat
@@ -307,8 +307,9 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 		var tail := PackedVector2Array([Vector2(-f * 6, 12 + bob), Vector2(-f * 19, 14 + bob), Vector2(-f * 31, 4 + bob + sway * 0.3), Vector2(-f * 30 - sway * f, -12 + bob)])
 		c.draw_polyline(tail, INK, 8.5, true)
 		var rish: bool = look.get("rish", false)
-		c.draw_polyline(tail, (Color("#fbf6ee") if rish else Color("#f0903a")) * flash, 5.5, true)
-		c.draw_circle(tail[3], 3.4, (Color("#f2a45a") if rish else Color("#fff1dc")) * flash)
+		var gaba: bool = look.get("gaba", false)
+		c.draw_polyline(tail, (Color("#fbf6ee") if rish else (Color("#8f98a3") if gaba else Color("#f0903a"))) * flash, 5.5, true)
+		c.draw_circle(tail[3], 3.4, (Color("#f2a45a") if rish else (Color("#b9c2cc") if gaba else Color("#fff1dc"))) * flash)
 	_part(c, base, Vector2(-f * 13, -4 + bob), lean * 0.6, f, pack(), Vector2(10, 17), flash)
 	# legs: stride on the ground, trail behind in the air
 	for i in [0, 1]:

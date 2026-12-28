@@ -17,7 +17,7 @@ const Mail := preload("res://scripts/mail.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "7.3"
+const VERSION := "7.4"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -195,6 +195,7 @@ func _ready() -> void:
 		if _invite_udp.bind(Social.INVITE_PORT) != OK:
 			_invite_udp = null # another copy is already listening; invites just will not arrive
 		show_title()
+		_queue_warmup()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and game != null:
@@ -1313,13 +1314,59 @@ func start_solo_royale(map: int = Data.ROYALE_MAP, squad: int = -1) -> void:
 			roster[i].team = i / last_br_squad
 	_begin({"mode": Data.ROYALE, "squad": last_br_squad if last_br_squad > 1 else 1, "map": map, "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": roster})
 
+var _starting := false
+var _warm: Array = []
+
+## Gets the art the first frame of a match needs ready while the lobby is idle, so
+## the match starts without a long freeze on a phone.
+func _queue_warmup() -> void:
+	if not _warm.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	_warm = [Art.puff, Art.pack, Art.fist_icon, Art.medkit, Art.grenade_texture, Art.cat_head, Art.gaba_head, Art.rish_head]
+	for w in range(Data.WEAPONS.size()):
+		_warm.append(Art.gun_texture.bind(w))
+	for t in range(8):
+		_warm.append(Art.nade_texture.bind(t))
+	for i in range(1, 4):
+		_warm.append(Art.melee_texture.bind(i))
+	for k: Dictionary in Data.SKINS:
+		if k.weapon >= 0:
+			_warm.append(Art.skin_texture.bind(int(k.weapon), int(k.get("v", 0))))
+
+func _warm_step() -> void:
+	var t0 := Time.get_ticks_usec()
+	while not _warm.is_empty() and Time.get_ticks_usec() - t0 < 4000:
+		var c: Callable = _warm.pop_front()
+		c.call()
+
 func _begin(cfg: Dictionary) -> void:
+	if _starting:
+		return
 	if screen != null:
 		ui.remove_child(screen)
 		screen.queue_free()
 		screen = null
 	screen_name = ""
 	back_action = Callable()
+	if DisplayServer.get_name() != "headless":
+		# Show LOADING straight away so the tap is answered, then do the heavy start.
+		_starting = true
+		var veil := ColorRect.new()
+		veil.color = Color(0.02, 0.04, 0.09, 0.96)
+		veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var lbl := Label.new()
+		lbl.text = "LOADING MATCH..."
+		lbl.add_theme_font_size_override("font_size", 34)
+		lbl.add_theme_color_override("font_color", Color("#ffd23f"))
+		lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		veil.add_child(lbl)
+		ui.add_child(veil)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		veil.queue_free()
+		_starting = false
 	hud.reset()
 	hud.visible = true
 	sfx.play_music("battle")
@@ -1946,6 +1993,8 @@ func _mm_join() -> void:
 var _invite_udp: PacketPeerUDP
 
 func _process(delta: float) -> void:
+	if not _warm.is_empty() and not game.running:
+		_warm_step()
 	if postfx != null:
 		postfx.visible = postfx.want and game.running
 	if server_mode:
