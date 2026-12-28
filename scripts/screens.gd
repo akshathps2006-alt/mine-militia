@@ -161,15 +161,18 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 			var epre := EmotePreview.new()
 			epre.custom_minimum_size = Vector2(130, 110)
 			epre.text = e.text
+			epre.kind = e.id
 			epre.locked = not owned
 			erow.add_child(epre)
 			var title := "%s%s" % [e.name, "   [IN USE]" if chosen else ""]
-			var ecard: Button = app._button(erow, "%s\n%s" % [title, e.desc if owned else "LOCKED  -  win it in EVENTS (get 25 kills in SURVIVAL)"], func():
+			var ecard: Button = app._button(erow, "%s\n%s" % [title, e.desc if owned else ("LOCKED  -  buy it in the STORE for %d coins" % int(e.price)) if e.has("price") else "LOCKED  -  win it in EVENTS (get 25 kills in SURVIVAL)"], func():
 				if owned:
 					profile.emote = e.id
 					app._save_profile()
 					app.apply_settings()
 					vault(app, back, 2)
+				elif e.has("price"):
+					app.Store.screen(app, vault.bind(app, back, 2), 7, 0, "")
 				else:
 					app.show_events(vault.bind(app, back, 2))
 			, 0, Color("#4cae6a") if chosen else (Color("#3a5172") if owned else Color("#2a3140")))
@@ -388,6 +391,7 @@ static func _compact(button: Button) -> void:
 
 ## A small animated hand-wave with its speech bubble, for the vault.
 class EmotePreview extends Control:
+	var kind := "wave"
 	var text := "HAI!"
 	var locked := false
 	func _process(_delta: float) -> void:
@@ -399,6 +403,9 @@ class EmotePreview extends Control:
 		var font := ThemeDB.fallback_font
 		draw_rect(Rect2(c + Vector2(-40, -42), Vector2(80, 34)), Color(1, 1, 1, 0.95 * a))
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-8, -8), c + Vector2(8, -8), c + Vector2(0, 4)]), Color(1, 1, 1, 0.95 * a))
+		if kind == "dance":
+			Art.dancer(self, c + Vector2(0, -22), t, a, 1.1)
+			return
 		draw_string(font, c + Vector2(-40, -17), text, HORIZONTAL_ALIGNMENT_CENTER, 80, 22, Color(0.1, 0.1, 0.15, a))
 		var wrist := c + Vector2(0, 40)
 		var ang := -0.1 if locked else sin(t * 9.0) * 0.5

@@ -179,7 +179,7 @@ static func profile_card(app: Node, parent: Control, d: Dictionary) -> void:
 		for k: Dictionary in Data.SKINS:
 			if k.weapon >= 0 and app.profile.owned_skins.has(k.id) and app.profile.equipped_skins.get(str(k.weapon), "") == k.id:
 				var tr := TextureRect.new()
-				tr.texture = Art.skin_big(k.weapon)
+				tr.texture = Art.skin_big(k.weapon, int(k.get("v", 0)))
 				tr.custom_minimum_size = Vector2(150, 64)
 				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

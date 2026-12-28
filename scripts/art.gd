@@ -30,6 +30,10 @@ static func laser_icon() -> Texture2D:
 static func icon_profile() -> Texture2D:
 	return svg("icon_profile", 96, 96, '<circle cx="48" cy="48" r="38" fill="none" stroke="#f4f6fa" stroke-width="6"/><circle cx="48" cy="36" r="12" fill="#f4f6fa"/><path d="M24 70 Q24 52 48 52 Q72 52 72 70 Q60 78 48 78 Q36 78 24 70Z" fill="#f4f6fa"/>')
 
+## Mailbox: an envelope with a seal.
+static func icon_mail() -> Texture2D:
+	return svg("icon_mail", 96, 96, '<rect x="12" y="24" width="72" height="50" rx="7" fill="#f4f6fa"/><path d="M12 30 L48 56 L84 30" fill="none" stroke="#11182b" stroke-width="5" stroke-linejoin="round"/><circle cx="48" cy="56" r="7" fill="#e8a33d" stroke="#11182b" stroke-width="3"/>')
+
 static func icon_friends() -> Texture2D:
 	return svg("icon_friends", 96, 96, '<circle cx="40" cy="30" r="14" fill="#f4f6fa"/><path d="M12 76 Q12 50 40 50 Q56 50 62 58 L62 76Z" fill="#f4f6fa"/><circle cx="70" cy="66" r="19" fill="#11182b" stroke="#f4f6fa" stroke-width="5"/><path d="M70 55 L70 77 M59 66 L81 66" stroke="#f4f6fa" stroke-width="6" stroke-linecap="round"/>')
 
@@ -47,6 +51,10 @@ static func head(tint: Color, band: Color, look: Dictionary) -> Texture2D:
 ## Ava's head: an orange tabby with a pale ninja headband and a calm, half-lidded stare.
 static func cat_head() -> Texture2D:
 	return svg("cathead", 56, 56, '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M10 19 L11 2 L25 10Z" fill="#f08a24"/><path d="M13 15 L13.5 6.5 L21 11Z" fill="#f7b6a0" stroke="none"/><path d="M46 19 L45 2 L31 10Z" fill="#f08a24"/><path d="M43 15 L42.5 6.5 L35 11Z" fill="#f7b6a0" stroke="none"/><ellipse cx="28" cy="25" rx="19" ry="15" fill="#f08a24"/><ellipse cx="28" cy="32" rx="9" ry="6" fill="#fff1dc" stroke="none"/><path d="M23 10 L24 15 M28 9 L28 14.5 M33 10 L32 15" stroke="#c0601a" stroke-width="2" fill="none"/><path d="M9 18 L47 18 L47 24 L9 24Z" fill="#f4f0e6"/><path d="M9 19.5 L1 25 L4 28 L10 23" fill="#f4f0e6"/><ellipse cx="20" cy="28" rx="4.2" ry="3.2" fill="#ffd54a" stroke-width="1.4"/><ellipse cx="36" cy="28" rx="4.2" ry="3.2" fill="#ffd54a" stroke-width="1.4"/><rect x="19.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><rect x="35.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><path d="M14.5 25.8 L25 26.4 M31 26.4 L41.5 25.8" stroke-width="2.2" fill="none"/><path d="M26 32 L30 32 L28 34.2Z" fill="#ef8e8e" stroke-width="1.2"/><path d="M28 34.2 L28 36 M28 36 Q24.5 39 21.5 36 M28 36 Q31.5 39 34.5 36" fill="none" stroke-width="1.5"/></g><g stroke="#fff4dc" stroke-width="1.3" fill="none"><path d="M13 32 L1 30 M13 34 L2 36 M43 32 L55 30 M43 34 L54 36"/></g>')
+
+## Gaba's head: a grey cat with an ice-blue band and pale blue eyes.
+static func gaba_head() -> Texture2D:
+	return svg("gabahead", 56, 56, '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M10 19 L11 2 L25 10Z" fill="#8f98a3"/><path d="M13 15 L13.5 6.5 L21 11Z" fill="#d9a5b3" stroke="none"/><path d="M46 19 L45 2 L31 10Z" fill="#8f98a3"/><path d="M43 15 L42.5 6.5 L35 11Z" fill="#d9a5b3" stroke="none"/><ellipse cx="28" cy="25" rx="19" ry="15" fill="#8f98a3"/><ellipse cx="28" cy="32" rx="9" ry="6" fill="#dfe5ea" stroke="none"/><path d="M23 10 L24 15 M28 9 L28 14.5 M33 10 L32 15" stroke="#586270" stroke-width="2" fill="none"/><path d="M9 18 L47 18 L47 24 L9 24Z" fill="#9fd8ff"/><path d="M9 19.5 L1 25 L4 28 L10 23" fill="#9fd8ff"/><ellipse cx="20" cy="28" rx="4.2" ry="3.2" fill="#6fd0ff" stroke-width="1.4"/><ellipse cx="36" cy="28" rx="4.2" ry="3.2" fill="#6fd0ff" stroke-width="1.4"/><rect x="19.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><rect x="35.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><path d="M14.5 25.8 L25 26.4 M31 26.4 L41.5 25.8" stroke-width="2.2" fill="none"/><path d="M26 32 L30 32 L28 34.2Z" fill="#ef8e8e" stroke-width="1.2"/><path d="M28 34.2 L28 36 M28 36 Q24.5 39 21.5 36 M28 36 Q31.5 39 34.5 36" fill="none" stroke-width="1.5"/></g><g stroke="#e8eef2" stroke-width="1.3" fill="none"><path d="M13 32 L1 30 M13 34 L2 36 M43 32 L55 30 M43 34 L54 36"/></g>')
 
 ## Rish's head: a white kitten with big ears tipped orange, a small orange patch and pale green eyes.
 static func rish_head() -> Texture2D:
@@ -67,12 +75,13 @@ static func cat_look(look: Dictionary, hero: int) -> Dictionary:
 		sg.pants = 2
 		sg.shoes = 1
 		return sg
-	if hero != Data.AVA and hero != Data.RISH:
+	if hero != Data.AVA and hero != Data.RISH and hero != Data.GABA:
 		return look
 	var cat: Dictionary = look.duplicate()
 	cat.cat = true
 	cat.skin = 6 if hero == Data.RISH else 5
 	cat.rish = hero == Data.RISH
+	cat.gaba = hero == Data.GABA
 	return cat
 
 static func torso(tint: Color, band: Color, outfit := 0, skin := 1) -> Texture2D:
@@ -93,6 +102,10 @@ static func fist_icon() -> Texture2D:
 
 ## Guns are 60x26 with the grip at (14, 13), pointing right.
 static func gun_texture(w: int) -> Texture2D:
+	return svg("gun%d" % w, 60, 26, gun_svg(w))
+
+## The svg body of gun w (a 60x26 box). Skins recolour it (see skin_svg).
+static func gun_svg(w: int) -> String:
 	var defs := '<defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aab6c2"/><stop offset="0.45" stop-color="#5a6573"/><stop offset="1" stop-color="#2c333d"/></linearGradient><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c98a4b"/><stop offset="1" stop-color="#6e4322"/></linearGradient><linearGradient id="o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9bb45f"/><stop offset="1" stop-color="#475a2b"/></linearGradient></defs><g stroke="#1a1d24" stroke-width="1.8" stroke-linejoin="round">'
 	var parts := [
 		'<path d="M12 13 L19 13 L17 23 L11 22Z" fill="url(#w)"/><rect x="10" y="7" width="23" height="8" rx="2" fill="url(#m)"/><rect x="31" y="8.5" width="4" height="4" fill="#2c333d"/><path d="M14 9 L26 9" stroke="#e8f0f8" stroke-width="1"/>',
@@ -125,7 +138,7 @@ static func gun_texture(w: int) -> Texture2D:
 		# MP40: skeleton stock, long straight magazine, perforated barrel jacket
 		'<path d="M9 8 L1 5.5 L1 17 L9 14" fill="none" stroke-width="1.8"/><rect x="8" y="7" width="20" height="8" rx="1.5" fill="url(#m)"/><path d="M12 15 L17 15 L16 22 L11 21Z" fill="#2c333d"/><rect x="22" y="15" width="5" height="10.5" fill="#2c333d"/><rect x="27" y="8" width="27" height="5.6" fill="#4a535e"/><path d="M31 9.2 L31 12.4 M35 9.2 L35 12.4 M39 9.2 L39 12.4 M43 9.2 L43 12.4" stroke="#1a1d24" stroke-width="1.2"/><rect x="53" y="9" width="5" height="3.6" fill="#2c333d"/><path d="M52 6 L52 9" stroke-width="1.6"/>',
 	]
-	return svg("gun%d" % w, 60, 26, defs + parts[w] + "</g>")
+	return defs + parts[w] + "</g>"
 
 ## Winterland pistol: an icy pistol with frost, a snowflake and icicles. Same 60x26 box as the other guns.
 const WINTER_PISTOL := '<defs><linearGradient id="i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6fdff"/><stop offset="0.5" stop-color="#a8dcf5"/><stop offset="1" stop-color="#4e92c8"/></linearGradient><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9f7ff"/><stop offset="1" stop-color="#6fb0dc"/></linearGradient></defs><g stroke="#1a1d24" stroke-width="1.8" stroke-linejoin="round"><path d="M12 13 L19 13 L17 23 L11 22Z" fill="url(#g)"/><path d="M13 16.5 L18 16.5 M12.6 19 L17 19" stroke="#3c82bd" stroke-width="1"/><path d="M29 15 L30.2 20 L31.4 15Z M32.6 15 L33.4 18.5 L34.2 15Z M25.6 15 L26.4 18 L27.2 15Z" fill="#e6f8ff" stroke-width="0.9"/><rect x="10" y="7" width="23" height="8" rx="2" fill="url(#i)"/><rect x="31" y="8.5" width="4" height="4" fill="#2f6d9f"/><path d="M12 12.6 L31 12.6" stroke="#3b86c4" stroke-width="1.2"/><g stroke="#2d7fc0" stroke-width="0.9" fill="none"><path d="M21 8.4 L21 12.2 M19.2 9.3 L22.8 11.3 M19.2 11.3 L22.8 9.3"/></g><path d="M14 8.6 L18 8.6" stroke="#ffffff" stroke-width="1.1"/><path d="M26 8.6 L30 8.6" stroke="#ffffff" stroke-width="0.8"/></g><g fill="#ffffff" stroke="none"><circle cx="35" cy="6" r="1"/><circle cx="9" cy="9" r="0.8"/><circle cx="24" cy="5.5" r="0.7"/></g>'
@@ -163,15 +176,60 @@ static func mp5_flames(c: CanvasItem, clock: float, k := 1.0) -> void:
 	c.draw_colored_polygon(PackedVector2Array([Vector2(47, 2.5), Vector2(52 + 5.0 * m, 0), Vector2(47, 5.5)]), Color(1.0, 0.96, 0.7, 0.9))
 
 
-static func skin_texture(w: int) -> Texture2D:
-	return svg("skin_winter%d" % w, 60, 26, SKIN_ART.get(w, WINTER_PISTOL))
+## Skin colour variants (the "v" of a skin in Data.SKINS): 0 is the Winterland art, 1 is gold, 2 is jungle.
+const RECOLOR := {
+	1: {"#aab6c2": "#fff0a0", "#5a6573": "#f2c230", "#2c333d": "#6e4a00", "#c98a4b": "#ffe27a", "#6e4322": "#b8860b", "#39414c": "#c99410", "#9bb45f": "#ffd84d", "#475a2b": "#c58a00", "#7b8794": "#ffe680", "#4a535e": "#d9a514"},
+	2: {"#aab6c2": "#6fb868", "#5a6573": "#2f6a31", "#2c333d": "#0b0e0b", "#c98a4b": "#3f7d3c", "#6e4322": "#16301a", "#39414c": "#1a1e1a", "#9bb45f": "#4a8a3a", "#475a2b": "#1d3a1d", "#7b8794": "#35783a", "#4a535e": "#202620"},
+}
+
+## A little dancing figure with music notes (the DANCE emote). at = the middle of the picture.
+static func dancer(c: CanvasItem, at: Vector2, t: float, a := 1.0, k := 1.0) -> void:
+	var ink := Color(0.1, 0.1, 0.15, a)
+	var skin := Color(0.95, 0.76, 0.55, a)
+	var beat := sin(t * 9.0)
+	var hip := at + Vector2(sin(t * 4.5) * 5.0 * k, 8.0 * k - absf(beat) * 5.0 * k)
+	var chest := hip + Vector2(sin(t * 4.5 + 1.0) * 3.0 * k, -15.0 * k)
+	var head := chest + Vector2(0, -9.0 * k)
+	var limbs: Array = [
+		[chest, chest + Vector2(-13.0 * k, -5.0 * k + beat * 9.0 * k)],
+		[chest, chest + Vector2(13.0 * k, -5.0 * k - beat * 9.0 * k)],
+		[hip, hip + Vector2(-8.0 * k + beat * 5.0 * k, 15.0 * k)],
+		[hip, hip + Vector2(8.0 * k + beat * 5.0 * k, 15.0 * k)],
+		[hip, chest],
+	]
+	for l: Array in limbs:
+		c.draw_line(l[0], l[1], ink, 5.0 * k)
+	for l: Array in limbs:
+		c.draw_line(l[0], l[1], Color("#ffd23f", a), 3.0 * k)
+	c.draw_circle(head, 7.5 * k, ink)
+	c.draw_circle(head, 6.0 * k, skin)
+	c.draw_circle(head + Vector2(-2.0 * k, -1.0 * k), 0.9 * k, ink)
+	c.draw_circle(head + Vector2(2.0 * k, -1.0 * k), 0.9 * k, ink)
+	for i in range(3): # music notes drifting up
+		var life := fposmod(t * 0.9 + i * 0.33, 1.0)
+		var np := at + Vector2((-26.0 + i * 26.0) * k + sin(life * 6.0) * 4.0 * k, (-8.0 - life * 18.0) * k)
+		var nc := Color(0.15, 0.2, 0.5, a * (1.0 - life))
+		c.draw_circle(np, 3.0 * k, nc)
+		c.draw_line(np + Vector2(2.6 * k, 0), np + Vector2(2.6 * k, -10.0 * k), nc, 1.6 * k)
+		c.draw_line(np + Vector2(2.6 * k, -10.0 * k), np + Vector2(7.0 * k, -7.0 * k), nc, 1.6 * k)
+
+static func skin_svg(w: int, v := 0) -> String:
+	if v > 0 and RECOLOR.has(v):
+		var out := gun_svg(w)
+		for k: String in RECOLOR[v]:
+			out = out.replace(k, RECOLOR[v][k])
+		return out
+	return SKIN_ART.get(w, WINTER_PISTOL)
+
+static func skin_texture(w: int, v := 0) -> Texture2D:
+	return svg("skin_v%d_%d" % [v, w], 60, 26, skin_svg(w, v))
 
 ## A big crisp copy of a skinned gun for the skin screen and the store.
-static func skin_big(w := 0) -> Texture2D:
-	var key := "skin_winter_big%d" % w
+static func skin_big(w := 0, v := 0) -> Texture2D:
+	var key := "skin_big_v%d_%d" % [v, w]
 	if not _cache.has(key):
 		var img := Image.new()
-		img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="208" viewBox="0 0 60 26">%s</svg>' % SKIN_ART.get(w, WINTER_PISTOL), 1.0)
+		img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="208" viewBox="0 0 60 26">%s</svg>' % skin_svg(w, v), 1.0)
 		img.generate_mipmaps()
 		_cache[key] = ImageTexture.create_from_image(img)
 	return _cache[key]
@@ -274,11 +332,14 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 			c.draw_circle(knee.lerp(foot, 0.45), 1.8, Color("#a89a66") * flash)
 		_part(c, base, foot, 0.0, f, boot(look.shoes, look.skin), Vector2(7, 6), flash)
 	_part(c, base, Vector2(0, -1 + bob), lean, f, torso(tint, band, look.outfit, look.skin), Vector2(15, 14), flash)
-	_part(c, base, Vector2(f * 1.5 + lean * 10.0, -21 + bob), clampf(aim.y * 0.22, -0.25, 0.25) * f, f, (rish_head() if look.get("rish", false) else cat_head()) if cat else head(tint, band, look), Vector2(28, 37), flash)
+	_part(c, base, Vector2(f * 1.5 + lean * 10.0, -21 + bob), clampf(aim.y * 0.22, -0.25, 0.25) * f, f, (gaba_head() if look.get("gaba", false) else (rish_head() if look.get("rish", false) else cat_head())) if cat else head(tint, band, look), Vector2(28, 37), flash)
 	# gun and arms follow the aim
 	var skinned := weapon >= SKIN_BASE
+	var variant := 0
 	if skinned:
 		weapon -= SKIN_BASE
+		variant = weapon / 100 # skin colour variant rides along as hundreds
+		weapon = weapon % 100
 	if weapon < 0:
 		c.draw_set_transform_matrix(base)
 		for side in [-1.0, 1.0]:
@@ -300,20 +361,21 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 	_limb(c, Vector2(f * 8, -8 + bob), Vector2(f * 8, 3 + bob), front, sleeve.darkened(0.25), 5.0)
 	c.draw_set_transform_matrix(base * Transform2D(aim.angle(), Vector2(1, f), 0.0, hold))
 	var flame_gun := skinned and weapon == Data.MP5 # the legendary yellow-flame MP5
-	if skinned and not flame_gun: # glow in, glow out
+	var ice := skinned and variant == 0 and not flame_gun # only the Winterland skins glow and snow
+	if ice: # glow in, glow out
 		var pulse := 0.5 + 0.5 * sin(clock * 2.6)
 		c.draw_texture_rect(puff(), Rect2(-10, -26, 76, 52), false, Color(0.55, 0.88, 1.0, 0.18 + 0.4 * pulse))
-		c.draw_texture_rect(skin_texture(weapon), Rect2(-17, -16, 66, 32), false, Color(0.6, 0.92, 1.0, 0.1 + 0.34 * pulse))
-	c.draw_texture_rect(skin_texture(weapon) if skinned else gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash)
+		c.draw_texture_rect(skin_texture(weapon, variant), Rect2(-17, -16, 66, 32), false, Color(0.6, 0.92, 1.0, 0.1 + 0.34 * pulse))
+	c.draw_texture_rect(skin_texture(weapon, variant) if skinned else gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash)
 	if flame_gun:
 		mp5_flames(c, clock)
-	elif skinned: # snowfall around the gun
+	elif ice: # snowfall around the gun
 		for i in range(6):
 			var fall := fposmod(clock * (14.0 + i * 3.0) + i * 9.0, 30.0)
 			c.draw_circle(Vector2(2.0 + i * 9.0 + sin(clock * 1.7 + i) * 3.0, -16.0 + fall), 1.1 + float(i % 2) * 0.5, Color(1, 1, 1, 0.9 * (1.0 - fall / 34.0)))
 	if dual: # second pistol in the other hand
 		c.draw_set_transform_matrix(base * Transform2D(aim.angle() - 0.12 * f, Vector2(1, f), 0.0, hold + Vector2(-f * 4.0, 7.0)))
-		c.draw_texture_rect(skin_texture(weapon) if skinned else gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash.darkened(0.12))
+		c.draw_texture_rect(skin_texture(weapon, variant) if skinned else gun_texture(weapon), Rect2(-14, -13, 60, 26), false, flash.darkened(0.12))
 	c.draw_set_transform_matrix(base)
 	var near_hand := hold
 	var shoulder_back := shoulder + Vector2(-f * 4, 0)

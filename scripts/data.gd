@@ -3,7 +3,7 @@ extends RefCounted
 
 enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER, ARC, MINIGUN, SPAS, UZI, MP5, DEAGLE, AK47, P90, MP40 }
 enum { DEATHMATCH, TEAM, SURVIVAL, ROYALE, CTF }
-enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH, SG }
+enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH, SG, GABA }
 enum { FRAG, SMOKE, HOLE, SENSOR, WEB, SPIDER, ICE }
 
 const NADE_NAMES := ["FRAG", "SMOKE", "BLACK HOLE", "SENSOR", "WEB BOMB", "SPIDER", "ICE WALL"]
@@ -69,6 +69,9 @@ const SKINS := [
 	{"id": "winter_pistol", "weapon": 0, "name": "WINTERLAND PISTOL", "desc": "Frozen pistol from the Winter Land event", "rate": 1.2, "damage": 1.05, "reload": 0.95, "price": 0},
 	{"id": "winter_ak", "weapon": 14, "name": "WINTERLAND AK-47", "desc": "Glowing frozen AK-47 with a snowfall aura", "rate": 1.2, "damage": 1.1, "reload": 1.0, "price": 1000},
 	{"id": "flame_mp5", "weapon": 12, "name": "INFERNO MP5", "desc": "LEGENDARY. An MP5 wrapped in roaring yellow flame", "rate": 1.2, "damage": 1.1, "reload": 0.95, "price": 0},
+	{"id": "gold_ak", "weapon": 14, "v": 1, "name": "GOLDEN AK-47", "desc": "A yellow AK-47 from the gun crate: +10% damage", "rate": 1.0, "damage": 1.1, "reload": 1.0, "price": 0},
+	{"id": "jungle_p90", "weapon": 15, "v": 2, "name": "JUNGLE P90", "desc": "A green and black P90 from the gun crate: +10% fire rate", "rate": 1.1, "damage": 1.0, "reload": 1.0, "price": 0},
+	{"id": "wu_box", "weapon": -2, "name": "WU: CARDBOARD BOX", "desc": "Wu's power turns him into a cardboard box instead of a bush", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 5000},
 	{"id": "flame_wall", "weapon": -1, "name": "FLAMING ICE WALL", "desc": "Your ice wall burns with blue-white fire", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 10000},
 ]
 
@@ -78,6 +81,23 @@ const COINS_BR_WIN := 15 # winning a battle royale
 const CRATE_PRICE := 50
 const GUN_CRATE_PRICE := 25
 const LEGEND_CHANCE := 0.05
+# Gun crates: each has one rare skin. Everything else is 5, 10 or 15 coins.
+const GUN_CRATES := [
+	{"id": "mp5", "name": "INFERNO MP5 CRATE", "skin": "flame_mp5", "chance": 0.05, "rare": "LEGENDARY", "weapon": 12},
+	{"id": "ak", "name": "GOLDEN AK-47 CRATE", "skin": "gold_ak", "chance": 0.20, "rare": "RARE", "weapon": 14},
+	{"id": "p90", "name": "JUNGLE P90 CRATE", "skin": "jungle_p90", "chance": 0.20, "rare": "RARE", "weapon": 15},
+]
+# GABA, the freezing cat (a hero you buy in the store). One row per level.
+const GABA_PRICE := 1000
+const GABA_UPGRADES := [0, 350, 700, 1500] # coins to reach level 1 (free once bought), 2, 3, 4
+const GABA_LEVELS := [
+	{"meters": 25.0, "time": 4.0, "cooldown": 55.0},
+	{"meters": 30.0, "time": 4.0, "cooldown": 47.0},
+	{"meters": 35.0, "time": 4.25, "cooldown": 45.0},
+	{"meters": 43.0, "time": 5.0, "cooldown": 40.0},
+]
+const METER := 50.0 # pixels in one metre (SG's 20 m is 1000 px)
+const DANCE_PRICE := 500
 const CRATE_LIMIT := 3 # per calendar month
 
 # Ranks, lowest to highest. The groups are shown on the profile.
@@ -107,6 +127,7 @@ const MELEE := [
 # Emotes. Nobody owns one at the start: each is a reward (see the EVENTS screen).
 const EMOTES := [
 	{"id": "wave", "name": "WAVE", "text": "HAI!", "desc": "Wave hello above your head", "event": "wave"},
+	{"id": "dance", "name": "DANCE", "text": "", "desc": "Break into a dance above your head", "price": 500},
 ]
 const WAVE_KILLS := 25 # Wave emote event: kills in SURVIVAL to play
 static func melee_index(kind: String) -> int:
@@ -243,6 +264,7 @@ const HEROES := [
 	{"name": "AVA", "ability": "ALCOHOLIC BLAST", "desc": "Throw alcohol: 7s of flame on the ground", "color": Color("#f08a24"), "cooldown": 45.0},
 	{"name": "RISH", "ability": "GREEN LIFE", "desc": "3s: half the damage you take heals you instead", "color": Color("#5fd88a"), "cooldown": 30.0},
 	{"name": "SG", "ability": "LIMITLESS", "desc": "Red repels, yellow pulls. Unused for 60s: SUPREME ORANGE", "color": Color("#58a8ff"), "cooldown": 27.0},
+	{"name": "GABA", "ability": "FREEZE", "desc": "Freezes every enemy within 25 m for 4s (upgrade in the store)", "color": Color("#9fd8ff"), "cooldown": 55.0, "store": true},
 ]
 
 const DIFFICULTY := [

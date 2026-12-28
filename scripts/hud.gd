@@ -268,7 +268,7 @@ func _draw() -> void:
 	var weapon: Dictionary = Data.WEAPONS[s.weapon()]
 	var other: String = Data.WEAPONS[s.slots[1 - s.slot]].name
 	var ammo := "RELOADING" if s.reload > 0.0 else "%d / %d" % [s.mags[s.weapon()], game.mag_max(s, s.weapon())]
-	draw_texture_rect(Art.skin_texture(s.weapon()) if not game.skin_of(s, s.weapon()).is_empty() else Art.gun_texture(s.weapon()), Rect2(216, 62, 100, 43), false)
+	draw_texture_rect(Art.skin_texture(s.weapon(), int(game.skin_of(s, s.weapon()).get("v", 0))) if not game.skin_of(s, s.weapon()).is_empty() else Art.gun_texture(s.weapon()), Rect2(216, 62, 100, 43), false)
 	_text(Vector2(20, 86), "%s  %s" % [weapon.name, ammo], 21, Color("#ffe29a"))
 	_text(Vector2(20, 108), "next: %s" % other, 14, Color("#d5dde4"))
 	for type in range(Data.NADE_NAMES.size()):

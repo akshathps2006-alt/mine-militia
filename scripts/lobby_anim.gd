@@ -15,7 +15,7 @@ const REST_R := Vector2(19, 7)
 const INK := Color("#1a1d24")
 
 ## Seconds per loop, by hero index (VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH).
-const CYCLE := [7.0, 6.5, 5.5, 6.0, 5.5, 6.5, 6.5, 5.5, 6.5, 11.0, 8.0, 9.5]
+const CYCLE := [7.0, 6.5, 5.5, 6.0, 5.5, 6.5, 6.5, 5.5, 6.5, 11.0, 8.0, 9.5, 7.0]
 
 static func _ease(x: float) -> float:
 	return x * x * (3.0 - 2.0 * x)
@@ -205,6 +205,11 @@ static func pose(hero: int, time: float) -> Dictionary:
 		l = rp[0]
 		r = rp[1]
 		lean = rp[2]
+	if hero == Data.GABA: # raises a paw, the freeze spreads, then the paw comes down
+		var up := _e(t, 0.8, 1.6) - _e(t, 4.4, 5.2)
+		r = REST_R.lerp(Vector2(17, -32), up)
+		l = REST_L.lerp(Vector2(-13, -6), up * 0.6)
+		lean = -0.08 * up
 	if hero == Data.SG:
 		var sp := _sg_pose(t)
 		l = sp[0]
@@ -602,6 +607,34 @@ static func front(c: CanvasItem, hero: int, time: float, at: Vector2, k: float, 
 			_rish_front(c, t, origin, k, hands)
 		Data.SG:
 			_sg_front(c, t, origin, k, hands)
+		Data.GABA:
+			_gaba_front(c, time, origin, k)
+
+## Gaba: an icy ring sweeps out from the raised paw, ice shards and snowflakes hang in the air, then melt away.
+static func _gaba_front(c: CanvasItem, time: float, origin: Vector2, k: float) -> void:
+	var t := fposmod(time, 7.0)
+	var ice := Color(0.6, 0.88, 1.0)
+	if t > 1.6 and t < 6.2:
+		for ring in range(3):
+			var p := _p(t, 1.6 + ring * 0.3, 3.6 + ring * 0.3)
+			if p <= 0.0 or p >= 1.0:
+				continue
+			var r := p * (70.0 + ring * 14.0) * k
+			c.draw_arc(origin, r, 0.0, TAU, 48, Color(ice, (1.0 - p) * 0.9), 3.0 * k)
+			c.draw_arc(origin, r * 0.94, 0.0, TAU, 48, Color(1, 1, 1, (1.0 - p) * 0.5), 1.5 * k)
+		var hold := _p(t, 2.6, 3.4) * (1.0 - _p(t, 5.2, 6.2))
+		for i in range(14): # shards standing in a ring
+			var a := TAU * i / 14.0 + 0.2
+			var d := Vector2(cos(a) * 62.0, sin(a) * 18.0 + 10.0) * k
+			var hgt := (10.0 + float(i % 3) * 6.0) * k * hold
+			var base := origin + d
+			c.draw_colored_polygon(PackedVector2Array([base + Vector2(-3.0 * k, 0), base + Vector2(0, -hgt), base + Vector2(3.0 * k, 0)]), Color(ice, 0.85 * hold))
+		for i in range(10):
+			var life := fposmod(time * 0.35 + i * 0.1, 1.0)
+			var sp := origin + Vector2(sin(i * 2.3) * 54.0 * k, (28.0 - life * 70.0) * k)
+			var g := 3.0 * k
+			c.draw_line(sp - Vector2(g, 0), sp + Vector2(g, 0), Color(1, 1, 1, (1.0 - life) * 0.9 * hold), 1.2)
+			c.draw_line(sp - Vector2(0, g), sp + Vector2(0, g), Color(1, 1, 1, (1.0 - life) * 0.9 * hold), 1.2)
 
 static func _fire_spark(c: CanvasItem, p: Vector2, t: float, col: Color, f: float) -> void:
 	for i in range(3):

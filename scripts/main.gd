@@ -13,10 +13,11 @@ const LobbyArt := preload("res://scripts/lobbyart.gd")
 const PostFX := preload("res://scripts/postfx.gd")
 const Social := preload("res://scripts/social.gd")
 const Store := preload("res://scripts/store.gd")
+const Mail := preload("res://scripts/mail.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "7.1"
+const VERSION := "7.3"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -124,7 +125,7 @@ class Portrait extends Control:
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
 	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
-	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "lobby_bg": "frozen", "bg_ver": 0, "owned_laser": false, "laser_on": true, "bloom": true, "crate_month": "", "crates_bought": 0}
+	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "lobby_bg": "frozen", "bg_ver": 0, "owned_laser": false, "laser_on": true, "bloom": true, "crate_month": "", "crates_bought": 0, "gaba_level": 0, "mail_read": [], "mail_claimed": [], "mail_cache": []}
 var game: Node2D
 var postfx: CanvasLayer
 var hud: Control
@@ -222,6 +223,8 @@ func _load_profile() -> void:
 	if int(profile.bg_ver) < 2: # v6.9: the Frozen Falls picture is the default lobby
 		profile.lobby_bg = "frozen"
 		profile.bg_ver = 2
+	if int(profile.hero) == Data.GABA and int(profile.gaba_level) <= 0:
+		profile.hero = 0 # GABA has to be bought first
 	if profile.look.is_empty():
 		profile.look = {"hat": profile.helmet}
 	profile.look = Wardrobe.clean(profile.look)
@@ -517,7 +520,11 @@ func show_heroes(back: Callable) -> void:
 	root.add_child(grid)
 	for i in range(Data.HEROES.size()):
 		var hero: Dictionary = Data.HEROES[i]
+		var locked: bool = i == Data.GABA and int(profile.get("gaba_level", 0)) <= 0
 		var card := _button(grid, "", func():
+			if locked:
+				Store.screen(self, show_heroes.bind(back), 6, 0, "")
+				return
 			profile.hero = i
 			_save_profile()
 			back.call()
@@ -541,6 +548,11 @@ func show_heroes(back: Callable) -> void:
 		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_label(text, hero.name + ("  (selected)" if i == profile.hero else ""), 22, hero.color, false)
 		var info := _label(text, "%s\nCooldown %ds" % [hero.desc, int(hero.cooldown)], 13, Color("#dbe4f2"), false)
+		if i == Data.GABA:
+			var gl := maxi(1, int(profile.get("gaba_level", 0)))
+			info.text = "%s\n%s" % [hero.desc, Store.gaba_stats(gl)]
+			if locked:
+				info.text += "\nLOCKED: buy in the STORE for %d coins (tap)" % Data.GABA_PRICE
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_button(root, "BACK", back, 48)
 	back_action = back
@@ -598,6 +610,7 @@ func _social_buttons() -> void:
 	var specs := [
 		[Art.icon_friends(), Social.friends_screen.bind(self, show_home), Color("#4cae6a"), profile.friends.size()],
 		[Art.icon_profile(), Social.profile_screen.bind(self, show_home), Color("#3fa7d6"), 0],
+		[Art.icon_mail(), Mail.screen.bind(self, show_home), Color("#e8a33d"), Mail.unread(self)],
 	]
 	for n in range(specs.size()):
 		var b := Button.new()
@@ -1124,7 +1137,7 @@ func show_weapons(back: Callable) -> void:
 		krow.add_theme_constant_override("separation", 12)
 		kcard.add_child(krow)
 		var kpic := TextureRect.new()
-		kpic.texture = Art.skin_big(k.weapon)
+		kpic.texture = Art.skin_big(k.weapon, int(k.get("v", 0)))
 		kpic.custom_minimum_size = Vector2(130, 70)
 		kpic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		kpic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1203,7 +1216,7 @@ func show_skin(skin: Dictionary, back: Callable) -> void:
 	var body := _row(root)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var stage := SkinStage.new()
-	stage.texture = Art.skin_big(skin.weapon)
+	stage.texture = Art.skin_big(skin.weapon, int(skin.get("v", 0)))
 	stage.custom_minimum_size = Vector2(420, 220)
 	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1234,7 +1247,7 @@ func show_skin(skin: Dictionary, back: Callable) -> void:
 # ---------------------------------------------------------------- starting matches
 
 func _entry(id: int, info: Dictionary, team: int) -> Dictionary:
-	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": info.look, "skins": info.get("skins", info.get("equipped_skins", {})), "bot": false}
+	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": info.look, "skins": _my_skins() if info.has("equipped_skins") else info.get("skins", {}), "bot": false}
 
 ## Adds bots until there are `total` soldiers, balancing the two teams.
 func _add_bots(roster: Array, total: int, royale := false) -> void:
@@ -1567,6 +1580,8 @@ func _my_skins() -> Dictionary:
 	for k: Dictionary in Data.SKINS:
 		if profile.owned_skins.has(k.id) and profile.equipped_skins.get(str(k.weapon), "") == k.id:
 			out[str(k.weapon)] = k.id
+	if profile.hero == Data.GABA and int(profile.get("gaba_level", 0)) > 0:
+		out["lvl"] = clampi(int(profile.gaba_level), 1, Data.GABA_LEVELS.size())
 	return out
 
 ## Keeps only real skins, each on its own weapon (the host does not trust what a player sends).
@@ -1576,6 +1591,8 @@ func _clean_skins(raw: Variant) -> Dictionary:
 		for k: Dictionary in Data.SKINS:
 			if raw.get(str(k.weapon), "") == k.id:
 				out[str(k.weapon)] = k.id
+		if raw.has("lvl"):
+			out["lvl"] = clampi(int(raw.lvl), 1, Data.GABA_LEVELS.size())
 	return out
 
 func _my_info() -> Dictionary:

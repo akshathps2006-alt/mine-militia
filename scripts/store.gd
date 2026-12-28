@@ -4,7 +4,7 @@ extends RefCounted
 const Data := preload("res://scripts/data.gd")
 const Art := preload("res://scripts/art.gd")
 const GOLD := Color("#ffd23f")
-const TABS := ["HIGHLIGHT", "WEAPON SKINS", "PARACHUTES", "CRATES", "SPECIAL", "ATTACHMENTS"]
+const TABS := ["HIGHLIGHT", "WEAPON SKINS", "PARACHUTES", "CRATES", "SPECIAL", "ATTACHMENTS", "HEROES", "EMOTES"]
 
 # ---------------------------------------------------------------- rules (no UI, easy to test)
 
@@ -69,21 +69,30 @@ static func buy_laser(app: Node) -> String:
 	app._save_profile()
 	return ""
 
-## The 25 coin GUN CRATE: 5% the legendary Inferno MP5, otherwise 5, 10 or 15 coins.
-## A duplicate legendary is paid back as coins. Returns {"error"} or {"text","coins","legend"}.
-static func buy_gun_crate(app: Node, rng := RandomNumberGenerator.new()) -> Dictionary:
+## A 25 coin GUN CRATE. Each crate has one rare gun skin (MP5 5%, AK-47 and P90 20%),
+## otherwise 5, 10 or 15 coins. A duplicate rare is paid back as coins.
+## Returns {"error"} or {"text","coins","legend"}.
+static func gun_crate_info(kind: String) -> Dictionary:
+	for g: Dictionary in Data.GUN_CRATES:
+		if g.id == kind:
+			return g
+	return Data.GUN_CRATES[0]
+
+static func buy_gun_crate(app: Node, rng := RandomNumberGenerator.new(), kind := "mp5") -> Dictionary:
+	var g := gun_crate_info(kind)
 	if not _spend(app, Data.GUN_CRATE_PRICE):
 		return {"error": "Not enough coins. Play matches to earn more."}
 	var result := {"coins": 0, "legend": false, "text": ""}
-	if rng.randf() < Data.LEGEND_CHANCE:
-		if app.profile.owned_skins.has("flame_mp5"):
+	var sk := skin_by_id(g.skin)
+	if rng.randf() < float(g.chance):
+		if app.profile.owned_skins.has(g.skin):
 			result.coins = Data.GUN_CRATE_PRICE
-			result.text = "LEGENDARY INFERNO MP5 again! Paid back as +%d COINS" % result.coins
+			result.text = "%s %s again! Paid back as +%d COINS" % [g.rare, sk.name, result.coins]
 		else:
-			app.profile.owned_skins.append("flame_mp5")
-			app.profile.equipped_skins[str(Data.MP5)] = "flame_mp5"
+			app.profile.owned_skins.append(g.skin)
+			app.profile.equipped_skins[str(sk.weapon)] = g.skin
 			result.legend = true
-			result.text = "LEGENDARY!  INFERNO MP5 unlocked and equipped!"
+			result.text = "%s!  %s unlocked and equipped!" % [g.rare, sk.name]
 	else:
 		var roll := rng.randf()
 		result.coins = 5 if roll < 0.5 else (10 if roll < 0.8 else 15)
@@ -91,6 +100,47 @@ static func buy_gun_crate(app: Node, rng := RandomNumberGenerator.new()) -> Dict
 	app.profile.coins += int(result.coins)
 	app._save_profile()
 	return result
+
+## GABA, the freezing cat. gaba_level is 0 until bought, then 1 to 4.
+static func gaba_level(app: Node) -> int:
+	return clampi(int(app.profile.get("gaba_level", 0)), 0, Data.GABA_LEVELS.size())
+
+static func buy_gaba(app: Node) -> String:
+	if gaba_level(app) > 0:
+		return "You already own GABA."
+	if not _spend(app, Data.GABA_PRICE):
+		return "Not enough coins. Play matches to earn more."
+	app.profile.gaba_level = 1
+	app._save_profile()
+	return ""
+
+static func upgrade_gaba(app: Node) -> String:
+	var lv := gaba_level(app)
+	if lv <= 0:
+		return "Buy GABA first."
+	if lv >= Data.GABA_LEVELS.size():
+		return "GABA is already at the max level."
+	if not _spend(app, int(Data.GABA_UPGRADES[lv])):
+		return "Not enough coins. Play matches to earn more."
+	app.profile.gaba_level = lv + 1
+	app._save_profile()
+	return ""
+
+static func gaba_stats(level: int) -> String:
+	var l: Dictionary = Data.GABA_LEVELS[clampi(level, 1, Data.GABA_LEVELS.size()) - 1]
+	return "LV %d:  freezes enemies within %d m for %s s   •   cooldown %d s" % [level, int(l.meters), ("%.2f" % float(l.time)).rstrip("0").rstrip("."), int(l.cooldown)]
+
+static func buy_emote(app: Node, id: String) -> String:
+	for e: Dictionary in Data.EMOTES:
+		if e.id == id and e.has("price"):
+			if app.profile.owned_emotes.has(id):
+				return "You already own this."
+			if not _spend(app, int(e.price)):
+				return "Not enough coins. Play matches to earn more."
+			app.profile.owned_emotes.append(id)
+			app._save_profile()
+			return ""
+	return "Not for sale."
 
 ## Opens one crate. Returns {"error": "..."} or {"text": "...", "coins": n, "chute": index or -1}.
 static func buy_crate(app: Node, rng := RandomNumberGenerator.new()) -> Dictionary:
@@ -180,8 +230,32 @@ class Preview extends Control:
 				var gk := gs / 60.0 * 2.1
 				draw_set_transform_matrix(Transform2D(Vector2(gk, 0), Vector2(0, gk), Vector2(mid.x - 16 * gk, mid.y - gs * 0.45 + gb)))
 				draw_texture_rect(skin_texture, Rect2(-14, -13, 60, 26), false)
-				Art.mp5_flames(self, t)
+				if index == 1:
+					Art.mp5_flames(self, t)
 				draw_set_transform_matrix(Transform2D.IDENTITY)
+			"wubox":
+				var bb := sin(t * 2.0) * 3.0
+				var bc := mid + Vector2(0, 20 + bb)
+				draw_rect(Rect2(bc.x - 50, bc.y - 60, 100, 80), Color("#b98a52"))
+				draw_rect(Rect2(bc.x - 50, bc.y - 60, 100, 80), Color("#5a3d1c"), false, 4.0)
+				draw_rect(Rect2(bc.x - 12, bc.y - 60, 24, 80), Color("#d7b27a"))
+				draw_colored_polygon(PackedVector2Array([bc + Vector2(-50, -60), bc + Vector2(-34, -78), bc + Vector2(-8, -60)]), Color("#cfa56a"))
+				draw_colored_polygon(PackedVector2Array([bc + Vector2(50, -60), bc + Vector2(34, -78), bc + Vector2(8, -60)]), Color("#cfa56a"))
+				draw_string(ThemeDB.fallback_font, bc + Vector2(-28, -2), "THIS SIDE UP", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#5a3d1c"))
+			"gaba":
+				var cyc := fposmod(t, 3.0) / 3.0
+				for ri in range(3):
+					var rp := fposmod(cyc + ri / 3.0, 1.0)
+					draw_arc(mid, 20.0 + rp * minf(w, h) * 0.5, 0.0, TAU, 48, Color(0.6, 0.9, 1.0, (1.0 - rp) * 0.8), 3.0)
+				draw_circle(mid, 34.0, Color(0.75, 0.95, 1.0, 0.2 + 0.1 * sin(t * 5.0)))
+				var gl: Dictionary = Art.cat_look(preload("res://scripts/wardrobe.gd").default_look(), Data.GABA)
+				Art.soldier(self, mid + Vector2(0, 30), Vector2(1, -0.1).normalized(), Data.HEROES[Data.GABA].color, Color("#f2c94c"), -1, gl, 0.0, false, t, 1.5)
+				for si in range(14):
+					var sa := float(si) * 0.9 + t * 0.6
+					var sr := 30.0 + fposmod(t * 40.0 + si * 17.0, minf(w, h) * 0.45)
+					draw_circle(mid + Vector2(cos(sa), sin(sa)) * sr, 2.0, Color(0.9, 0.98, 1.0, 0.8))
+			"dance":
+				Art.dancer(self, mid + Vector2(0, 40), t)
 			"laser":
 				draw_texture_rect(Art.laser_icon(), Rect2(mid.x - 50, mid.y - 46 + sin(t * 1.8) * 3.0, 100, 100), false)
 				var gy := h * 0.78
@@ -220,7 +294,9 @@ static func items(app: Node, tab: int) -> Array:
 		var k := skin_by_id("winter_ak")
 		out.append({"type": "skin", "id": k.id, "name": k.name, "desc": k.desc, "price": k.price, "owned": app.profile.owned_skins.has(k.id), "power": "+20% fire rate   •   +10% damage   •   glow, snowfall"})
 	if tab == 0 or tab == 3:
-		out.append({"type": "guncrate", "id": "guncrate", "name": "GUN CRATE", "desc": "5% chance of the LEGENDARY Inferno MP5 with roaring yellow flame. Otherwise 5, 10 or 15 coins.", "price": Data.GUN_CRATE_PRICE, "owned": false, "power": "Legendary drop rate 5%   •   no monthly limit"})
+		for g: Dictionary in Data.GUN_CRATES:
+			var gs := skin_by_id(g.skin)
+			out.append({"type": "guncrate", "id": g.id, "name": g.name, "desc": "%d%% chance of the %s %s. Otherwise 5, 10 or 15 coins." % [int(round(float(g.chance) * 100.0)), g.rare, gs.name], "price": Data.GUN_CRATE_PRICE, "owned": false, "power": "%s drop rate %d%%   •   no monthly limit" % [g.rare.capitalize(), int(round(float(g.chance) * 100.0))], "skin": g.skin})
 		out.append({"type": "crate", "id": "crate", "name": "SUPPLY CRATE", "desc": "Random coins, a rare parachute or a 300 coin jackpot.", "price": Data.CRATE_PRICE, "owned": false, "power": "%d left this month (limit %d)" % [crates_left(app), Data.CRATE_LIMIT]})
 	if tab == 0 or tab == 2:
 		for i in range(Data.CHUTES.size()):
@@ -228,9 +304,23 @@ static func items(app: Node, tab: int) -> Array:
 				out.append({"type": "chute", "id": str(i), "index": i, "name": Data.CHUTES[i].name, "desc": Data.CHUTES[i].desc, "price": Data.CHUTES[i].price, "owned": app.profile.owned_chutes.has(i), "power": "Battle Royale parachute"})
 	if tab == 0 or tab == 4:
 		var w := skin_by_id("flame_wall")
+		var wb := skin_by_id("wu_box")
+		out.append({"type": "wubox", "id": wb.id, "name": wb.name, "desc": wb.desc, "price": wb.price, "owned": app.profile.owned_skins.has(wb.id), "power": "Wu's grass disguise becomes a cardboard box (cosmetic)"})
 		out.append({"type": "wall", "id": w.id, "name": w.name, "desc": w.desc, "price": w.price, "owned": app.profile.owned_skins.has(w.id), "power": "Hero ice wall skin (cosmetic)"})
 	if tab == 0 or tab == 5:
 		out.append({"type": "laser", "id": "laser", "name": "LASER SIGHT", "desc": "A red aim laser with a dot where your shots will land, just like Mini Militia. Switch it on or off any time.", "price": LASER_PRICE, "owned": app.profile.owned_laser, "power": "Attachment for every gun   •   %s" % ("ON" if app.profile.laser_on else "OFF")})
+	if tab == 0 or tab == 6:
+		var lv := gaba_level(app)
+		var power := "Hero power: FREEZE   •   " + gaba_stats(maxi(lv, 1))
+		if lv > 0 and lv < Data.GABA_LEVELS.size():
+			power += "\nNext: LV %d for %d coins" % [lv + 1, int(Data.GABA_UPGRADES[lv])]
+		elif lv >= Data.GABA_LEVELS.size():
+			power += "\nMAX LEVEL"
+		out.append({"type": "hero", "id": "gaba", "name": ("GABA  (LV %d)" % lv) if lv > 0 else "GABA", "desc": "A grey cat who flash-freezes everyone around her. Frozen players cannot move, shoot or use powers. Upgrade her to freeze farther, longer and more often.", "price": Data.GABA_PRICE, "owned": lv > 0, "power": power})
+	if tab == 0 or tab == 7:
+		for e: Dictionary in Data.EMOTES:
+			if e.has("price"):
+				out.append({"type": "emote", "id": e.id, "name": e.name + " EMOTE", "desc": e.desc, "price": e.price, "owned": app.profile.owned_emotes.has(e.id), "power": "Emote: use it from the lobby or during a match"})
 	return out
 
 static func screen(app: Node, back: Callable, tab := 0, selected := 0, message := "") -> void:
@@ -320,7 +410,7 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 	app._label(col, sel.name, 22, Color("#bfe6fb"), false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	app._label(col, sel.desc, 14, Color("#dbe4f2"), false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	app._label(col, sel.power, 14, GOLD, false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var note: Label = app._label(col, message, 15, Color("#ff9f7a") if message != "" and not message.begins_with("Got") and not message.begins_with("NEW") and not message.begins_with("JACKPOT") and not message.begins_with("LEGENDARY") and not message.begins_with("+") else Color("#74e3a3"), false)
+	var note: Label = app._label(col, message, 15, Color("#ff9f7a") if message != "" and not message.begins_with("Got") and not message.begins_with("NEW") and not message.begins_with("JACKPOT") and not message.begins_with("LEGENDARY") and not message.begins_with("RARE") and not message.begins_with("GABA") and not message.begins_with("+") else Color("#74e3a3"), false)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var buy: Button
 	if sel.owned and sel.type == "laser":
@@ -330,6 +420,17 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 			app.apply_settings()
 			screen(app, back, tab, selected, "Laser is now %s." % ("ON" if app.profile.laser_on else "OFF"))
 		, 62, Color("#4cae6a") if app.profile.laser_on else Color("#7a3a3a"))
+	elif sel.owned and sel.type == "hero" and gaba_level(app) < Data.GABA_LEVELS.size():
+		var lv2 := gaba_level(app)
+		buy = app._button(col, "UPGRADE TO LV %d   %d coins" % [lv2 + 1, int(Data.GABA_UPGRADES[lv2])], func():
+			var m := upgrade_gaba(app)
+			if m == "":
+				m = "GABA is now LEVEL %d!" % gaba_level(app)
+			screen(app, back, tab, selected, m)
+		, 62, GOLD)
+	elif sel.owned and sel.type == "hero":
+		buy = app._button(col, "MAX LEVEL", func(): pass, 58, Color("#4cae6a"))
+		buy.disabled = true
 	elif sel.owned:
 		buy = app._button(col, "OWNED", func(): pass, 58, Color("#4cae6a"))
 		buy.disabled = true
@@ -337,7 +438,7 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 		buy = app._button(col, "OBTAIN   %d coins" % sel.price, func():
 			var msg := ""
 			match sel.type:
-				"skin", "wall":
+				"skin", "wall", "wubox":
 					msg = buy_skin(app, sel.id)
 					if msg == "":
 						msg = "Got %s! Equipped." % sel.name
@@ -350,8 +451,16 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 					if msg == "":
 						msg = "Got the Laser Sight! It is ON."
 				"guncrate":
-					var gr := buy_gun_crate(app)
+					var gr := buy_gun_crate(app, RandomNumberGenerator.new(), sel.id)
 					msg = gr.get("error", gr.get("text", ""))
+				"hero":
+					msg = buy_gaba(app)
+					if msg == "":
+						msg = "NEW HERO: GABA! Pick her in HEROES."
+				"emote":
+					msg = buy_emote(app, sel.id)
+					if msg == "":
+						msg = "Got the %s emote!" % sel.name
 				"crate":
 					var r := buy_crate(app)
 					msg = r.get("error", r.get("text", ""))
@@ -370,10 +479,19 @@ static func _setup_preview(pv: Preview, it: Dictionary, app: Node) -> void:
 			pv.tint = Data.HEROES[app.profile.hero].color
 		"guncrate":
 			pv.kind = "guncrate"
-			pv.skin_texture = Art.skin_big(Data.MP5)
+			var cs := skin_by_id(it.skin)
+			pv.skin_texture = Art.skin_big(int(cs.weapon), int(cs.get("v", 0)))
+			pv.index = 1 if it.id == "mp5" else 0
 		"crate":
 			pv.kind = "crate"
 		"laser":
 			pv.kind = "laser"
 		"wall":
 			pv.kind = "wall"
+		"wubox":
+			pv.kind = "wubox"
+		"hero":
+			pv.kind = "gaba"
+			pv.index = maxi(1, gaba_level(app))
+		"emote":
+			pv.kind = "dance"

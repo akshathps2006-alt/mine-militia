@@ -67,6 +67,8 @@ class Soldier:
 	var ring := 0.0
 	var vanish := 0.0
 	var shock := 0.0
+	var freeze := 0.0 # frozen solid by GABA: cannot move, shoot, punch, throw or use a power
+	var hero_lvl := 1 # GABA's level (1 to 4)
 	var shocked_by := 0
 	var dot := 0.0 # damage over time not yet shown as a number
 	var dot_heal := 0.0 # healing from Rish's power not yet shown as a number
@@ -117,6 +119,7 @@ class Soldier:
 	# bot stuck handling
 	var stuck_pos := Vector2.ZERO
 	var emote_t := 0.0 # seconds left showing an emote above the head
+	var emote_len := 2.6
 	var emote := ""
 	var role := 0 # capture the flag: 0 defends the base, 1 and 2 attack
 	var stuck_t := 0.0
@@ -222,6 +225,7 @@ var orbs: Array[Dictionary] = [] # G-ON shock balls
 var sg_balls: Array[Dictionary] = [] # SG red, yellow and orange energy balls
 var pickups: Array[Dictionary] = []
 var fx: Array[Dictionary] = []
+var freeze_waves: Array[Dictionary] = [] # GABA's expanding rings
 var feed: Array[Dictionary] = []
 var banner := ""
 var banner_time := 0.0
@@ -415,6 +419,7 @@ func _add_soldier(entry: Dictionary) -> Soldier:
 	s.look = Wardrobe.clean(entry.get("look"))
 	s.bot = entry.get("bot", false)
 	s.skins = entry.get("skins", {})
+	s.hero_lvl = clampi(int(s.skins.get("lvl", 1)), 1, Data.GABA_LEVELS.size())
 	s.tier = entry.get("tier", -1)
 	if royale:
 		s.max_hp = Data.ROYALE_HP
@@ -479,7 +484,9 @@ func _process(delta: float) -> void:
 				_control_player(s, delta)
 		elif s.bot and is_authority():
 			if s.alive and not over:
-				if not _bot_unstick(s, delta):
+				if s.freeze > 0.0:
+					_move(s, 0.0, false, delta)
+				elif not _bot_unstick(s, delta):
 					_control_bot(s, delta)
 		elif s.pos.distance_to(s.net_pos) > 600.0:
 			s.pos = s.net_pos # wrapped around or teleported
@@ -537,6 +544,7 @@ func _tick_timers(s: Soldier, delta: float) -> void:
 	s.ring = maxf(0.0, s.ring - delta)
 	s.vanish = maxf(0.0, s.vanish - delta)
 	s.shock = maxf(0.0, s.shock - delta)
+	s.freeze = maxf(0.0, s.freeze - delta)
 	if s.hero == Data.SG:
 		s.sg_idle += delta
 		if s.sg_idle >= Data.SG_IDLE:
@@ -577,7 +585,7 @@ func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
 		speed *= 0.3 # hard to move properly near a black hole
 	if s.grass > 0.0:
 		speed *= 0.7
-	var stuck := s.web > 0.0 or s.spider > 0.0
+	var stuck := s.web > 0.0 or s.spider > 0.0 or s.freeze > 0.0
 	if stuck:
 		speed = 0.0
 		jet = false
@@ -812,6 +820,13 @@ func enemies(a: Soldier, b: Soldier) -> bool:
 # ---------------------------------------------------------------- actions
 
 ## The weapon skin a soldier has equipped for weapon w ({} when none). Skin power counts in every mode, online too.
+## Added to a weapon id to draw its equipped skin: the skin base plus the colour variant in hundreds.
+func _skin_code(s: Soldier) -> int:
+	var sk := skin_of(s, s.weapon())
+	if sk.is_empty():
+		return 0
+	return Art.SKIN_BASE + int(sk.get("v", 0)) * 100
+
 func skin_of(s: Soldier, w: int) -> Dictionary:
 	if s.bot or not s.skins.has(str(w)):
 		return {}
@@ -841,7 +856,8 @@ func _show_emote(sid: int, id: String) -> void:
 	var s: Soldier = soldiers.get(sid)
 	if s != null and s.alive:
 		s.emote = id
-		s.emote_t = 2.6
+		s.emote_len = 4.5 if id == "dance" else 2.6
+		s.emote_t = s.emote_len
 
 @rpc("any_peer", "call_remote", "reliable")
 func net_emote_req(id: String) -> void:
@@ -858,7 +874,7 @@ func net_emote(sid: int, id: String) -> void:
 	_show_emote(sid, id)
 
 func try_fire(s: Soldier) -> void:
-	if not s.alive or over or s.fire_cd > 0.0 or s.reload > 0.0 or s.flame > 0.0:
+	if not s.alive or over or s.fire_cd > 0.0 or s.reload > 0.0 or s.flame > 0.0 or s.freeze > 0.0:
 		return
 	var w := s.weapon()
 	if s.mags[w] <= 0:
@@ -1008,7 +1024,7 @@ func swap_weapon(s: Soldier) -> void:
 		start_reload(s)
 
 func throw_grenade(s: Soldier) -> void:
-	if not s.alive or over or s.flame > 0.0 or s.nade_count(s.nade) <= 0:
+	if not s.alive or over or s.flame > 0.0 or s.freeze > 0.0 or s.nade_count(s.nade) <= 0:
 		return
 	var type := s.nade
 	_use_nade(s, type)
@@ -1119,7 +1135,7 @@ func _resolve_punch(s: Soldier, dir: Vector2, reach: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func net_punch(dir: Vector2) -> void:
 	var s := _sender()
-	if s == null or not s.alive or over or s.punch_cd > 0.2 or s.flame > 0.5 or not dir.is_finite():
+	if s == null or not s.alive or over or s.punch_cd > 0.2 or s.flame > 0.5 or s.freeze > 0.5 or not dir.is_finite():
 		return
 	dir = dir.normalized()
 	_swing(s, dir)
@@ -1156,7 +1172,7 @@ func scope_zoom(level: int) -> float:
 	return ZOOM_1X * (1.0 - (clampi(level, 1, 7) - 1) * 0.1)
 
 func use_power(s: Soldier) -> void:
-	if not s.alive or over or s.power_cd > 0.0:
+	if not s.alive or over or s.power_cd > 0.0 or s.freeze > 0.0:
 		return
 	if s.hero == Data.PHANTOM: # dash: step along the aim and stop before walls
 		for i in range(22):
@@ -1176,7 +1192,7 @@ func use_power(s: Soldier) -> void:
 			net_power.rpc_id(1, origin, s.aim)
 
 func _apply_power(s: Soldier, origin: Vector2, dir: Vector2) -> void:
-	s.power_cd = Data.HEROES[s.hero].cooldown
+	s.power_cd = Data.HEROES[s.hero].cooldown if s.hero != Data.GABA else float(Data.GABA_LEVELS[s.hero_lvl - 1].cooldown)
 	match s.hero:
 		Data.VIPER: s.boost = 4.0
 		Data.TITAN: s.shield = 4.0
@@ -1191,6 +1207,7 @@ func _apply_power(s: Soldier, origin: Vector2, dir: Vector2) -> void:
 		Data.GON: orbs.append({"pos": origin + dir * 24.0, "vel": dir * 850.0, "owner": s.id, "life": 1.1})
 		Data.AVA: _throw_alcohol(s, origin, dir)
 		Data.RISH: s.absorb = Data.RISH_TIME
+		Data.GABA: _freeze_blast(s)
 		Data.SG:
 			var kind := s.sg_stage
 			var speed: float = [Data.SG_RED_SPEED, Data.SG_YELLOW_SPEED, Data.SG_ORANGE_SPEED][kind]
@@ -1202,6 +1219,23 @@ func _apply_power(s: Soldier, origin: Vector2, dir: Vector2) -> void:
 		for i in range(10):
 			_fx("smoke", s.pos, Vector2.from_angle(randf() * TAU) * randf_range(30, 120), 0.5, Color(0.9, 0.95, 0.9, 0.7), 16.0)
 	_sound("power", s.pos)
+
+## GABA: a wave of ice sweeps out and every enemy inside it is frozen solid.
+func _freeze_blast(s: Soldier) -> void:
+	var lv: Dictionary = Data.GABA_LEVELS[s.hero_lvl - 1]
+	var radius: float = float(lv.meters) * Data.METER
+	freeze_waves.append({"pos": s.pos + Vector2(0, -6), "max": radius, "t0": clock})
+	for o: Soldier in soldiers.values():
+		if o == s or not o.alive or o.aboard or not enemies(s, o) or o.pos.distance_to(s.pos) > radius:
+			continue
+		o.freeze = float(lv.time)
+		o.vel.x = 0.0
+		o.knock = Vector2.ZERO
+		o.grass = 0.0
+		for i in range(10):
+			_fx("smoke", o.pos, Vector2.from_angle(randf() * TAU) * randf_range(40, 160), 0.6, Color(0.7, 0.92, 1.0, 0.8), 14.0)
+
+	_sound("ice", s.pos)
 
 ## What the power button says for this soldier (SG changes between three powers).
 func power_label(s: Soldier) -> String:
@@ -2833,7 +2867,7 @@ func _sender() -> Soldier:
 @rpc("any_peer", "call_remote", "reliable")
 func net_fire(origin: Vector2, dir: Vector2, w: int, seed_value: int) -> void:
 	var s := _sender()
-	if s == null or not s.alive or over or s.flame > 0.5 or w < 0 or w >= Data.WEAPONS.size():
+	if s == null or not s.alive or over or s.flame > 0.5 or s.freeze > 0.5 or w < 0 or w >= Data.WEAPONS.size():
 		return
 	if not s.slots.has(w) or s.mags[w] <= 0 or s.gun_cd > 0.0 or not dir.is_finite() or origin.distance_to(s.pos) > 220.0:
 		return
@@ -2879,7 +2913,7 @@ func net_grenade(owner_id: int, origin: Vector2, vel: Vector2, type: int) -> voi
 @rpc("any_peer", "call_remote", "reliable")
 func net_power(origin: Vector2, aim: Vector2) -> void:
 	var s := _sender()
-	if s == null or not s.alive or over or s.power_cd > 0.5 or not aim.is_finite() or origin.distance_to(s.pos) > 320.0:
+	if s == null or not s.alive or over or s.power_cd > 0.5 or s.freeze > 0.5 or not aim.is_finite() or origin.distance_to(s.pos) > 320.0:
 		return
 	_apply_power(s, origin, aim.normalized())
 	for peer in multiplayer.get_peers():
@@ -3112,12 +3146,15 @@ func _draw_emote(c: CanvasItem, s: Soldier) -> void:
 		if d.id == s.emote:
 			e = d
 	var a := clampf(s.emote_t / 0.35, 0.0, 1.0)
-	var pop := clampf((2.6 - s.emote_t) / 0.18, 0.0, 1.0)
+	var pop := clampf((s.emote_len - s.emote_t) / 0.18, 0.0, 1.0)
 	var at := s.pos + Vector2(0, -74.0 - (1.0 - pop) * 14.0)
 	var font := ThemeDB.fallback_font
 	c.draw_rect(Rect2(at + Vector2(-34, -30), Vector2(68, 30)), Color(1, 1, 1, 0.96 * a))
 	c.draw_rect(Rect2(at + Vector2(-34, -30), Vector2(68, 30)), Color(INK_COLOR, a), false, 2.0)
 	c.draw_colored_polygon(PackedVector2Array([at + Vector2(-7, 0), at + Vector2(7, 0), at + Vector2(0, 10)]), Color(1, 1, 1, 0.96 * a))
+	if s.emote == "dance":
+		Art.dancer(c, at + Vector2(0, -15), clock, a, 0.95)
+		return
 	c.draw_string(font, at + Vector2(-34, -8), str(e.text), HORIZONTAL_ALIGNMENT_CENTER, 68, 20, Color(0.1, 0.1, 0.15, a))
 	var wrist := at + Vector2(50, -2)
 	var ang := sin(clock * 11.0) * 0.5
@@ -3169,6 +3206,7 @@ func _draw_actors() -> void:
 			_draw_puff(c, e.pos, e.size * (1.9 - t), Color(e.color, e.color.a * t))
 	var view := _view_rect()
 	_draw_void(c, view)
+	_draw_freeze_waves(c)
 	var mine := me()
 	var near_pos: Vector2 = mine.pos if mine != null else camera.position
 	_draw_flags(c, view)
@@ -3219,8 +3257,11 @@ func _draw_actors() -> void:
 			if not friendly:
 				continue
 		if s.grass > 0.0 or (s.in_bush and s.reveal <= 0.0 and s.vanish <= 0.0):
-			if s.grass > 0.0: # WU's disguise is the very same bush
-				_draw_bush(c, s.pos + Vector2(0, HALF.y), _shake_of(s))
+			if s.grass > 0.0: # WU's disguise is the very same bush (or a cardboard box with the skin)
+				if not skin_of(s, -2).is_empty():
+					_draw_box(c, s.pos + Vector2(0, HALF.y), _shake_of(s))
+				else:
+					_draw_bush(c, s.pos + Vector2(0, HALF.y), _shake_of(s))
 			if friendly:
 				c.draw_string(font, s.pos + Vector2(-60, -50), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color(1, 1, 1, 0.7))
 			continue
@@ -3232,6 +3273,10 @@ func _draw_actors() -> void:
 		var look := _look(s)
 		var size := 1.35 if s.boss else 1.0
 		var walk := clock * 15.0 * signf(s.vel.x * s.aim.x + 0.001) if s.grounded and absf(s.vel.x) > 30.0 else 0.0
+		var dancing := s.emote == "dance" and s.emote_t > 0.0 and s.grounded and absf(s.vel.x) < 30.0
+		if dancing:
+			walk = clock * 20.0
+		var dpos := s.pos + (Vector2(sin(clock * 9.0) * 3.0, -absf(sin(clock * 9.0)) * 9.0) if dancing else Vector2.ZERO)
 		var recoil := clampf(s.fire_cd - Data.WEAPONS[s.weapon()].delay + 0.09, 0.0, 0.09)
 		var flash := Color(1.6, 0.6, 0.55) if s.hurt > 0.0 else Color.WHITE
 		if s.vanish > 0.0:
@@ -3240,16 +3285,18 @@ func _draw_actors() -> void:
 			_draw_puff(c, s.pos + Vector2(0, 29), 20.0 * size, Color(0, 0, 0, 0.3))
 		if s.chute:
 			_draw_chute(c, s)
-		if s.hero in [Data.AVA, Data.RISH, Data.SG] and s.cat_look.is_empty():
+		if s.hero in [Data.AVA, Data.RISH, Data.SG, Data.GABA] and s.cat_look.is_empty():
 			s.cat_look = Art.cat_look(s.look, s.hero)
 		if s.flame <= 0.0: # while on fire ORI is only the burning circle
-			Art.soldier(c, s.pos, s.aim, look[0], look[1], s.weapon() + (Art.SKIN_BASE if not skin_of(s, s.weapon()).is_empty() else 0), s.cat_look if s.hero in [Data.AVA, Data.RISH, Data.SG] else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir, is_dual(s, s.weapon()))
+			Art.soldier(c, dpos, s.aim, look[0], look[1], s.weapon() + _skin_code(s), s.cat_look if s.hero in [Data.AVA, Data.RISH, Data.SG, Data.GABA] else s.look, walk, s.jetting, clock, size, clampf(s.vel.x / 2200.0, -0.18, 0.18), not s.grounded, recoil, flash, s.punch / Data.PUNCH_TIME, s.punch_dir, is_dual(s, s.weapon()))
 		if s.id == my_id and laser and s.alive and s.flame <= 0.0 and not s.aboard and not s.chute:
 			_draw_laser(c, s)
 		if s.melee > 0 and s.flame <= 0.0:
 			_draw_melee(c, s, size)
 		if s.shock > 0.0:
 			_draw_arcs(c, s.pos + Vector2(0, -8), 34.0 * size, Color("#fff36b"))
+		if s.freeze > 0.0:
+			_draw_ice_block(c, s)
 		if s.web > 0.0:
 			_draw_web(c, s)
 		if s.spider > 0.0:
@@ -3436,6 +3483,65 @@ func _draw_trap(c: CanvasItem, z: Dictionary) -> void:
 	_sprite(c, Art.nade_texture(z.kind), z.pos + Vector2(0, -6 if sensor else -4), 0.0, 1.2)
 	if sensor and armed and fmod(clock * 2.0, 1.0) < 0.5:
 		c.draw_circle(z.pos + Vector2(0, -12), 3.2, Color("#ff3d3d"))
+
+## Frozen solid: a glassy ice block with frost, a cold shine and falling ice dust.
+func _draw_ice_block(c: CanvasItem, s: Soldier) -> void:
+	var melt := clampf(s.freeze / 0.6, 0.0, 1.0)
+	var r := Rect2(s.pos + Vector2(-23, -42), Vector2(46, 76))
+	var pts := PackedVector2Array([r.position + Vector2(5, 0), r.position + Vector2(r.size.x - 5, 0), r.position + Vector2(r.size.x, 8), r.position + Vector2(r.size.x, r.size.y - 6), r.position + Vector2(r.size.x - 6, r.size.y), r.position + Vector2(6, r.size.y), r.position + Vector2(0, r.size.y - 8), r.position + Vector2(0, 8)])
+	_draw_puff(c, s.pos, 54.0, Color(0.5, 0.85, 1.0, 0.25 * melt))
+	c.draw_colored_polygon(pts, Color(0.55, 0.85, 1.0, 0.42 * melt))
+	c.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.88, 0.97, 1.0, 0.95 * melt), 3.0)
+	c.draw_line(r.position + Vector2(8, 10), r.position + Vector2(8, 46), Color(1, 1, 1, 0.65 * melt), 3.0)
+	c.draw_line(r.position + Vector2(14, 8), r.position + Vector2(22, 8), Color(1, 1, 1, 0.55 * melt), 2.0)
+	c.draw_line(r.position + Vector2(30, 20), r.position + Vector2(38, 52), Color(1, 1, 1, 0.3 * melt), 2.0)
+	for i in range(4): # frost spikes on top
+		var bx := r.position.x + 7.0 + i * 11.0
+		c.draw_colored_polygon(PackedVector2Array([Vector2(bx - 4, r.position.y + 1), Vector2(bx, r.position.y - 9 - (i % 2) * 6), Vector2(bx + 4, r.position.y + 1)]), Color(0.85, 0.96, 1.0, 0.9 * melt))
+	for i in range(6): # ice dust
+		var life := fposmod(clock * 0.8 + i * 0.17, 1.0)
+		c.draw_circle(Vector2(r.position.x + 4.0 + i * 7.5, r.position.y + 6 + life * 70.0), 1.5, Color(0.9, 0.98, 1.0, (1.0 - life) * melt))
+	if s.id == my_id:
+		var font := ThemeDB.fallback_font
+		c.draw_string(font, s.pos + Vector2(-50, -74), "FROZEN  %.1f" % s.freeze, HORIZONTAL_ALIGNMENT_CENTER, 100, 18, Color(0.8, 0.95, 1.0))
+
+## GABA's freeze wave: icy rings racing out, ice shards along the ground and a cold flash.
+func _draw_freeze_waves(c: CanvasItem) -> void:
+	for i in range(freeze_waves.size() - 1, -1, -1):
+		var wv: Dictionary = freeze_waves[i]
+		var age: float = clock - float(wv.t0)
+		if age > 1.4:
+			freeze_waves.remove_at(i)
+			continue
+		var p := clampf(age / 0.6, 0.0, 1.0)
+		var e := 1.0 - pow(1.0 - p, 3.0)
+		var r: float = float(wv.max) * e
+		var fade := 1.0 - clampf((age - 0.4) / 1.0, 0.0, 1.0)
+		var at: Vector2 = wv.pos
+		c.draw_circle(at, r, Color(0.6, 0.88, 1.0, 0.10 * fade))
+		for k in range(3):
+			var rr := r * (1.0 - k * 0.06)
+			c.draw_arc(at, rr, 0.0, TAU, 96, Color(0.75 + k * 0.08, 0.93, 1.0, (0.9 - k * 0.25) * fade), 6.0 - k * 2.0)
+		for j in range(28): # shards riding the ring
+			var a := TAU * j / 28.0 + age * 0.4
+			var base := at + Vector2.from_angle(a) * r
+			var tip := base + Vector2.from_angle(a) * (18.0 + 14.0 * float(j % 3))
+			c.draw_line(base, tip, Color(0.9, 0.98, 1.0, 0.85 * fade), 3.0)
+		_draw_puff(c, at, 120.0 * (1.0 - p) + 40.0, Color(0.8, 0.95, 1.0, 0.6 * (1.0 - p)))
+
+## WU's box skin: a cardboard box (feet at `foot`), which jiggles when someone brushes past it.
+func _draw_box(c: CanvasItem, foot: Vector2, shake: float) -> void:
+	var o := foot + Vector2(shake * 4.0, 0)
+	var body := Rect2(o + Vector2(-21, -42), Vector2(42, 42))
+	_draw_puff(c, foot, 22.0, Color(0, 0, 0, 0.3))
+	c.draw_rect(body, Color(INK_COLOR))
+	c.draw_rect(body.grow(-2.5), Color("#c9954f"))
+	c.draw_rect(Rect2(body.position + Vector2(2.5, 2.5), Vector2(body.size.x - 5, 9)), Color("#dcaa63"))
+	c.draw_rect(Rect2(o + Vector2(-5, -42), Vector2(10, 42)), Color("#e8dcb8"))
+	c.draw_line(body.position + Vector2(2.5, 11.5), body.position + Vector2(body.size.x - 2.5, 11.5), Color("#8a5f2a"), 2.0)
+	c.draw_string(ThemeDB.fallback_font, o + Vector2(-20, -14), "UP", HORIZONTAL_ALIGNMENT_CENTER, 14, 11, Color("#5a3a14"))
+	c.draw_line(o + Vector2(10, -24), o + Vector2(10, -14), Color("#5a3a14"), 2.0)
+	c.draw_colored_polygon(PackedVector2Array([o + Vector2(7, -22), o + Vector2(10, -28), o + Vector2(13, -22)]), Color("#5a3a14"))
 
 func _draw_web(c: CanvasItem, s: Soldier) -> void:
 	var centre := s.pos + Vector2(0, -2)

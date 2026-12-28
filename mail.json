@@ -1,0 +1,5 @@
+{
+  "mails": [
+    {"id": "hello", "kind": "ANNOUNCEMENT", "title": "Welcome to the mailbox", "body": "Announcements and gifts from the MINE MILITIA team show up here. Edit mail.json in the repo to send a new one to every player.", "coins": 0}
+  ]
+}
