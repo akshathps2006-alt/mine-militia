@@ -913,7 +913,7 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 	var twin: bool = soldiers.has(owner_id) and is_dual(soldiers[owner_id], w)
 	for i in range(data.pellets):
 		var d := dir.rotated(rng.randf_range(-data.spread, data.spread))
-		bullets.append({"pos": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN or w == Data.SPAS else 1.6})
+		bullets.append({"pos": origin + d * 14.0, "from": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN or w == Data.SPAS else 1.6})
 		if twin: # the second pistol fires beside the first
 			var d2 := dir.rotated(rng.randf_range(-data.spread, data.spread))
 			bullets.append({"pos": origin + d2 * 14.0 + dir.orthogonal() * 9.0, "vel": d2 * data.speed, "owner": owner_id, "weapon": w, "life": 1.6})
@@ -937,7 +937,7 @@ func _spawn_stream(owner_id: int, origin: Vector2, dir: Vector2, w: int) -> void
 		var start := origin + dir * 26.0
 		for k in range(2):
 			var side := dir.orthogonal() * randf_range(-45, 45)
-			_fx("fire", start, dir * randf_range(480, 700) + side, randf_range(0.28, 0.45), Color("#ff9a2e"), randf_range(14, 26))
+			_fx("fire", start, dir * randf_range(550, 800) + side, randf_range(0.28, 0.45), Color("#ff9a2e"), randf_range(14, 26))
 		for i in range(bushes.size()):
 			var closest := Geometry2D.get_closest_point_to_segment(bushes[i] + Vector2(0, -20), start, start + dir * Data.FLAME_RANGE)
 			if closest.distance_to(bushes[i] + Vector2(0, -20)) < 46.0 and line_clear(start, closest):
@@ -950,7 +950,7 @@ func _spawn_stream(owner_id: int, origin: Vector2, dir: Vector2, w: int) -> void
 			var to := other.pos - origin
 			var dist := to.length()
 			if dist < Data.FLAME_RANGE and (dist < 40.0 or to.normalized().dot(dir) > 0.92) and line_clear(origin, other.pos):
-				_drain(other, lerpf(data.damage, 0.8, clampf(dist / Data.FLAME_RANGE, 0.0, 1.0)) * scale, owner_id, "FLAMER")
+				_drain(other, lerpf(data.damage * 1.1, 0.8, clampf(dist / Data.FLAME_RANGE, 0.0, 1.0)) * scale, owner_id, "FLAMER")
 		return
 	# laser: walk the ray to the first thing it touches
 	var end := origin + dir * Data.LASER_RANGE
@@ -1514,6 +1514,8 @@ func _update_bullets(delta: float) -> void:
 						if w.rect.has_point(b.pos):
 							_hit_wall(w.id, Data.WEAPONS[b.weapon].damage)
 							break
+			if b.weapon == Data.AWM and b.has("from"): # Mini Militia sniper: the shot stays visible as a thin white line
+				beams.append({"from": b["from"], "to": b.pos, "life": 0.3, "max": 0.3, "tracer": true})
 			bullets.remove_at(i)
 		elif b.weapon == Data.ROCKET:
 			_fx("smoke", b.pos - b.vel.normalized() * 14.0, Vector2(randf_range(-20, 20), randf_range(-20, 20)), 0.5, Color(0.8, 0.77, 0.72, 0.75), 9.0)
@@ -1686,7 +1688,7 @@ func net_wall_gone(id: int) -> void:
 func _explode(at: Vector2, owner_id: int, damage: float, label: String) -> void:
 	_fx("ring", at, Vector2.ZERO, 0.3, Color("#ffe3a8"), BLAST_RADIUS)
 	_fx("flash", at, Vector2.ZERO, 0.16, Color("#fff0b0"), 130.0)
-	for i in range(16):
+	for i in range(30 if quality >= 3 else 16):
 		var out := Vector2.from_angle(randf() * TAU) * randf_range(20, 240)
 		_fx("fire", at + out * 0.12, out, randf_range(0.25, 0.55), Color("#ff9a2e"), randf_range(18, 38))
 		_fx("smoke", at + out * 0.2, out * 0.5 + Vector2(0, -40), randf_range(0.7, 1.3), Color(0.22, 0.2, 0.22, 0.65), randf_range(18, 34))
@@ -1694,6 +1696,7 @@ func _explode(at: Vector2, owner_id: int, damage: float, label: String) -> void:
 		_fx("debris", at, Vector2.from_angle(randf_range(-PI, 0)) * randf_range(180, 520), randf_range(0.6, 1.1), Color("#3b2f28"), randf_range(3, 7))
 	_spark(at, Color("#ffd36b"), 18)
 	_scorch(at)
+	_burn_near(at, BLAST_RADIUS)
 	_sound("boom", at)
 	var mine := me()
 	if mine != null:
@@ -1801,7 +1804,7 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 		_kill_call(killer)
 		if mode == Data.TEAM:
 			team_score[killer.team] += 1
-		_feed_line("%s  [%s]  %s" % [killer.name, label, s.name])
+		_kill_feed(killer, s, label)
 		if killer.id == my_id:
 			_say("YOU GOT " + s.name.to_upper(), 1.2)
 	else:
@@ -2958,6 +2961,16 @@ func _kill_call(killer: Soldier) -> void:
 	else:
 		_feed_line("%s: %s" % [killer.name, text])
 
+## Free Fire style kill log: killer, the weapon that did it, then the victim.
+func _kill_feed(killer: Soldier, victim: Soldier, label: String) -> void:
+	var w := -1
+	for k in Data.WEAPON_KEYS:
+		if k == label.to_upper():
+			w = int(Data.WEAPON_KEYS[k])
+	feed.append({"text": "%s [%s] %s" % [killer.name, label, victim.name], "time": 5.0, "k": killer.name, "v": victim.name, "w": w, "tag": label, "mk": killer.id == my_id, "mv": victim.id == my_id})
+	if feed.size() > 4:
+		feed.remove_at(0)
+
 func _feed_line(text: String) -> void:
 	feed.append({"text": text, "time": 4.0})
 	if feed.size() > 4:
@@ -2969,7 +2982,7 @@ func _sound(key: String, at: Vector2) -> void:
 	sfx.play(key, volume)
 
 func _fx(kind: String, pos: Vector2, vel: Vector2, life: float, color: Color, size: float) -> void:
-	if fx.size() < [220, 450, 700][quality]: # keep phones smooth during big fights
+	if fx.size() < [220, 450, 700, 1400][quality]: # keep phones smooth during big fights
 		fx.append({"kind": kind, "pos": pos, "vel": vel, "life": life, "max": life, "color": color, "size": size, "rot": randf() * TAU})
 
 func _spark(at: Vector2, color: Color, count: int) -> void:
@@ -3249,6 +3262,20 @@ func _draw_actors() -> void:
 			_draw_bush(c, bushes[i], _bush_shake(bushes[i]))
 		else:
 			_draw_burnt(c, bushes[i], bush_burn[i])
+	if quality >= 3: # ULTRA: soft shadows on the ground under every soldier
+		for s: Soldier in soldiers.values():
+			if not s.alive or s.aboard or not view.has_point(s.pos) or s.vanish > 0.0:
+				continue
+			var gy := s.pos.y + HALF.y
+			for k in range(24):
+				if solid_at(Vector2(s.pos.x, gy + k * 10.0)):
+					gy += k * 10.0
+					break
+			var drop := clampf(1.0 - (gy - s.pos.y - HALF.y) / 240.0, 0.0, 1.0)
+			if drop > 0.05:
+				c.draw_set_transform(Vector2(s.pos.x, gy), 0.0, Vector2(1.0, 0.22))
+				c.draw_circle(Vector2.ZERO, 22.0 * (0.6 + 0.4 * drop), Color(0, 0, 0, 0.32 * drop))
+				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for s: Soldier in soldiers.values():
 		if not s.alive or s.aboard or not view.has_point(s.pos):
 			continue
@@ -3611,6 +3638,10 @@ func _draw_glow() -> void:
 		if s.jetting and quality > 0:
 			_draw_puff(c, s.pos + Vector2(-signf(s.aim.x) * 13, 22), 30.0, Color(1.0, 0.5, 0.15, 0.55))
 	for beam in beams:
+		if beam.get("tracer", false):
+			var ta: float = clampf(beam.life / beam.max, 0.0, 1.0)
+			c.draw_line(beam.from, beam.to, Color(1, 1, 1, ta * 0.9), 2.0, true)
+			continue
 		c.draw_line(beam.from, beam.to, Color(1.0, 0.15, 0.35, 0.55), 11.0, true)
 		c.draw_line(beam.from, beam.to, Color(1.0, 0.45, 0.6, 0.95), 5.5, true)
 		c.draw_line(beam.from, beam.to, Color(1, 1, 1, 1), 2.2, true)
@@ -3634,9 +3665,14 @@ func _draw_glow() -> void:
 				var mid: Vector2 = b.pos + Vector2.from_angle(a) * randf_range(8, 14) + dir.orthogonal() * randf_range(-5, 5)
 				c.draw_polyline(PackedVector2Array([b.pos, mid, b.pos + Vector2.from_angle(a + randf_range(-0.7, 0.7)) * randf_range(16, 26)]), Color(0.7, 0.95, 1.0, 0.9), 2.0)
 			continue
-		var length := 60.0 if b.weapon == Data.SNIPER or b.weapon == Data.AWM else (40.0 if b.weapon == Data.DEAGLE else 28.0)
+		if b.weapon == Data.AWM:
+			c.draw_line(b.pos - dir * minf(b.pos.distance_to(b.get("from", b.pos)), 520.0), b.pos, Color(1, 1, 1, 0.95), 2.4, true)
+			continue
+		var length := 60.0 if b.weapon == Data.SNIPER else (40.0 if b.weapon == Data.DEAGLE else 28.0)
 		c.draw_polyline_colors(PackedVector2Array([b.pos - dir * length, b.pos]), PackedColorArray([Color(color, 0.0), color]), 4.5)
 		_draw_puff(c, b.pos, 9.0, Color(color, 0.8))
+		if quality >= 3:
+			_draw_puff(c, b.pos, 24.0, Color(color, 0.22))
 	for e in fx:
 		var t: float = clampf(e.life / e.max, 0.0, 1.0)
 		match e.kind:
@@ -3965,6 +4001,7 @@ func _update_royale_objects(delta: float) -> void:
 				var out := Vector2.from_angle(randf() * TAU) * randf_range(20, 200)
 				_fx("fire", at + out * 0.1, out, randf_range(0.25, 0.5), Color("#ff9a2e"), randf_range(16, 32))
 			_scorch(at)
+			_burn_near(at, BLAST_RADIUS)
 			var mine := me()
 			if mine != null and absf(mine.pos.x - at.x) < 600.0:
 				_sound("boom", at)

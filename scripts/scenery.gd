@@ -83,7 +83,7 @@ func build(index: int, cam: Camera2D) -> void:
 		_clouds.visible = false
 		_motes = _node(_draw_motes)
 		_mote_list.clear()
-		for i in range([0, 14, 30][quality]):
+		for i in range([0, 14, 30, 60][quality]):
 			_mote_list.append(Vector3(randf() * 2400.0, randf() * 1200.0, randf()))
 		return
 	for i in range(3):
@@ -118,7 +118,7 @@ func build(index: int, cam: Camera2D) -> void:
 		_build_isle()
 		_motes = _node(_draw_motes)
 		_mote_list.clear()
-		for i in range([0, 18, 36][quality]):
+		for i in range([0, 18, 36, 70][quality]):
 			_mote_list.append(Vector3(randf() * 2400.0, randf() * 1200.0, randf()))
 		return
 	var solids: Array = Data.MAPS[map_index].solids
@@ -142,7 +142,7 @@ func build(index: int, cam: Camera2D) -> void:
 		_build_solo()
 	_motes = _node(_draw_motes)
 	_mote_list.clear()
-	for i in range([0, 22, 46][quality]):
+	for i in range([0, 22, 46, 90][quality]):
 		_mote_list.append(Vector3(randf() * 2400.0, randf() * 1200.0, randf()))
 
 ## Past the map end the map seems to carry on: its platforms are repeated as a mirror image,

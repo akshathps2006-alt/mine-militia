@@ -54,9 +54,9 @@ static func make_material(quality: int) -> ShaderMaterial:
 	return m
 
 static func apply_quality(m: ShaderMaterial, quality: int) -> void:
-	m.set_shader_parameter("taps", 6 if quality <= 1 else 12)
-	m.set_shader_parameter("radius", 5.0 if quality <= 1 else 7.0)
-	m.set_shader_parameter("strength", 0.6 if quality <= 1 else 0.95)
+	m.set_shader_parameter("taps", 6 if quality <= 1 else (12 if quality == 2 else 16))
+	m.set_shader_parameter("radius", 5.0 if quality <= 1 else (7.0 if quality == 2 else 9.0))
+	m.set_shader_parameter("strength", 0.6 if quality <= 1 else (0.95 if quality == 2 else 1.2))
 
 ## A full-screen rect that applies the effect to whatever is drawn under it.
 static func make_rect(quality: int, soft := false) -> ColorRect:

@@ -8,7 +8,7 @@ const Hud := preload("res://scripts/hud.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 
 const GOLD := Color("#c79a3c")
-const GRAPHICS := ["LOW", "MEDIUM", "HIGH"]
+const GRAPHICS := ["LOW", "MEDIUM", "HIGH", "ULTRA"]
 
 # ---------------------------------------------------------------- settings
 
@@ -23,7 +23,7 @@ static func settings(app: Node, back: Callable) -> void:
 	var video := app._row(root) as HBoxContainer
 	var graphics: Button = app._button(video, "GRAPHICS: " + GRAPHICS[profile.graphics], func(): pass, 60)
 	graphics.pressed.connect(func():
-		profile.graphics = (profile.graphics + 1) % 3
+		profile.graphics = (profile.graphics + 1) % 4
 		graphics.text = "GRAPHICS: " + GRAPHICS[profile.graphics]
 		app._save_profile()
 		app.apply_settings()

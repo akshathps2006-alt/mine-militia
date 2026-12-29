@@ -238,6 +238,45 @@ func _panel(area: Rect2) -> void:
 	box.set_corner_radius_all(12)
 	draw_style_box(box, area)
 
+## One kill log row (small, centred under the timer): KILLER [weapon icon] skull VICTIM.
+func _kill_row(e: Dictionary, w: float, y: float) -> float:
+	var font := ThemeDB.fallback_font
+	var kw := font.get_string_size(e.k, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var vw := font.get_string_size(e.v, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var icon_w := 52.0 if e.w >= 0 else font.get_string_size("[" + e.tag + "]", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 6.0
+	var total := kw + icon_w + 30.0 + vw + 28.0
+	var x := (w - total) * 0.5
+	var fade := clampf(e.time / 0.6, 0.0, 1.0)
+	draw_rect(Rect2(x, y, total, 24), Color(0.04, 0.06, 0.1, 0.62 * fade))
+	draw_rect(Rect2(x, y, 3, 24), Color("#ffd23f") if e.mk else Color("#e8503a"))
+	var kc := Color("#7dff9b") if e.mk else Color("#f2ead5")
+	var vc := Color("#ff6b5a") if e.mv else Color("#f2ead5")
+	kc.a = fade
+	vc.a = fade
+	var cx := x + 10.0
+	_text(Vector2(cx, y + 18), e.k, 14, kc, kw + 4.0, HORIZONTAL_ALIGNMENT_LEFT)
+	cx += kw + 8.0
+	if e.w >= 0:
+		var tex: Texture2D = Art.gun_texture(int(e.w))
+		var th := 18.0
+		var tw := minf(46.0, th * tex.get_width() / float(tex.get_height()))
+		draw_texture_rect(tex, Rect2(cx, y + 3, tw, th), false, Color(1, 1, 1, fade))
+		cx += 48.0
+	else:
+		_text(Vector2(cx, y + 17), "[" + e.tag + "]", 12, Color(1, 0.8, 0.4, fade), icon_w, HORIZONTAL_ALIGNMENT_LEFT)
+		cx += icon_w
+	_skull(Vector2(cx + 8, y + 12), Color(1, 1, 1, 0.9 * fade))
+	cx += 22.0
+	_text(Vector2(cx, y + 18), e.v, 14, vc, vw + 4.0, HORIZONTAL_ALIGNMENT_LEFT)
+	return 27.0
+
+func _skull(at: Vector2, color: Color) -> void:
+	draw_circle(at + Vector2(0, -1), 7.0, color)
+	draw_rect(Rect2(at + Vector2(-4, 4), Vector2(8, 5)), color)
+	draw_circle(at + Vector2(-3, -1), 2.0, Color(0.05, 0.05, 0.08, color.a))
+	draw_circle(at + Vector2(3, -1), 2.0, Color(0.05, 0.05, 0.08, color.a))
+	draw_rect(Rect2(at + Vector2(-0.5, 2), Vector2(1, 2)), Color(0.05, 0.05, 0.08, color.a))
+
 func _vignette(strength: float, color: Color) -> void:
 	var w := size.x
 	var h := size.y
@@ -259,7 +298,17 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	if quality > 0:
-		_vignette(0.28, Color.BLACK)
+		_vignette(0.28 if quality < 3 else 0.4, Color.BLACK)
+	if quality >= 3: # ULTRA: slow golden light shafts and drifting dust
+		var tt: float = game.clock
+		for i in range(4):
+			var x0 := w * (0.1 + 0.25 * i) + sin(tt * 0.3 + i) * 40.0
+			var a := 0.035 + 0.02 * sin(tt * 0.7 + i * 1.7)
+			draw_colored_polygon(PackedVector2Array([Vector2(x0, 0), Vector2(x0 + 70, 0), Vector2(x0 + 340, h), Vector2(x0 + 150, h)]), Color(1.0, 0.92, 0.7, a))
+		for i in range(26):
+			var px := fposmod(i * 97.0 + tt * (8.0 + i % 5), w)
+			var py := fposmod(i * 61.0 + tt * (14.0 + i % 7) + sin(tt + i) * 20.0, h)
+			draw_circle(Vector2(px, py), 1.5 + (i % 3) * 0.6, Color(1, 1, 1, 0.22))
 	if s.alive and s.hp < s.max_hp * 0.4:
 		_vignette(0.35 + 0.2 * sin(game.clock * 7.0), Color("#d4241a"))
 	_panel(Rect2(10, 8, 318, 160))
@@ -308,8 +357,14 @@ func _draw() -> void:
 	_text(Vector2(0, 30), head, 20, Color.WHITE, w, HORIZONTAL_ALIGNMENT_CENTER)
 	if game.mode == Data.CTF and game.flags.size() == 2:
 		_ctf_hud(s, w, h)
+	var fy := 52.0
 	for i in range(game.feed.size()):
-		_text(Vector2(w - 430, 94 + i * 20), game.feed[i].text, 14, Color("#f2ead5"), 410, HORIZONTAL_ALIGNMENT_RIGHT)
+		var e: Dictionary = game.feed[i]
+		if e.has("k"):
+			fy += _kill_row(e, w, fy)
+		else:
+			_text(Vector2(0, fy + 16), e.text, 14, Color("#f2ead5"), w, HORIZONTAL_ALIGNMENT_CENTER)
+			fy += 22.0
 	if game.banner_time > 0.0:
 		_text(Vector2(0, h * 0.24), game.banner, 30, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
 	if game.royale and s.aboard:

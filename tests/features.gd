@@ -183,7 +183,7 @@ func _run() -> void:
 		p[0].aim = Vector2.RIGHT
 		game.try_fire(p[0])
 		run(0.05)
-	check(absf(p[1].hp - 60.0) < 3.0 and not game.beams.is_empty(), "laser burns steadily, 40 HP per second (%.0f)" % p[1].hp)
+	check(absf(p[1].hp - 56.0) < 3.0 and not game.beams.is_empty(), "laser burns steadily, 44 HP per second (%.0f)" % p[1].hp)
 
 	# web bomb
 	p = setup()

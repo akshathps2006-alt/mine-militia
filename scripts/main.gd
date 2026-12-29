@@ -18,7 +18,7 @@ const Updater := preload("res://scripts/updater.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "7.7"
+const VERSION := "7.8"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -265,7 +265,8 @@ func apply_settings() -> void:
 	game.emote_id = profile.emote if profile.owned_emotes.has(profile.emote) else ""
 	game.laser = bool(profile.owned_laser) and bool(profile.laser_on)
 	game.chute_style = clampi(profile.chute, 0, Data.CHUTES.size() - 1)
-	var quality: int = clampi(profile.graphics, 0, 2)
+	var quality: int = clampi(profile.graphics, 0, 3)
+	get_viewport().msaa_2d = Viewport.MSAA_4X if quality == 3 else Viewport.MSAA_DISABLED
 	hud.sensitivity = profile.sensitivity
 	hud.layout = profile.hud
 	hud.button_scale = profile.hud_scale
@@ -313,7 +314,7 @@ func _new_screen(id: String, dim := false) -> VBoxContainer:
 	ui.add_child(screen)
 	if not dim:
 		var bg: String = profile.lobby_bg
-		var bloom_q: int = clampi(profile.graphics, 0, 2) if profile.bloom else 0
+		var bloom_q: int = clampi(profile.graphics, 0, 3) if profile.bloom else 0
 		if bg == "classic":
 			var art := MenuArt.new()
 			art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -610,7 +611,37 @@ func show_home() -> void:
 	_label(root, "Touch: left thumb moves (push up to fly), right thumb aims and fires.   Keyboard: A/D, W or Space, mouse, G, 1-3 or T, E, R, Q, F, V punch, C scope, Esc.", 13, Color("#e8eefb"))
 
 ## Round PROFILE and FRIENDS buttons in the top-right corner of the lobby.
+## The player's coins, top left of the lobby. Tapping it opens the store.
+func _coin_pill() -> void:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	for state in ["normal", "hover", "pressed"]:
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#101a2e") if state != "hover" else Color("#1b2c4a")
+		st.set_corner_radius_all(30)
+		st.set_border_width_all(3)
+		st.border_color = Color("#ffd23f")
+		b.add_theme_stylebox_override(state, st)
+	b.position = Vector2(14, 12)
+	b.size = Vector2(190, 56)
+	var coin := Store.Coin.new()
+	coin.custom_minimum_size = Vector2(34, 34)
+	coin.size = Vector2(34, 34)
+	coin.position = Vector2(12, 11)
+	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(coin)
+	var l := Label.new()
+	l.text = "%d" % int(profile.coins)
+	l.add_theme_font_size_override("font_size", 26)
+	l.add_theme_color_override("font_color", Color("#ffd23f"))
+	l.position = Vector2(56, 8)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l)
+	b.pressed.connect(func(): Store.screen(self, show_home, 0, 0, ""))
+	screen.add_child(b)
+
 func _social_buttons() -> void:
+	_coin_pill()
 	var specs := [
 		[Art.icon_friends(), Social.friends_screen.bind(self, show_home), Color("#4cae6a"), profile.friends.size()],
 		[Art.icon_profile(), Social.profile_screen.bind(self, show_home), Color("#3fa7d6"), 0],

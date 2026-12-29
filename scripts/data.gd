@@ -22,7 +22,7 @@ const SPIDER_LIFE := 45.0
 const WALL_HP := 30.0
 const WALL_LIFE := 40.0
 const GRASS_REGROW := 15.0
-const FLAME_RANGE := 270.0
+const FLAME_RANGE := 310.0 # +15%
 const LASER_RANGE := 900.0
 const GRASS_TIME := 6.0
 const FLAME_TIME := 5.0
@@ -226,10 +226,10 @@ const WEAPONS := [
 	{"name": "SHOTGUN", "damage": 11.0, "delay": 0.75, "speed": 1050.0, "mag": 6, "reload": 1.6, "spread": 0.18, "pellets": 7, "len": 27.0, "color": Color("#ffad55")},
 	{"name": "SNIPER", "damage": 70.0, "delay": 1.05, "speed": 2300.0, "mag": 5, "reload": 1.9, "spread": 0.003, "pellets": 1, "len": 42.0, "color": Color("#d9edff")},
 	{"name": "ROCKET", "damage": 80.0, "delay": 1.2, "speed": 720.0, "mag": 2, "reload": 2.4, "spread": 0.0, "pellets": 1, "len": 36.0, "color": Color("#ff8a5c")},
-	{"name": "AWM", "damage": 75.0, "delay": 1.0, "speed": 2800.0, "mag": 5, "reload": 1.5, "spread": 0.0, "pellets": 1, "len": 46.0, "color": Color("#bff3ff")},
+	{"name": "AWM", "damage": 75.0, "delay": 1.0, "speed": 5200.0, "mag": 5, "reload": 1.5, "spread": 0.0, "pellets": 1, "len": 46.0, "color": Color("#bff3ff")},
 	# "stream" weapons hit instantly along a line: 1 flame (hurts most up close), 2 laser (steady beam)
 	{"name": "FLAMER", "damage": 3.0, "delay": 0.05, "speed": 0.0, "mag": 140, "reload": 2.2, "spread": 0.0, "pellets": 1, "len": 30.0, "color": Color("#ff9a2e"), "stream": 1},
-	{"name": "LASER", "damage": 2.0, "delay": 0.05, "speed": 0.0, "mag": 160, "reload": 2.0, "spread": 0.0, "pellets": 1, "len": 34.0, "color": Color("#ff3d6a"), "stream": 2},
+	{"name": "LASER", "damage": 2.2, "delay": 0.05, "speed": 0.0, "mag": 160, "reload": 2.0, "spread": 0.0, "pellets": 1, "len": 34.0, "color": Color("#ff3d6a"), "stream": 2},
 	# ARC GUN: every shot throws 3 electric balls of 15 damage
 	{"name": "ARC GUN", "damage": 15.0, "delay": 0.55, "speed": 1000.0, "mag": 8, "reload": 1.8, "spread": 0.1, "pellets": 3, "len": 30.0, "color": Color("#7fe8ff"), "electric": true},
 	# MINIGUN: the rare heavy machine gun, a wall of bullets
