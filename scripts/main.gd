@@ -18,7 +18,7 @@ const Updater := preload("res://scripts/updater.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
-const VERSION := "8.0"
+const VERSION := "8.1"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -72,6 +72,27 @@ class Portrait extends Control:
 	var _clock := 0.5
 	var _pose := {}
 	var _layers: Array[AnimLayer] = []
+	var _emote: Control
+	signal tapped
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			tapped.emit()
+	## Shows an emote bubble above the head for a few seconds.
+	func play_emote(kind: String, text: String, secs: float) -> void:
+		if _emote != null:
+			_emote.queue_free()
+		var ep = load("res://scripts/screens.gd").EmotePreview.new()
+		ep.kind = kind
+		ep.text = text
+		ep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ep.size = Vector2(160, 150)
+		ep.position = Vector2(size.x * 0.5 - 80.0, maxf(0.0, size.y * 0.5 - 150.0))
+		add_child(ep)
+		_emote = ep
+		get_tree().create_timer(secs).timeout.connect(func():
+			if is_instance_valid(ep):
+				ep.queue_free()
+		)
 	func _ready() -> void:
 		if not animate or hero < 0:
 			return
@@ -584,6 +605,15 @@ func show_home() -> void:
 	portrait.animate = true
 	portrait.k = 2.3
 	left.add_child(portrait)
+	portrait.tapped.connect(func():
+		var id: String = str(profile.emote)
+		if id == "" or not profile.owned_emotes.has(id):
+			_toast_hint(portrait, "No emote yet. Get one in the STORE or EVENTS.")
+			return
+		for e: Dictionary in Data.EMOTES:
+			if e.id == id:
+				portrait.play_emote(id, str(e.text), 4.5 if id == "dance" else 2.6)
+	)
 	_label(left, "YOUR NAME", 13, Color("#ffd23f"))
 	_name_field(left, func(): pass)
 	var hero_info := _label(left, "%s: %s" % [Data.HEROES[profile.hero].ability, Data.HEROES[profile.hero].desc], 14, Color("#e8eefb"))
@@ -639,6 +669,23 @@ func _coin_pill() -> void:
 	b.add_child(l)
 	b.pressed.connect(func(): Store.screen(self, show_home, 0, 0, ""))
 	screen.add_child(b)
+
+func _toast_hint(near: Control, text: String) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", Color("#ffd23f"))
+	l.add_theme_color_override("font_outline_color", Color("#06101e"))
+	l.add_theme_constant_override("outline_size", 6)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(200, 0)
+	l.position = Vector2(8, 8)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	near.add_child(l)
+	get_tree().create_timer(2.2).timeout.connect(func():
+		if is_instance_valid(l):
+			l.queue_free()
+	)
 
 func _social_buttons() -> void:
 	_coin_pill()
@@ -1149,7 +1196,7 @@ func _download_row(list: VBoxContainer, pack: Dictionary) -> void:
 ## Every weapon in the game with its numbers.
 func show_weapons(back: Callable) -> void:
 	var root := _new_screen("weapons")
-	_label(root, "WEAPONS  •  %d GUNS" % Data.WEAPONS.size(), 30, Color("#ffd23f"))
+	_label(root, "WEAPONS  •  %d GUNS  •  %d MELEE  •  7 GRENADES" % [Data.WEAPONS.size(), Data.MELEE.size()], 30, Color("#ffd23f"))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1214,9 +1261,57 @@ func show_weapons(back: Callable) -> void:
 		for k: Dictionary in Data.SKINS: # tap the gun to see the skins you own for it
 			if k.weapon == i and profile.owned_skins.has(k.id):
 				_button(col, "SKINS  (1)", show_skin.bind(k, back), 40, Color("#4aa3d8"))
+	_weapons_extra(grid)
 	_scroll_friendly(grid)
 	_button(root, "BACK", back, 48)
 	back_action = back
+
+## Melee weapons and every kind of grenade, after the guns.
+const NADE_INFO := [
+	{"type": 0, "name": "FRAG GRENADE", "info": "Explodes after 1.7 s. 95 damage in a blast, burns grass.", "color": Color("#6bbf4a")},
+	{"type": 1, "name": "SMOKE GRENADE", "info": "A thick cloud that hides everyone inside it.", "color": Color("#c9d1d8")},
+	{"type": 2, "name": "BLACK HOLE", "info": "Pulls everything nearby into a swirling hole.", "color": Color("#a45cff")},
+	{"type": 3, "name": "SENSOR GRENADE", "info": "Sticks to a surface and shows enemies near it.", "color": Color("#ff5a5a")},
+	{"type": 4, "name": "WEB BOMB", "info": "Bursts into sticky webs that slow whoever touches them.", "color": Color("#e8ecf2")},
+	{"type": 5, "name": "SPIDER BOMB", "info": "Sticks, then spiders attack nearby enemies.", "color": Color("#b78cff")},
+	{"type": 6, "name": "ICE GRENADE", "info": "Not thrown: an ice wall rises in front of you to block shots.", "color": Color("#aee6ff")},
+]
+
+func _weapons_extra(grid: GridContainer) -> void:
+	_section_head(grid, "MELEE  •  %d" % Data.MELEE.size())
+	for i in range(Data.MELEE.size()):
+		var m: Dictionary = Data.MELEE[i]
+		_info_card(grid, Art.fist_icon() if i == 0 else Art.melee_texture(i), m.name, Color("#e8b84a"), "%d dmg  •  reach %d m  •  %.1f hits/s" % [int(m.damage), int(float(m.reach) / Data.METER), 1.0 / float(m.delay)] + ("\nAlways with you. Pick up a bat, sword or katana on the map." if i == 0 else ""))
+	_section_head(grid, "GRENADES  •  %d" % NADE_INFO.size())
+	for n: Dictionary in NADE_INFO:
+		_info_card(grid, Art.nade_texture(int(n.type)), n.name, n.color, n.info)
+
+func _section_head(grid: GridContainer, text: String) -> void:
+	if grid.get_child_count() % grid.columns != 0:
+		grid.add_child(Control.new())
+	_label(grid, text, 26, Color("#ffd23f"), false)
+	grid.add_child(Control.new())
+
+func _info_card(grid: GridContainer, tex: Texture2D, title: String, color: Color, info: String) -> void:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", _style(Color("#172235"), color))
+	grid.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	card.add_child(row)
+	var pic := TextureRect.new()
+	pic.texture = tex
+	pic.custom_minimum_size = Vector2(130, 70)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(pic)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	_label(col, title, 20, color, false)
+	var l := _label(col, info, 13, Color("#dbe4f2"), false)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 ## A big icy stage that shows a weapon skin, like the gun preview in Free Fire.
 class SkinStage extends Control:

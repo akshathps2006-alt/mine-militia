@@ -238,6 +238,29 @@ func _panel(area: Rect2) -> void:
 	box.set_corner_radius_all(12)
 	draw_style_box(box, area)
 
+## A tiny signal meter with the ping in milliseconds, top right next to the pause button.
+func _ping_indicator(w: float) -> void:
+	var ms: int = game.ping_ms
+	var online: bool = game.online
+	var x := w - 162.0
+	var label := "LOCAL"
+	var col := Color("#7dff9b")
+	var bars := 4
+	if online and game.multiplayer.is_server():
+		label = "HOST"
+	elif online and ms >= 0:
+		label = "%d ms" % ms
+		bars = 4 if ms < 50 else (3 if ms < 90 else (2 if ms < 150 else 1))
+		col = Color("#7dff9b") if ms < 90 else (Color("#ffd23f") if ms < 150 else Color("#ff6b5a"))
+	elif online:
+		label = "..."
+		bars = 1
+		col = Color("#ffd23f")
+	for i in range(4):
+		var bh := 4.0 + i * 3.0
+		draw_rect(Rect2(x + i * 5.0, 22.0 - bh, 3.0, bh), col if i < bars else Color(1, 1, 1, 0.25))
+	_text(Vector2(x + 24.0, 22.0), label, 11, col, 60.0, HORIZONTAL_ALIGNMENT_LEFT)
+
 ## One kill log row (small, centred under the timer): KILLER [weapon icon] skull VICTIM.
 func _kill_row(e: Dictionary, w: float, y: float) -> float:
 	var font := ThemeDB.fallback_font
@@ -357,6 +380,7 @@ func _draw() -> void:
 	_text(Vector2(0, 30), head, 20, Color.WHITE, w, HORIZONTAL_ALIGNMENT_CENTER)
 	if game.mode == Data.CTF and game.flags.size() == 2:
 		_ctf_hud(s, w, h)
+	_ping_indicator(w)
 	var fy := 52.0
 	for i in range(game.feed.size()):
 		var e: Dictionary = game.feed[i]

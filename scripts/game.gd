@@ -227,6 +227,8 @@ var pickups: Array[Dictionary] = []
 var fx: Array[Dictionary] = []
 var freeze_waves: Array[Dictionary] = [] # GABA's expanding rings
 var feed: Array[Dictionary] = []
+var ping_ms := -1 # round trip to the host, -1 when playing offline
+var _ping_clock := 0.0
 var banner := ""
 var banner_time := 0.0
 var team_score := [0, 0]
@@ -461,6 +463,7 @@ func _process(delta: float) -> void:
 			zone_r = lerpf(zone_r, _net_zone.y, minf(1.0, delta * 6.0))
 	shake = maxf(0.0, shake - delta * 30.0)
 	banner_time = maxf(0.0, banner_time - delta)
+	_update_ping(delta)
 	for i in range(feed.size() - 1, -1, -1):
 		feed[i].time -= delta
 		if feed[i].time <= 0.0:
@@ -2970,6 +2973,26 @@ func _kill_feed(killer: Soldier, victim: Soldier, label: String) -> void:
 	feed.append({"text": "%s [%s] %s" % [killer.name, label, victim.name], "time": 5.0, "k": killer.name, "v": victim.name, "w": w, "tag": label, "mk": killer.id == my_id, "mv": victim.id == my_id})
 	if feed.size() > 4:
 		feed.remove_at(0)
+
+## Round trip time to the host, shown in the corner like Free Fire.
+func _update_ping(delta: float) -> void:
+	if not online or multiplayer.is_server():
+		ping_ms = -1
+		return
+	_ping_clock -= delta
+	if _ping_clock <= 0.0:
+		_ping_clock = 1.5
+		net_ping.rpc_id(1, Time.get_ticks_msec())
+
+@rpc("any_peer", "call_remote", "unreliable")
+func net_ping(stamp: int) -> void:
+	if multiplayer.is_server():
+		net_pong.rpc_id(multiplayer.get_remote_sender_id(), stamp)
+
+@rpc("authority", "call_remote", "unreliable")
+func net_pong(stamp: int) -> void:
+	var rtt := Time.get_ticks_msec() - stamp
+	ping_ms = rtt if ping_ms < 0 else int(lerpf(float(ping_ms), float(rtt), 0.4))
 
 func _feed_line(text: String) -> void:
 	feed.append({"text": text, "time": 4.0})
