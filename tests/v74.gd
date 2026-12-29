@@ -15,5 +15,12 @@ func _initialize() -> void:
 	check(U.parse(j, "7.5").is_empty(), "no update when current")
 	check(U.parse('{"tag_name":"v9.0","assets":[{"name":"x.apk","browser_download_url":"https://evil.example/x.apk"}]}', "7.4").is_empty(), "rejects non-GitHub link")
 	check(U.parse("garbage", "7.4").is_empty(), "bad json ignored")
+	# The version shown in game must always match the project version, or the update pop-up misfires.
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var rx := RegEx.create_from_string('const VERSION := "([0-9.]+)"')
+	var m := rx.search(main_src)
+	check(m != null and m.get_string(1) == str(ProjectSettings.get_setting("application/config/version")), "main.gd VERSION matches project version")
+	var pre := FileAccess.get_file_as_string("res://export_presets.cfg")
+	check(pre.contains('version/name="%s"' % ProjectSettings.get_setting("application/config/version")), "export preset version matches")
 	print("failures: ", failures)
 	quit(failures)

@@ -54,6 +54,14 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
+      - name: Install the Android build template (needed for the in-game installer)
+        run: |
+          mkdir -p android/build
+          unzip -q "$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip" -d android/build
+          echo "4.3.stable" > android/.build_version
+          cp -a android_overlay/. android/build/
+          ls android/build
+
       - name: Import project assets
         run: godot --headless --editor --path . --quit
 

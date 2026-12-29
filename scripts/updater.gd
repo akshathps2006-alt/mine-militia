@@ -47,16 +47,32 @@ static func check(app: Node, local: String) -> void:
 	if req.request(API, PackedStringArray(["User-Agent: MineMilitia", "Accept: application/vnd.github+json"])) != OK:
 		req.queue_free()
 
+static func apk_path() -> String:
+	DirAccess.make_dir_recursive_absolute(OS.get_user_data_dir())
+	return OS.get_user_data_dir().path_join("update.apk")
+
+## Installs the downloaded APK from inside the game (Android only, through a tiny Java helper).
+## Returns "OK", "NEED_PERMISSION", or an error text.
+static func install_apk(path: String) -> String:
+	if OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime"):
+		return "UNSUPPORTED"
+	var activity: Object = Engine.get_singleton("AndroidRuntime").getActivity()
+	var cls: Object = JavaClassWrapper.wrap("com.godot.game.Installer")
+	if cls == null or activity == null:
+		return "UNSUPPORTED"
+	return str(cls.install(activity, path))
+
 static func popup(app: Node, info: Dictionary) -> void:
 	var veil := ColorRect.new()
-	veil.color = Color(0, 0, 0, 0.72)
+	veil.color = Color(0, 0, 0, 0.78)
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
 	app.ui.add_child(veil)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	veil.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(560, 0)
+	panel.custom_minimum_size = Vector2(580, 0)
 	panel.add_theme_stylebox_override("panel", app._style(Color("#0f1a2c"), GOLD))
 	center.add_child(panel)
 	var col := VBoxContainer.new()
@@ -67,10 +83,105 @@ static func popup(app: Node, info: Dictionary) -> void:
 	if info.notes != "":
 		var n: Label = app._label(col, info.notes, 14, Color("#dbe4f2"), false)
 		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 28)
+	bar.max_value = 100.0
+	bar.visible = false
+	col.add_child(bar)
 	var status: Label = app._label(col, "", 15, Color("#74e3a3"), false)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	app._button(col, "UPDATE NOW", func():
-		status.text = "Downloading the update... when it finishes, tap the download and choose INSTALL."
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var btn_row := VBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 10)
+	col.add_child(btn_row)
+	var state := {"req": null, "t0": 0.0}
+	var timer := Timer.new()
+	timer.wait_time = 0.25
+	veil.add_child(timer)
+	var fn := {}
+	var finish := func():
+		timer.stop()
+		bar.value = 100.0
+		var f := FileAccess.open(apk_path(), FileAccess.READ)
+		var got: int = f.get_length() if f != null else 0
+		if int(info.size) > 0 and got != int(info.size):
+			status.text = "The download is incomplete. Check your internet and try again."
+			DirAccess.remove_absolute(apk_path())
+			fn.bb.call(false)
+			return
+		status.text = "Download complete. Installing..."
+		_install(app, info, status, btn_row, veil)
+	timer.timeout.connect(func():
+		var r: HTTPRequest = state.req
+		if r == null:
+			return
+		var done := r.get_downloaded_bytes()
+		var total := int(info.size) if int(info.size) > 0 else r.get_body_size()
+		if total > 0:
+			bar.value = 100.0 * float(done) / float(total)
+		var secs := maxf(0.1, Time.get_ticks_msec() / 1000.0 - float(state.t0))
+		status.text = "Downloading update...  %.1f / %.1f MB   %.1f MB/s   %d%%" % [done / 1048576.0, total / 1048576.0, done / 1048576.0 / secs, int(bar.value)]
+	)
+	var start_download := func():
+		bar.visible = true
+		bar.value = 0.0
+		status.text = "Starting download..."
+		fn.bb.call(true)
+		var r := HTTPRequest.new()
+		r.download_file = apk_path()
+		r.use_threads = true
+		r.timeout = 0.0
+		veil.add_child(r)
+		state.req = r
+		state.t0 = Time.get_ticks_msec() / 1000.0
+		r.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray):
+			if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+				timer.stop()
+				status.text = "Download failed (check your internet). Tap UPDATE NOW to retry."
+				DirAccess.remove_absolute(apk_path())
+				fn.bb.call(false)
+				return
+			finish.call()
+		)
+		timer.start()
+		if r.request(info.url, PackedStringArray(["User-Agent: MineMilitia"])) != OK:
+			status.text = "Could not start the download."
+			fn.bb.call(false)
+	fn.bb = func(downloading: bool):
+		for c in btn_row.get_children():
+			c.queue_free()
+		if downloading:
+			app._button(btn_row, "CANCEL", func():
+				var r: HTTPRequest = state.req
+				if r != null:
+					r.cancel_request()
+					r.queue_free()
+				state.req = null
+				timer.stop()
+				DirAccess.remove_absolute(apk_path())
+				bar.visible = false
+				status.text = ""
+				fn.bb.call(false)
+			, 48, Color("#3a5172"))
+		else:
+			app._button(btn_row, "UPDATE NOW", start_download, 64, GOLD)
+			app._button(btn_row, "LATER", func(): veil.queue_free(), 48, Color("#3a5172"))
+	fn.bb.call(false)
+
+static func _install(app: Node, info: Dictionary, status: Label, holder: Node, veil: Node) -> void:
+	var r := install_apk(apk_path())
+	if r == "OK":
+		status.text = "Tap INSTALL in the Android window. The game will restart with the new version."
+	elif r == "NEED_PERMISSION":
+		status.text = "Android needs your permission once: turn ON 'Allow from this source' for MINE MILITIA, press back to return to the game, then tap INSTALL."
+	elif r == "UNSUPPORTED":
+		status.text = "This device cannot install from inside the game. Opening the download page..."
 		OS.shell_open(info.url)
-	, 64, GOLD)
-	app._button(col, "LATER", func(): veil.queue_free(), 48, Color("#3a5172"))
+		return
+	else:
+		status.text = "Install problem: %s" % r
+	# Lets the player retry the install step without downloading again.
+	for c in holder.get_children():
+		c.queue_free()
+	app._button(holder, "INSTALL", func(): _install(app, info, status, holder, veil), 64, GOLD)
+	app._button(holder, "LATER", func(): veil.queue_free(), 48, Color("#3a5172"))
