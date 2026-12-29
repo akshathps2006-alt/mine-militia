@@ -101,6 +101,7 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/release.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER=mineMilitia
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$RELEASE_PASS"
+          rm -rf android/build/assets/* android/build/build
           godot --headless --path . --export-release "Android" build/MINE_MILITIA-release.apk
           test -s build/MINE_MILITIA-release.apk
           ls -lh build/MINE_MILITIA-release.apk
