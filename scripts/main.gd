@@ -14,6 +14,7 @@ const PostFX := preload("res://scripts/postfx.gd")
 const Social := preload("res://scripts/social.gd")
 const Store := preload("res://scripts/store.gd")
 const Mail := preload("res://scripts/mail.gd")
+const Updater := preload("res://scripts/updater.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
 
@@ -196,6 +197,8 @@ func _ready() -> void:
 			_invite_udp = null # another copy is already listening; invites just will not arrive
 		show_title()
 		_queue_warmup()
+		if DisplayServer.get_name() != "headless":
+			Updater.check(self, VERSION)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and game != null:

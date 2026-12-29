@@ -6,7 +6,7 @@ on:
     branches: [ main, v4-rebuild ]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android-apk:
@@ -104,3 +104,19 @@ jobs:
           path: build/MINE_MILITIA-release.apk
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Publish update for the in-game updater
+        if: github.ref == 'refs/heads/v4-rebuild'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s build/MINE_MILITIA-release.apk || { echo "no release APK, skipping"; exit 0; }
+          VER=$(grep -m1 '^config/version=' project.godot | sed 's/.*="\(.*\)"/\1/')
+          NOTES="RELEASE_NOTES_v$VER.md"
+          [ -f "$NOTES" ] || echo "MINE MILITIA $VER" > "$NOTES"
+          cp build/MINE_MILITIA-release.apk "build/MINE_MILITIA-$VER.apk"
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            gh release upload "v$VER" "build/MINE_MILITIA-$VER.apk" --clobber
+          else
+            gh release create "v$VER" "build/MINE_MILITIA-$VER.apk" --title "MINE MILITIA $VER" --notes-file "$NOTES" --target "$GITHUB_SHA" --latest
+          fi
