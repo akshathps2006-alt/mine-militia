@@ -25,12 +25,16 @@ static func parse(text: String, local: String) -> Dictionary:
 	if tag == "" or not is_newer(tag, local):
 		return {}
 	var url := ""
+	var size := 0
 	for a in data.get("assets", []):
-		if a is Dictionary and str(a.get("name", "")).ends_with(".apk"):
+		# Only the signed RELEASE build is ever offered, never a debug build.
+		var nm := str(a.get("name", "")).to_lower() if a is Dictionary else ""
+		if nm.ends_with(".apk") and nm.contains("release") and not nm.contains("debug"):
 			url = str(a.get("browser_download_url", ""))
+			size = int(a.get("size", 0))
 	if url == "" or not url.begins_with("https://github.com/"):
 		return {}
-	return {"version": tag.trim_prefix("v"), "url": url, "notes": str(data.get("body", "")).strip_edges().left(500), "size": int(data.get("assets", [{}])[0].get("size", 0))}
+	return {"version": tag.trim_prefix("v"), "url": url, "notes": str(data.get("body", "")).strip_edges().left(500), "size": size}
 
 static func check(app: Node, local: String) -> void:
 	var req := HTTPRequest.new()
