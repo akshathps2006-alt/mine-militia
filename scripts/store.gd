@@ -92,6 +92,7 @@ static func buy_gun_crate(app: Node, rng := RandomNumberGenerator.new(), kind :=
 			app.profile.owned_skins.append(g.skin)
 			app.profile.equipped_skins[str(sk.weapon)] = g.skin
 			result.legend = true
+			result.skin = g.skin
 			result.text = "%s!  %s unlocked and equipped!" % [g.rare, sk.name]
 	else:
 		var roll := rng.randf()
@@ -453,6 +454,9 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 				"guncrate":
 					var gr := buy_gun_crate(app, RandomNumberGenerator.new(), sel.id)
 					msg = gr.get("error", gr.get("text", ""))
+					if not gr.has("error"):
+						_open_animation(app, gr, back, tab, selected, msg)
+						return
 				"hero":
 					msg = buy_gaba(app)
 					if msg == "":
@@ -464,9 +468,36 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 				"crate":
 					var r := buy_crate(app)
 					msg = r.get("error", r.get("text", ""))
+					if not r.has("error"):
+						_open_animation(app, r, back, tab, selected, msg)
+						return
 			app.apply_settings()
 			screen(app, back, tab, selected, msg)
 		, 62, GOLD)
+
+## Plays the crate opening cinematic. The prize is already in the profile; CLAIM closes it.
+static func _open_animation(app: Node, r: Dictionary, back: Callable, tab: int, selected: int, msg: String) -> void:
+	var reward := {"title": msg, "sub": "", "kind": "coins", "coins": int(r.get("coins", 0)), "rare": false}
+	if r.get("legend", false):
+		var sk := skin_by_id(str(r.skin))
+		reward.kind = "gun"
+		reward.rare = true
+		reward.title = sk.name
+		reward.sub = sk.desc + "  (equipped)"
+		reward.texture = Art.skin_big(int(sk.weapon), int(sk.get("v", 0)))
+	elif int(r.get("chute", -1)) >= 0:
+		reward.kind = "chute"
+		reward.title = Data.CHUTES[int(r.chute)].name
+		reward.sub = "New parachute unlocked"
+		reward.rare = true
+	elif int(r.get("coins", 0)) > 0:
+		reward.title = "+%d COINS" % int(r.coins)
+		reward.sub = "Added to your wallet"
+		reward.rare = int(r.coins) >= 25
+		if r.coins >= 300:
+			reward.sub = "JACKPOT!"
+	var Crate = load("res://scripts/crate_open.gd")
+	Crate.play(app, reward, func(): screen(app, back, tab, selected, msg))
 
 static func _setup_preview(pv: Preview, it: Dictionary, app: Node) -> void:
 	match it.type:
