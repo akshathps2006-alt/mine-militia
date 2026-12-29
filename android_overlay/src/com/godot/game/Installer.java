@@ -29,7 +29,7 @@ public class Installer {
 				return "NEED_PERMISSION";
 			}
 			File f = new File(path);
-			Uri uri = FileProvider.getUriForFile(a, a.getPackageName() + ".updatefiles", f);
+			Uri uri = FileProvider.getUriForFile(a, a.getPackageName() + ".fileprovider", f);
 			Intent i = new Intent(Intent.ACTION_VIEW);
 			i.setDataAndType(uri, "application/vnd.android.package-archive");
 			i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
