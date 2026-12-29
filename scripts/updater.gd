@@ -54,13 +54,22 @@ static func apk_path() -> String:
 ## Installs the downloaded APK from inside the game (Android only, through a tiny Java helper).
 ## Returns "OK", "NEED_PERMISSION", or an error text.
 static func install_apk(path: String) -> String:
-	if OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime"):
-		return "UNSUPPORTED"
-	var activity: Object = Engine.get_singleton("AndroidRuntime").getActivity()
-	var cls: Object = JavaClassWrapper.wrap("com.godot.game.Installer")
-	if cls == null or activity == null:
-		return "UNSUPPORTED"
-	return str(cls.install(activity, path))
+	if OS.get_name() != "Android":
+		return "UNSUPPORTED desktop"
+	# 1) the MineInstaller plugin that is built into the Android APK
+	if Engine.has_singleton("MineInstaller"):
+		return str(Engine.get_singleton("MineInstaller").install(path))
+	# 2) the same helper called through JavaClassWrapper
+	var why := "no plugin"
+	if Engine.has_singleton("AndroidRuntime"):
+		var activity: Object = Engine.get_singleton("AndroidRuntime").getActivity()
+		var cls: Object = JavaClassWrapper.wrap("com.godot.game.Installer")
+		if cls != null and activity != null:
+			return str(cls.install(activity, path))
+		why += ", wrap=%s activity=%s" % [cls != null, activity != null]
+	else:
+		why += ", no AndroidRuntime"
+	return "UNSUPPORTED " + why
 
 static func popup(app: Node, info: Dictionary) -> void:
 	var veil := ColorRect.new()
@@ -174,8 +183,8 @@ static func _install(app: Node, info: Dictionary, status: Label, holder: Node, v
 		status.text = "Tap INSTALL in the Android window. The game will restart with the new version."
 	elif r == "NEED_PERMISSION":
 		status.text = "Android needs your permission once: turn ON 'Allow from this source' for MINE MILITIA, press back to return to the game, then tap INSTALL."
-	elif r == "UNSUPPORTED":
-		status.text = "This device cannot install from inside the game. Opening the download page..."
+	elif r.begins_with("UNSUPPORTED"):
+		status.text = "The installer could not start (%s). Opening the download page instead..." % r
 		OS.shell_open(info.url)
 		return
 	else:

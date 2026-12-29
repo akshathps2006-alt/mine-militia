@@ -31,6 +31,10 @@
             android:enabled="true"
             tools:targetApi="29" />
 
+        <meta-data
+            android:name="org.godotengine.plugin.v2.MineInstaller"
+            android:value="com.godot.game.InstallerPlugin" />
+
         <!-- Records the version of the Godot editor used for building -->
         <meta-data
             android:name="org.godotengine.editor.version"
