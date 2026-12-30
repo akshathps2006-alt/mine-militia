@@ -14,25 +14,41 @@ const CATEGORIES := [
 ]
 
 const NAMES := {
-	"hat": ["HELMET", "CAP", "BANDANA", "NONE", "BERET", "COWBOY", "TOP HAT", "BEANIE", "HARD HAT", "PIRATE", "CROWN", "WIZARD", "HEADSET", "WINTER", "CHEF", "VIKING", "PARTY"],
-	"hair": ["BALD", "SHORT", "SPIKY", "SIDE SWEEP", "LONG", "PONYTAIL", "AFRO", "MOHAWK", "CURLY", "MAN BUN", "BOB", "FLAT TOP"],
-	"hair_color": ["BLACK", "BROWN", "CHESTNUT", "BLONDE", "GINGER", "WHITE", "BLUE", "PINK"],
+	"hat": ["HELMET", "CAP", "BANDANA", "NONE", "BERET", "COWBOY", "TOP HAT", "BEANIE", "HARD HAT", "PIRATE", "CROWN", "WIZARD", "HEADSET", "WINTER", "CHEF", "VIKING", "PARTY", "ARCTIC BEANIE"],
+	"hair": ["BALD", "SHORT", "SPIKY", "SIDE SWEEP", "LONG", "PONYTAIL", "AFRO", "MOHAWK", "CURLY", "MAN BUN", "BOB", "FLAT TOP", "ARCTIC SWEPT"],
+	"hair_color": ["BLACK", "BROWN", "CHESTNUT", "BLONDE", "GINGER", "WHITE", "BLUE", "PINK", "ICE WHITE"],
 	"beard": ["CLEAN", "STUBBLE", "GOATEE", "FULL", "LONG", "MOUSTACHE", "HANDLEBAR", "CHIN STRAP", "SOUL PATCH"],
 	"glasses": ["NONE", "SHADES", "AVIATOR", "ROUND", "RED LENS", "3D", "STAR", "VISOR", "GOGGLES", "MONOCLE", "HEART", "EYE PATCH", "BLINDFOLD"],
-	"mask": ["NONE", "BANDANA", "SURGICAL", "NINJA", "GAS MASK", "SKULL", "RESPIRATOR", "WAR PAINT", "CLOWN NOSE"],
-	"outfit": ["SOLDIER", "T-SHIRT", "HOODIE", "SUIT", "LEATHER", "JERSEY", "TANK TOP", "ARMOUR", "HAWAIIAN", "LAB COAT", "CAMO", "KURTA", "SWEATER", "TRACKSUIT", "NINJA GI", "PIRATE VEST"],
+	"mask": ["NONE", "BANDANA", "SURGICAL", "NINJA", "GAS MASK", "SKULL", "RESPIRATOR", "WAR PAINT", "CLOWN NOSE", "ARCTIC NINJA"],
+	"outfit": ["SOLDIER", "T-SHIRT", "HOODIE", "SUIT", "LEATHER", "JERSEY", "TANK TOP", "ARMOUR", "HAWAIIAN", "LAB COAT", "CAMO", "KURTA", "SWEATER", "TRACKSUIT", "NINJA GI", "PIRATE VEST", "ARCTIC JACKET"],
 	"color": ["HERO", "RED", "ORANGE", "YELLOW", "GREEN", "TEAL", "BLUE", "PURPLE", "PINK", "BLACK", "WHITE"],
-	"pants": ["ARMY", "JEANS", "BLACK", "KHAKI", "CAMO", "RED", "WHITE", "SHORTS", "TRACK", "CARGO"],
-	"shoes": ["BOOTS", "BLACK BOOTS", "SNEAKERS", "RED KICKS", "BLUE KICKS", "GOLD", "SANDALS", "SNOW BOOTS", "CLEATS"],
+	"pants": ["ARMY", "JEANS", "BLACK", "KHAKI", "CAMO", "RED", "WHITE", "SHORTS", "TRACK", "CARGO", "ARCTIC SHORTS"],
+	"shoes": ["BOOTS", "BLACK BOOTS", "SNEAKERS", "RED KICKS", "BLUE KICKS", "GOLD", "SANDALS", "SNOW BOOTS", "CLEATS", "ARCTIC BOOTS"],
 	"skin": ["FAIR", "WARM", "TAN", "BROWN", "DEEP"],
+	"bundle": ["NONE", "ARCTIC BLUE"],
 }
 
+## Items that only exist inside the Arctic Blue bundle: the wardrobe never lists them.
+const BUNDLE_ONLY := {"hat": 17, "hair": 12, "hair_color": 8, "mask": 9, "outfit": 16, "pants": 10, "shoes": 9}
+
+## The look with the Arctic Blue bundle worn over it (any hero, any look). Other looks pass through.
+static func worn(look: Dictionary) -> Dictionary:
+	if int(look.get("bundle", 0)) != 1:
+		return look
+	var out: Dictionary = look.duplicate()
+	for key in BUNDLE_ONLY:
+		out[key] = BUNDLE_ONLY[key]
+	out.beard = 0
+	out.glasses = 0
+	out.color = 0
+	return out
+
 const COLORS := [Color.WHITE, Color("#d93a34"), Color("#f08a24"), Color("#f2cc2e"), Color("#4fae45"), Color("#2bb3a3"), Color("#3478e0"), Color("#8a52d9"), Color("#f06aae"), Color("#33363f"), Color("#e9ecf2")]
-const HAIR_COLORS := [Color("#25201e"), Color("#5a3825"), Color("#8a4a28"), Color("#e8c35a"), Color("#d96a28"), Color("#e8e6e0"), Color("#3a7be8"), Color("#f06aae")]
+const HAIR_COLORS := [Color("#25201e"), Color("#5a3825"), Color("#8a4a28"), Color("#e8c35a"), Color("#d96a28"), Color("#e8e6e0"), Color("#3a7be8"), Color("#f06aae"), Color("#e3eefb")]
 const SKINS := [Color("#f4cba8"), Color("#e8b48a"), Color("#cf945f"), Color("#a86e45"), Color("#74482e"), Color("#f0903a"), Color("#fbf6ee"), Color("#8f98a3")] # the last three are Ava's, Rish's and Gaba's fur, not choices
 
 static func default_look() -> Dictionary:
-	return {"hat": 0, "hair": 1, "hair_color": 1, "beard": 0, "glasses": 0, "mask": 0, "outfit": 0, "color": 0, "pants": 0, "shoes": 0, "skin": 1}
+	return {"hat": 0, "hair": 1, "hair_color": 1, "beard": 0, "glasses": 0, "mask": 0, "outfit": 0, "color": 0, "pants": 0, "shoes": 0, "skin": 1, "bundle": 0}
 
 ## Makes any input (a save file, a network message) into a valid look.
 static func clean(raw: Variant) -> Dictionary:
@@ -48,7 +64,8 @@ static func clean(raw: Variant) -> Dictionary:
 static func random_look() -> Dictionary:
 	var look := default_look()
 	for key in look:
-		look[key] = randi() % NAMES[key].size()
+		var count: int = NAMES[key].size() - (1 if BUNDLE_ONLY.has(key) else 0) # never the bundle pieces
+		look[key] = randi() % (count if key != "bundle" else 1)
 	if randf() < 0.65:
 		look.mask = 0
 	if randf() < 0.5:
@@ -91,6 +108,7 @@ static func _hair_front(i: int) -> String:
 		9: return _c(13, 8, 6, "{h}", 2.0) + _p("M9 22 Q8 10 23 10 Q36 10 36 19 Q23 13 12 20Z", "{h}")
 		10: return _p("M8 28 Q6 8 23 8 Q38 8 37 21 L33 17 Q23 15 15 18 L14 30Z", "{h}")
 		11: return _p("M10 21 L9 5 L34 5 L36 19 Q23 13 10 21Z", "{h}")
+		12: return _p("M8 25 Q5 9 22 8 Q39 8 37 23 L33 17 L30 24 L26 16 L21 23 L17 16 L13 25Z", "{h}")
 	return ""
 
 ## Hair that still shows around a hat.
@@ -138,6 +156,7 @@ static func _mask(i: int) -> String:
 		6: return _l("M15 30 L10 26", INK, 2.0) + _c(29, 34, 6.5, "#5a6573", 2.0) + _c(21, 34, 3.6, "#e8a23a") + _c(37, 33, 3, "#e8a23a") + _l("M26 32 L32 32 M26 35 L32 35", "#c3ccd6", 1.2)
 		7: return _l("M20 30 L25 34 M22 28 L28 33", "#c4241f", 2.4) + _l("M31 31 L36 29", "#c4241f", 2.4) + _l("M14 33 L20 36", "#2f7a3a", 2.4)
 		8: return _c(36.5, 29, 4.2, "#e8332b") + _c(35.2, 27.6, 1.2, "#ffb0a8", 0)
+		9: return _p("M9 27 Q22 30 37 27 Q36 41 23 41 Q10 40 9 27Z", "#16181e", 2.2) + _l("M9 27 L2 31 M9 30 L3 38", "#16181e", 3.0) + _l("M10 27.5 Q22 31 36 27.5", "#37d6ff", 1.3) + _l("M14 34 Q23 37 33 33", "#2c3340", 1.2)
 	return ""
 
 static func _hat(i: int) -> String:
@@ -157,6 +176,7 @@ static func _hat(i: int) -> String:
 		13: return _p("M8 19 Q10 0 26 2 Q40 4 42 16 Q35 8 33 17 Q23 12 8 19Z", "#d12f2f", 2.2) + _p("M7 18 Q22 10 37 16 L36 21 Q22 15 8 23Z", "#f6f4ec", 1.8) + _c(42, 17, 4, "#f6f4ec")
 		14: return _c(14, 4, 7, "#f6f4ec", 2.0) + _c(24, -1, 8, "#f6f4ec", 2.0) + _c(33, 4, 7, "#f6f4ec", 2.0) + _p("M12 4 L34 4 L34 17 Q23 13 12 18Z", "#f6f4ec") + _l("M18 8 L18 13 M28 7 L28 13", "#c8ccd2", 1.4)
 		15: return _p("M9 14 Q-2 10 2 -3 Q5 6 13 8Z M35 12 Q46 8 43 -4 Q40 5 31 6Z", "#f2ead0", 1.8) + _p("M7 19 Q8 2 23 2 Q38 2 38 17 Q23 12 7 19Z", "#8b95a3", 2.2) + _l("M23 3 L23 14", "#c3ccd6", 3.0) + _l("M8 17 Q23 11 37 16", "#d8a23a", 3.0)
+		17: return _p("M9 15 Q8 -2 24 -2 Q40 -2 37 15 Q24 9 9 15Z", "#1e5fd6", 2.4) + _p("M8 13 Q23 6 38 12 L38 17 Q23 11 8 18Z", "#2a86ff", 2.0) + _l("M9 17 Q23 11 37 16", "#4be3ff", 1.8) + '<rect x="13" y="6" width="9" height="3.4" rx="1.2" transform="rotate(-16 17 8)" fill="#e6edf4" stroke="#1a1d24" stroke-width="1.2"/>' + _c(15, 7.6, 1, "#27a8ff", 0) + _l("M14 1 Q20 -1 28 1", "#7fb8ff", 1.4)
 		16: return _p("M13 14 L24 -9 L34 13 Q23 10 13 14Z", "#38b4f0", 2.0) + _l("M18 4 L31 7 M16 10 L26 12", "#ffe27a", 2.6) + _c(24, -9, 3, "#ff4f8a")
 	return ""
 
@@ -170,7 +190,7 @@ static func head_svg(look: Dictionary) -> String:
 	var ear := _c(13, 27, 3, "{s}", 1.2)
 	var hat: int = look.hat
 	var hair := _hair_front(look.hair) if hat == 3 or hat == 12 else _hair_under_hat(look.hair)
-	if hat == 2: # a headband sits over the hair
+	if hat == 2 or hat == 17: # a headband or the beanie leaves the fringe showing
 		hair = _hair_front(look.hair)
 	return _hair_back(look.hair) + face + _beard(look.beard) + mouth + eyes + brows + ear + hair + _mask(look.mask) + _glasses(look.glasses) + _hat(hat)
 
@@ -196,6 +216,7 @@ static func torso_svg(outfit: int) -> String:
 		12: return base + _l("M5 11 L8 9 L11 12 L14 9 L17 12 L20 9 L23 12 L26 10", "#f6f4ec", 2.0) + _l("M5 17 L25 17", "{l}", 2.4) + _l("M10 3 Q16 8 22 3", "{d}", 3.0)
 		13: return base + _l("M16 3 L16 24", "#f6f4ec", 2.0) + _l("M6 6 L8 22 M25 6 L23 22", "#f6f4ec", 2.0) + _l("M10 3 L16 8 L22 3", "{d}", 2.6)
 		14: return _p(shape, "#262a33", 2.4) + _l("M9 3 L21 17 M23 3 L13 15", "{c}", 2.6) + '<rect x="3.5" y="17" width="23" height="5" fill="{c}" stroke="#1a1d24" stroke-width="1.4"/>' + _l("M20 22 L22 26 M17 22 L17 26", "{c}", 2.0)
+		16: return _p(shape, "#c9d2dc", 2.4) + _p("M5 4 L11 3 L9 22 L3 21Z M25 4 L19 3 L21 22 L27 21Z", "#16181e", 1.8) + _l("M7 8 L24 17 M9 17 L23 9", "#1f7cff", 3.0) + _l("M7 8 L24 17 M9 17 L23 9", "#8fefff", 0.9) + _l("M15 5 L15 17", "#4be3ff", 1.4) + _l("M9 3 L12 -1 L16 3 L19 -1 L22 3", "#16181e", 3.0) + _p("M4 3 L1.5 -3 L8 2Z M26 3 L28.5 -3 L22 2Z", "#e4eaf1", 1.2) + '<rect x="3.5" y="18" width="23" height="4.6" fill="#1f5fd0" stroke="#1a1d24" stroke-width="1.4"/><rect x="13" y="17.5" width="5" height="5.6" fill="#e4eaf1" stroke="#1a1d24" stroke-width="1"/>'
 		15: return _p(shape, "#e9e2cf", 2.4) + _l("M6 9 L25 9 M5 14 L26 14", "{c}", 2.6) + _p("M5 4 L12 3 L11 22 L3 21Z M25 4 L20 3 L21 22 L27 21Z", "#4a2f22", 1.6) + belt
 	return base
 
@@ -210,6 +231,7 @@ static func boot_svg(i: int) -> String:
 		5: return _p(boot, "#f2c022") + sole + _l("M4 4 L9 4 M12 7 L14 7", "#fff3b0", 1.6)
 		6: return _p("M3 4 L10 4 Q16 6 16 9 L3 9Z", "{s}", 1.6) + _l("M2 10 L16 10", "#7a4a26", 2.6) + _l("M6 4 L9 9 M12 6 L10 9", "#7a4a26", 1.8)
 		7: return _p("M2 2 L11 2 L11 5 Q17 5 17 11 L1 11Z", "#c98f52") + _l("M1 3 L12 3", "#f6f4ec", 3.6) + sole
+		9: return _p(boot, "#16181e") + sole + _l("M5 4 L9 7 M8 3.5 L11 6", "#27a8ff", 2.0) + _l("M3 6.5 L14 6.5", "#9aa4b0", 1.2)
 		8: return _p(boot, "#22252d") + _l("M3 11 L4 12 M7 11 L8 12 M11 11 L12 12 M15 11 L16 12", "#c3ccd6", 1.6) + _l("M5 4 L9 7", "#9aff5a", 1.8)
 	return _p(boot, "#4a3526") + sole + _l("M4 4 L9 4", "#8a6a4c", 1.4)
 
@@ -226,4 +248,5 @@ static func pants_style(i: int, tint: Color) -> Array:
 		7: return [Color("#4a6a8a"), true, none, false]
 		8: return [Color("#262a33"), false, Color("#f2f4f8"), false]
 		9: return [Color("#6d6250"), false, Color("#453d30"), false]
+		10: return [Color("#16181e"), false, Color("#27a8ff"), false]
 	return [tint.darkened(0.45).lerp(Color("#4b5236"), 0.5), false, none, false]

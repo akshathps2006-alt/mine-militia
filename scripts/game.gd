@@ -53,7 +53,7 @@ class Soldier:
 	var jetting := false
 	var slots: Array[int] = [1, 0]
 	var slot := 0
-	var mags: Array[int] = [12, 30, 6, 5, 2, 5, 140, 160, 8, 150, 8, 25, 30, 7, 30, 50, 32]
+	var mags: Array[int] = [12, 30, 6, 5, 2, 5, 140, 160, 8, 150, 8, 25, 30, 7, 30, 50, 32, 2]
 	var grenades := 3
 	var smokes := 0
 	var holes := 0
@@ -234,6 +234,10 @@ var banner_time := 0.0
 var team_score := [0, 0]
 # capture the flag: one entry per team (the flag OF that team): home, pos, at_home, carrier, away
 var flags: Array = []
+var chat_log: Array = [] # LAN chat messages (see chat.gd)
+var chat_enabled := false # LAN match: show the CHAT button
+var chat_open := false # the chat box is open: the keyboard belongs to it
+var kill_sound := true # the chime when you eliminate someone (SETTINGS > KILL SOUND)
 var laser := false # laser sight attachment (bought in the store) for the local player
 var emote_id := "" # the emote the local player has equipped ("" = none)
 const INK_COLOR := Color("#1a1d24")
@@ -582,7 +586,7 @@ func _control_player(s: Soldier, delta: float) -> void:
 		try_fire(s)
 
 func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
-	var speed := MOVE_SPEED * (1.45 if s.boost > 0.0 else 1.0) * (0.75 if s.bot else 1.0)
+	var speed := MOVE_SPEED * (1.45 if s.boost > 0.0 else 1.0) * (0.75 if s.bot else 1.0) * float(skin_of(s, s.weapon()).get("move", 1.0))
 	var pull := _pull_at(s.pos)
 	if pull != Vector2.ZERO:
 		speed *= 0.3 # hard to move properly near a black hole
@@ -893,7 +897,7 @@ func try_fire(s: Soldier) -> void:
 	var seed_value := randi()
 	_spawn_shot(s.id, origin, s.aim, w, seed_value)
 	if s.id == my_id:
-		shake = maxf(shake, 6.0 if w in [Data.SHOTGUN, Data.SNIPER, Data.ROCKET, Data.AWM, Data.SPAS, Data.DEAGLE] else (0.0 if Data.WEAPONS[w].has("stream") else float(Data.WEAPONS[w].get("kick", 2.0))))
+		shake = maxf(shake, 6.0 if w in [Data.SHOTGUN, Data.SNIPER, Data.ROCKET, Data.AWM, Data.SPAS, Data.DEAGLE, Data.M1887] else (0.0 if Data.WEAPONS[w].has("stream") else float(Data.WEAPONS[w].get("kick", 2.0))))
 	if online:
 		if multiplayer.is_server():
 			net_shot.rpc(s.id, origin, s.aim, w, seed_value)
@@ -916,7 +920,7 @@ func _spawn_shot(owner_id: int, origin: Vector2, dir: Vector2, w: int, seed_valu
 	var twin: bool = soldiers.has(owner_id) and is_dual(soldiers[owner_id], w)
 	for i in range(data.pellets):
 		var d := dir.rotated(rng.randf_range(-data.spread, data.spread))
-		bullets.append({"pos": origin + d * 14.0, "from": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w == Data.SHOTGUN or w == Data.SPAS else 1.6})
+		bullets.append({"pos": origin + d * 14.0, "from": origin + d * 14.0, "vel": d * data.speed, "owner": owner_id, "weapon": w, "life": 0.45 if w in [Data.SHOTGUN, Data.SPAS, Data.M1887] else 1.6})
 		if twin: # the second pistol fires beside the first
 			var d2 := dir.rotated(rng.randf_range(-data.spread, data.spread))
 			bullets.append({"pos": origin + d2 * 14.0 + dir.orthogonal() * 9.0, "vel": d2 * data.speed, "owner": owner_id, "weapon": w, "life": 1.6})
@@ -999,7 +1003,7 @@ func _burn_along(a: Vector2, b: Vector2) -> void:
 func reload_key(w: int) -> String:
 	if w in [Data.PISTOL, Data.DEAGLE, Data.UZI]:
 		return "reload_pistol"
-	if w in [Data.SHOTGUN, Data.SPAS]:
+	if w in [Data.SHOTGUN, Data.SPAS, Data.M1887]:
 		return "reload_pump"
 	if w in [Data.SNIPER, Data.AWM]:
 		return "reload_bolt"
@@ -1810,12 +1814,15 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 		_kill_feed(killer, s, label)
 		if killer.id == my_id:
 			_say("YOU GOT " + s.name.to_upper(), 1.2)
+			if kill_sound:
+				sfx.play("kill", 1.0)
 	else:
 		_feed_line(s.name + " blew up")
 	_spark(s.pos, Color("#ffcf5c"), 14)
 	var look := _look(s)
-	var shoe := Art.boot(s.look.shoes, s.look.skin)
-	var parts := [(Art.rish_head() if s.hero == Data.RISH else Art.cat_head()) if s.hero == Data.AVA or s.hero == Data.RISH else Art.head(look[0], look[1], Art.cat_look(s.look, s.hero)), Art.torso(look[0], look[1], s.look.outfit, s.look.skin), Art.pack(), shoe, shoe, Art.gun_texture(s.weapon())]
+	var worn := Wardrobe.worn(s.look)
+	var shoe := Art.boot(worn.shoes, worn.skin)
+	var parts := [(Art.rish_head() if s.hero == Data.RISH else Art.cat_head()) if s.hero == Data.AVA or s.hero == Data.RISH else Art.head(look[0], look[1], Art.cat_look(worn, s.hero)), Art.torso(look[0], look[1], worn.outfit, worn.skin), Art.pack(), shoe, shoe, Art.gun_texture(s.weapon())]
 	for i in range(parts.size()):
 		_fx("part", s.pos + Vector2(0, -18 + i * 6), Vector2(randf_range(-190, 190), randf_range(-480, -200)), 1.4, Color.WHITE, randf_range(-11, 11))
 		fx[-1].tex = parts[i]
@@ -2554,7 +2561,7 @@ func _control_bot_ctf(s: Soldier, delta: float) -> void:
 	var goal: Vector2 = s.wander if s.wander != Vector2.ZERO else flags[s.team].home
 	# an enemy close by is fought first (the flag carrier just keeps running)
 	if visible_now and not carrying and s.pos.distance_to(target.pos) < (480.0 if s.role == 0 else 300.0) and s.hp > 40.0:
-		var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS] else 300.0
+		var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS, Data.M1887] else 300.0
 		var side := signf(s.pos.x - target.pos.x)
 		goal = target.pos + Vector2((side if side != 0.0 else 1.0) * keep, -40.0)
 	_bot_travel(s, goal, delta)
@@ -2730,7 +2737,7 @@ func _control_bot(s: Soldier, delta: float) -> void:
 		s.target = _pick_target(s)
 		var t: Soldier = soldiers.get(s.target)
 		if t != null:
-			var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS] else 330.0
+			var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS, Data.M1887] else 330.0
 			var side := signf(s.pos.x - t.pos.x)
 			s.wander = t.pos + Vector2((side if side != 0.0 else 1.0) * keep + randf_range(-90, 90), randf_range(-110, 20))
 		if s.anchor != Vector2.ZERO:
@@ -3714,7 +3721,7 @@ func _draw_glow() -> void:
 
 # ---------------------------------------------------------------- battle royale
 
-const LOOT_TABLE := [[Data.PISTOL, 8], [Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], [Data.ARC, 3], [Data.MINIGUN, 2], [Data.SPAS, 6], [Data.UZI, 8], [Data.MP5, 8], [Data.DEAGLE, 6], [Data.AK47, 6], [Data.P90, 5], [Data.MP40, 6], ["bat", 3], ["sword", 3], ["katana", 2], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
+const LOOT_TABLE := [[Data.PISTOL, 8], [Data.ASSAULT, 18], [Data.SHOTGUN, 13], [Data.SNIPER, 6], [Data.ROCKET, 4], [Data.AWM, 3], [Data.FLAMER, 4], [Data.LASER, 3], [Data.ARC, 3], [Data.MINIGUN, 2], [Data.SPAS, 6], [Data.UZI, 8], [Data.MP5, 8], [Data.DEAGLE, 6], [Data.AK47, 6], [Data.P90, 5], [Data.MP40, 6], [Data.M1887, 4], ["bat", 3], ["sword", 3], ["katana", 2], ["health", 22], ["grenade", 12], ["smoke", 5], ["sensor", 4], ["hole", 1], ["ice", 3], ["spider", 2], ["web", 1]]
 
 ## The plane crosses any map in the same 28 seconds, so a bigger map means a faster plane.
 func plane_speed() -> float:
@@ -4149,7 +4156,7 @@ func _control_bot_royale(s: Soldier, delta: float) -> void:
 		s.wander = _royale_target_goal(s)
 		var t: Soldier = soldiers.get(s.target)
 		if t != null:
-			var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS] else (520.0 if s.weapon() in [Data.SNIPER, Data.AWM] else 330.0)
+			var keep := 140.0 if s.weapon() in [Data.SHOTGUN, Data.SPAS, Data.M1887] else (520.0 if s.weapon() in [Data.SNIPER, Data.AWM] else 330.0)
 			var side := signf(s.pos.x - t.pos.x)
 			s.wander = Vector2(t.pos.x + (side if side != 0.0 else 1.0) * keep + randf_range(-90, 90), t.pos.y - 40.0)
 	if s.pos.y + 40.0 > Data.ROYALE_WATER + 40.0 and not s.grounded:

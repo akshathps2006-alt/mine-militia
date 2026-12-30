@@ -137,6 +137,8 @@ static func gun_svg(w: int) -> String:
 		'<rect x="2" y="7" width="43" height="11" rx="5" fill="#39414c"/><rect x="7" y="2.6" width="31" height="4.6" rx="2" fill="#7b8794"/><rect x="14" y="0.6" width="9" height="3" rx="1" fill="#2c333d"/><circle cx="19" cy="2" r="1" fill="#ff4a4a" stroke-width="0"/><ellipse cx="25" cy="14" rx="6" ry="3.2" fill="#1a1d24" stroke-width="0"/><path d="M20 18 L31 18 L29 23 L22 23Z" fill="#2c333d"/><rect x="44" y="9.6" width="13" height="3.4" fill="#2c333d"/><rect x="54" y="8.6" width="4" height="5.4" fill="#1a1d24"/>',
 		# MP40: skeleton stock, long straight magazine, perforated barrel jacket
 		'<path d="M9 8 L1 5.5 L1 17 L9 14" fill="none" stroke-width="1.8"/><rect x="8" y="7" width="20" height="8" rx="1.5" fill="url(#m)"/><path d="M12 15 L17 15 L16 22 L11 21Z" fill="#2c333d"/><rect x="22" y="15" width="5" height="10.5" fill="#2c333d"/><rect x="27" y="8" width="27" height="5.6" fill="#4a535e"/><path d="M31 9.2 L31 12.4 M35 9.2 L35 12.4 M39 9.2 L39 12.4 M43 9.2 L43 12.4" stroke="#1a1d24" stroke-width="1.2"/><rect x="53" y="9" width="5" height="3.6" fill="#2c333d"/><path d="M52 6 L52 9" stroke-width="1.6"/>',
+		# M1887: lever-action shotgun, long wood stock, two stacked barrels and a lever loop
+		'<path d="M0 8 L11 8.5 L11 16 L5 17 L0 20Z" fill="url(#w)"/><rect x="10" y="7" width="20" height="9" rx="2" fill="url(#m)"/><rect x="29" y="7" width="29" height="3.6" fill="#4a535e"/><rect x="29" y="11.2" width="26" height="3.6" fill="#39414c"/><rect x="31" y="14.5" width="16" height="5" rx="2" fill="url(#w)"/><path d="M17 16 Q19 24 26 20 L24 16" fill="none" stroke-width="1.8"/><rect x="56" y="6.5" width="3" height="5" fill="#1a1d24"/>',
 	]
 	return defs + parts[w] + "</g>"
 
@@ -179,6 +181,7 @@ static func mp5_flames(c: CanvasItem, clock: float, k := 1.0) -> void:
 ## Skin colour variants (the "v" of a skin in Data.SKINS): 0 is the Winterland art, 1 is gold, 2 is jungle.
 const RECOLOR := {
 	1: {"#aab6c2": "#fff0a0", "#5a6573": "#f2c230", "#2c333d": "#6e4a00", "#c98a4b": "#ffe27a", "#6e4322": "#b8860b", "#39414c": "#c99410", "#9bb45f": "#ffd84d", "#475a2b": "#c58a00", "#7b8794": "#ffe680", "#4a535e": "#d9a514"},
+	3: {"#c9d3dc": "#b6ff3a", "#8fa0b0": "#5fd400", "#6b7a89": "#2a8a00", "#2c333d": "#0d2a00", "#c98a4b": "#39ff14", "#6e4322": "#0a6a00"},
 	2: {"#aab6c2": "#6fb868", "#5a6573": "#2f6a31", "#2c333d": "#0b0e0b", "#c98a4b": "#3f7d3c", "#6e4322": "#16301a", "#39414c": "#1a1e1a", "#9bb45f": "#4a8a3a", "#475a2b": "#1d3a1d", "#7b8794": "#35783a", "#4a535e": "#202620"},
 }
 
@@ -213,7 +216,16 @@ static func dancer(c: CanvasItem, at: Vector2, t: float, a := 1.0, k := 1.0) -> 
 		c.draw_line(np + Vector2(2.6 * k, 0), np + Vector2(2.6 * k, -10.0 * k), nc, 1.6 * k)
 		c.draw_line(np + Vector2(2.6 * k, -10.0 * k), np + Vector2(7.0 * k, -7.0 * k), nc, 1.6 * k)
 
+## The Ice AWM: the same long rifle in glittering ice with frost and icicles.
+const ICE_AWM_COLORS := {"#2f3a2a": "#6fb4de", "#3f5a3a": "#bfe6fa", "#4a535e": "#8fd0f2", "#2c333d": "#2e6a96", "#2f3742": "#3f86b8", "#8ee6ff": "#ffffff"}
+const ICE_AWM_EXTRA := '<g fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round"><path d="M14 11 L34 11 M18 9.6 L30 9.6"/><path d="M45 3 L45 8 M42.5 5.5 L47.5 5.5 M43.2 3.7 L46.8 7.3 M46.8 3.7 L43.2 7.3"/></g><path d="M38 16 L39.5 21 L41 16Z M47 14 L48.2 18 L49.4 14Z M3 17 L4.4 21 L5.8 17Z" fill="#e8f8ff" stroke="#3f86b8" stroke-width="0.6"/>'
+
 static func skin_svg(w: int, v := 0) -> String:
+	if w == Data.AWM and v == 0:
+		var ice := gun_svg(w)
+		for k: String in ICE_AWM_COLORS:
+			ice = ice.replace(k, ICE_AWM_COLORS[k])
+		return ice.substr(0, ice.length() - 4) + "</g>" + ICE_AWM_EXTRA
 	if v > 0 and RECOLOR.has(v):
 		var out := gun_svg(w)
 		for k: String in RECOLOR[v]:
@@ -289,6 +301,14 @@ static func _limb(c: CanvasItem, a: Vector2, knee: Vector2, b: Vector2, color: C
 static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band: Color, weapon: int, look: Dictionary, walk: float, jet: bool, clock: float, size := 1.0, lean := 0.0, airborne := false, recoil := 0.0, flash := Color.WHITE, punch := 0.0, punch_dir := Vector2.RIGHT, dual := false, hands := PackedVector2Array()) -> void:
 	var f := 1.0 if aim.x >= 0.0 else -1.0
 	var base := Transform2D(0.0, Vector2(size, size), 0.0, pos)
+	if int(look.get("bundle", 0)) == 1: # the Arctic Blue bundle: an icy glow behind the soldier
+		var pulse := 0.5 + 0.5 * sin(clock * 3.0)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		c.draw_texture_rect(puff(), Rect2(pos + Vector2(-44, -58) * size, Vector2(88, 100) * size), false, Color(0.35, 0.85, 1.0, 0.22 + 0.2 * pulse))
+		for i in range(4):
+			var a := clock * 1.6 + i * TAU / 4.0
+			c.draw_circle(pos + Vector2(cos(a) * 24.0, -10.0 + sin(a * 1.3) * 26.0) * size, 1.8 * size, Color(0.8, 0.97, 1.0, 0.5 + 0.4 * pulse))
+	look = Wardrobe.worn(look)
 	var bob := absf(sin(walk)) * -2.0 if walk != 0.0 else sin(clock * 2.6 + pos.x * 0.02) * 0.9
 	var style := Wardrobe.pants_style(look.pants, tint)
 	var trousers: Color = style[0] * flash
@@ -362,7 +382,12 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 	_limb(c, Vector2(f * 8, -8 + bob), Vector2(f * 8, 3 + bob), front, sleeve.darkened(0.25), 5.0)
 	c.draw_set_transform_matrix(base * Transform2D(aim.angle(), Vector2(1, f), 0.0, hold))
 	var flame_gun := skinned and weapon == Data.MP5 # the legendary yellow-flame MP5
+	var neon := skinned and variant == 3 # the fluorescent green Desert Eagle
 	var ice := skinned and variant == 0 and not flame_gun # only the Winterland skins glow and snow
+	if neon:
+		var glow := 0.5 + 0.5 * sin(clock * 5.0)
+		c.draw_texture_rect(puff(), Rect2(-10, -24, 70, 48), false, Color(0.3, 1.0, 0.1, 0.16 + 0.3 * glow))
+		c.draw_texture_rect(skin_texture(weapon, variant), Rect2(-17, -16, 66, 32), false, Color(0.5, 1.0, 0.3, 0.08 + 0.3 * glow))
 	if ice: # glow in, glow out
 		var pulse := 0.5 + 0.5 * sin(clock * 2.6)
 		c.draw_texture_rect(puff(), Rect2(-10, -26, 76, 52), false, Color(0.55, 0.88, 1.0, 0.18 + 0.4 * pulse))

@@ -14,7 +14,7 @@ func _run() -> void:
 	root.add_child(main)
 	await process_frame
 	# crates
-	check(Store.items(main, 3).filter(func(i): return i.type == "guncrate").size() == 3, "three gun crates")
+	check(Store.items(main, 3).filter(func(i): return i.type == "guncrate").size() == 4, "four gun crates")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for kind in [["ak", "gold_ak", 0.2], ["p90", "jungle_p90", 0.2], ["mp5", "flame_mp5", 0.05]]:

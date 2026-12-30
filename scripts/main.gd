@@ -17,8 +17,11 @@ const Mail := preload("res://scripts/mail.gd")
 const Updater := preload("res://scripts/updater.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
+const Chat := preload("res://scripts/chat.gd")
+const Lucky := preload("res://scripts/lucky.gd")
+const LuckyUI := preload("res://scripts/lucky_ui.gd")
 
-const VERSION := "8.2"
+const VERSION := "8.3"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -146,7 +149,7 @@ class Portrait extends Control:
 			queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
-	"look": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
+	"look": {}, "owned_bundles": [], "bundle_on": "", "gold_v": 0, "diamond_v": 0, "gold_pity": 0, "diamond_pity": 0, "br_played": 0, "br_wins": 0, "mission_base": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "kill_sound": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
 	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "lobby_bg": "frozen", "bg_ver": 0, "owned_laser": false, "laser_on": true, "bloom": true, "crate_month": "", "crates_bought": 0, "gaba_level": 0, "mail_read": [], "mail_claimed": [], "mail_cache": []}
 var game: Node2D
 var postfx: CanvasLayer
@@ -199,6 +202,7 @@ func _ready() -> void:
 	hud_layer.add_child(hud)
 	game.hud = hud
 	hud.pause_pressed.connect(_toggle_pause)
+	hud.chat_pressed.connect(open_match_chat)
 	game.match_ended.connect(_on_match_ended)
 	ui = CanvasLayer.new()
 	ui.layer = 10
@@ -285,6 +289,7 @@ func apply_settings() -> void:
 	sfx.lobby_choice = profile.lobby_music
 	game.emote_id = profile.emote if profile.owned_emotes.has(profile.emote) else ""
 	game.laser = bool(profile.owned_laser) and bool(profile.laser_on)
+	game.kill_sound = bool(profile.kill_sound)
 	game.chute_style = clampi(profile.chute, 0, Data.CHUTES.size() - 1)
 	var quality: int = clampi(profile.graphics, 0, 3)
 	get_viewport().msaa_2d = Viewport.MSAA_4X if quality == 3 else Viewport.MSAA_DISABLED
@@ -601,7 +606,7 @@ func show_home() -> void:
 	portrait.custom_minimum_size = Vector2(0, 190)
 	portrait.accent = Data.HEROES[profile.hero].color
 	portrait.hero = profile.hero
-	portrait.look = profile.look
+	portrait.look = my_look()
 	portrait.animate = true
 	portrait.k = 2.3
 	left.add_child(portrait)
@@ -754,9 +759,9 @@ func _weapons_button() -> void:
 		b.add_theme_stylebox_override(state, st)
 	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	b.offset_left = 14
-	b.offset_right = 98
-	b.offset_top = -150
-	b.offset_bottom = -66
+	b.offset_right = 90
+	b.offset_top = -221
+	b.offset_bottom = -145
 	var icon := TextureRect.new()
 	icon.texture = Art.gun_texture(Data.ASSAULT)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -769,6 +774,7 @@ func _weapons_button() -> void:
 	b.pressed.connect(show_weapons.bind(show_home))
 	screen.add_child(b)
 	_cloud_button()
+	_royale_button()
 	_story_button()
 	_events_button()
 
@@ -785,9 +791,9 @@ func _cloud_button() -> void:
 		b.add_theme_stylebox_override(state, st)
 	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	b.offset_left = 14
-	b.offset_right = 98
-	b.offset_top = -52
-	b.offset_bottom = 32
+	b.offset_right = 90
+	b.offset_top = -137
+	b.offset_bottom = -61
 	var icon := TextureRect.new()
 	icon.texture = Art.svg("cloud_icon", 64, 48, '<path d="M16 38 A11 11 0 0 1 17 16 A15 15 0 0 1 46 14 A12 12 0 0 1 50 38Z" fill="#dff1ff" stroke="#14161c" stroke-width="2.5"/><path d="M32 18 L32 32 M26 27 L32 33 L38 27" stroke="#2f86d6" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -798,6 +804,45 @@ func _cloud_button() -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(icon)
 	b.pressed.connect(show_downloads.bind(show_home))
+	screen.add_child(b)
+
+## The LUCKY ROYALE button, middle left of the lobby (a golden spinning wheel).
+func _royale_button() -> void:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	for state in ["normal", "hover", "pressed"]:
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#2a1f08") if state != "hover" else Color("#3d2f0e")
+		st.set_corner_radius_all(42)
+		st.set_border_width_all(4)
+		st.border_color = Color("#ffd23f") if state != "pressed" else Color("#4be3ff")
+		b.add_theme_stylebox_override(state, st)
+	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	b.offset_left = 14
+	b.offset_right = 90
+	b.offset_top = -53
+	b.offset_bottom = 23
+	var icon := TextureRect.new()
+	icon.texture = Art.svg("lucky_icon", 64, 64, '<circle cx="32" cy="32" r="26" fill="#f2b21f" stroke="#14161c" stroke-width="3"/><g stroke="#14161c" stroke-width="2"><path d="M32 6 L32 58 M6 32 L58 32 M13.6 13.6 L50.4 50.4 M50.4 13.6 L13.6 50.4"/></g><circle cx="32" cy="32" r="8" fill="#4be3ff" stroke="#14161c" stroke-width="2.5"/><path d="M32 2 L28 11 L36 11Z" fill="#ff4f5a" stroke="#14161c" stroke-width="2"/><circle cx="32" cy="14" r="2.4" fill="#fff"/><circle cx="50" cy="32" r="2.4" fill="#fff"/><circle cx="32" cy="50" r="2.4" fill="#fff"/><circle cx="14" cy="32" r="2.4" fill="#fff"/>')
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 10
+	icon.offset_right = -10
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(icon)
+	if Lucky.vouchers(self, "gold") + Lucky.vouchers(self, "diamond") > 0 or Lucky.missions_ready(self) > 0: # something to spin or claim
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(16, 16)
+		dot.size = Vector2(16, 16)
+		dot.position = Vector2(58, 2)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ds := StyleBoxFlat.new()
+		ds.bg_color = Color("#ff3b3b")
+		ds.set_corner_radius_all(8)
+		dot.add_theme_stylebox_override("panel", ds)
+		b.add_child(dot)
+	b.pressed.connect(func(): LuckyUI.screen(self, show_home, "gold"))
 	screen.add_child(b)
 
 ## Round book button under the cloud button: opens the story, or the downloads if the story is not installed yet.
@@ -813,9 +858,9 @@ func _story_button() -> void:
 		b.add_theme_stylebox_override(state, st)
 	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	b.offset_left = 14
-	b.offset_right = 98
-	b.offset_top = 46
-	b.offset_bottom = 130
+	b.offset_right = 90
+	b.offset_top = 31
+	b.offset_bottom = 107
 	var icon := TextureRect.new()
 	icon.texture = Art.svg("story_icon", 64, 56, '<path d="M8 12 Q20 6 32 14 Q44 6 56 12 L56 46 Q44 40 32 48 Q20 40 8 46Z" fill="#f6e7c1" stroke="#14161c" stroke-width="2.5"/><path d="M32 14 L32 48" stroke="#14161c" stroke-width="2.5"/><path d="M36 24 L50 22 M36 31 L50 29 M36 38 L50 36" stroke="#b5651d" stroke-width="2.5"/><path d="M14 24 L28 26 M14 31 L28 33" stroke="#b5651d" stroke-width="2.5"/>')
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -841,9 +886,9 @@ func _events_button() -> void:
 		b.add_theme_stylebox_override(state, st)
 	b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	b.offset_left = 14
-	b.offset_right = 98
-	b.offset_top = 144
-	b.offset_bottom = 228
+	b.offset_right = 90
+	b.offset_top = 115
+	b.offset_bottom = 191
 	var icon := TextureRect.new()
 	icon.texture = Art.svg("events_icon", 64, 64, '<g stroke="#e8f8ff" stroke-width="4" stroke-linecap="round" fill="none"><path d="M32 8 L32 56 M11 20 L53 44 M11 44 L53 20"/><path d="M26 10 L32 16 L38 10 M26 54 L32 48 L38 54 M8 27 L16 25 L14 17 M56 37 L48 39 L50 47 M8 37 L16 39 L14 47 M56 27 L48 25 L50 17" stroke-width="2.6"/></g><circle cx="32" cy="32" r="4" fill="#ffd23f"/>')
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1376,8 +1421,14 @@ func show_skin(skin: Dictionary, back: Callable) -> void:
 
 # ---------------------------------------------------------------- starting matches
 
+## Your look as others see it: your own look, with the Arctic Blue bundle over it when you wear it.
+func my_look() -> Dictionary:
+	var look: Dictionary = profile.look.duplicate()
+	look.bundle = 1 if profile.bundle_on == "arctic_blue" and profile.owned_bundles.has("arctic_blue") else 0
+	return Wardrobe.clean(look)
+
 func _entry(id: int, info: Dictionary, team: int) -> Dictionary:
-	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": info.look, "skins": _my_skins() if info.has("equipped_skins") else info.get("skins", {}), "bot": false}
+	return {"id": id, "name": info.name, "team": team, "hero": info.hero, "look": my_look() if info.has("equipped_skins") else info.look, "skins": _my_skins() if info.has("equipped_skins") else info.get("skins", {}), "bot": false}
 
 ## Adds bots until there are `total` soldiers, balancing the two teams.
 func _add_bots(roster: Array, total: int, royale := false) -> void:
@@ -1498,6 +1549,8 @@ func _begin(cfg: Dictionary) -> void:
 		_starting = false
 	hud.reset()
 	hud.visible = true
+	game.chat_enabled = chat_allowed()
+	close_match_chat()
 	sfx.play_music("battle")
 	game.start(cfg)
 
@@ -1533,6 +1586,7 @@ func _show_pause() -> void:
 	_button(root, "LEAVE MATCH", _back_to_home, 64, Color("#a8484a"))
 
 func _on_match_ended(result: Dictionary) -> void:
+	close_match_chat()
 	_event_note = ""
 	if result.mode == Data.SURVIVAL and result.get("story", {}).is_empty() and not profile.event_wave_claimed and profile.event_wave < Data.WAVE_KILLS and int(result.kills) > 0:
 		profile.event_wave = mini(Data.WAVE_KILLS, profile.event_wave + int(result.kills))
@@ -1587,6 +1641,8 @@ func _award(result: Dictionary) -> void:
 	profile.rxp += xp
 	var after := Data.rank_of(int(profile.rxp))
 	_award_note = "+%d COINS   •   +%d RANK XP" % [coins, xp]
+	if result.mode == Data.ROYALE:
+		_award_note += "\n" + Lucky.on_royale_end(self, title.contains("CHAMPION"))
 	if after > before:
 		_award_note += "\nPROMOTED TO %s!" % Data.RANKS[after].name
 
@@ -1688,6 +1744,7 @@ func show_lobby() -> void:
 	_friend_box.add_theme_constant_override("separation", 6)
 	fscroll.add_child(_friend_box)
 	_scroll_friendly(_friend_box)
+	_chat_panel(root)
 	var controls := _row(root)
 	_button(controls, "READY / NOT READY", func(): _change_me("ready"))
 	_button(controls, "SWITCH TEAM", func(): _change_me("team"))
@@ -1772,7 +1829,7 @@ func _clean_skins(raw: Variant) -> Dictionary:
 	return out
 
 func _my_info() -> Dictionary:
-	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": profile.look, "skins": _my_skins(), "pid": profile.pid, "rxp": int(profile.rxp)}
+	return {"name": profile.name, "team": 0, "ready": false, "hero": profile.hero, "look": my_look(), "skins": _my_skins(), "pid": profile.pid, "rxp": int(profile.rxp)}
 
 func local_addresses() -> String:
 	var found: Array = Array(IP.get_local_addresses()).filter(func(a: String): return a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."))
@@ -1818,6 +1875,9 @@ func _leave_network(message := "", redraw := true) -> void:
 	online = false
 	hosting = false
 	lobby = {}
+	chat_log = []
+	game.chat_log = chat_log
+	close_match_chat()
 	status = message
 	if redraw:
 		if was_public:
@@ -1828,6 +1888,96 @@ func _leave_network(message := "", redraw := true) -> void:
 func _on_host_lost() -> void:
 	_end_game()
 	_leave_network("The host disconnected.")
+
+# ---------------------------------------------------------------- LAN chat
+
+var chat_log: Array = []
+var _chat_label: Label
+var _chat_bar: Chat.Bar
+var _chat_last := {} # peer id -> last message time (the host limits how fast anyone can talk)
+
+func chat_allowed() -> bool:
+	return online and not public and not server_mode
+
+func chat_send(text: String) -> void:
+	var t := Chat.clean(text)
+	if t == "" or not chat_allowed():
+		return
+	if hosting:
+		_host_chat(1, t)
+	else:
+		net_chat.rpc_id(1, t)
+
+func _host_chat(id: int, t: String) -> void:
+	var now := Time.get_ticks_msec()
+	if t == "" or now - int(_chat_last.get(id, -10000)) < 600 or not lobby.has(id):
+		return
+	_chat_last[id] = now
+	net_chat_msg.rpc(str(lobby[id].name), int(lobby[id].team), t)
+
+@rpc("any_peer", "call_remote", "reliable")
+func net_chat(text: Variant) -> void:
+	if hosting and chat_allowed():
+		_host_chat(multiplayer.get_remote_sender_id(), Chat.clean(text))
+
+@rpc("authority", "call_local", "reliable")
+func net_chat_msg(who: Variant, team: Variant, text: Variant) -> void:
+	var t := Chat.clean(text)
+	if t == "" or typeof(who) != TYPE_STRING:
+		return
+	Chat.add(chat_log, str(who), int(team) if typeof(team) == TYPE_INT else 0, t)
+	game.chat_log = chat_log
+	_refresh_chat()
+
+func _refresh_chat() -> void:
+	if _chat_label != null and is_instance_valid(_chat_label):
+		var lines: Array[String] = []
+		for e: Dictionary in chat_log.slice(maxi(0, chat_log.size() - 3)):
+			lines.append(Chat.line(e))
+		_chat_label.text = "\n".join(lines) if not lines.is_empty() else "No messages yet."
+
+## The chat box in the LAN room.
+func _chat_panel(parent: Node) -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(Color("#0f1a2c"), Color("#2c456b")))
+	parent.add_child(panel)
+	var col := VBoxContainer.new()
+	panel.add_child(col)
+	_chat_label = _label(col, "", 14, Color("#dbe8ff"), false)
+	_chat_label.custom_minimum_size = Vector2(0, 54)
+	_chat_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_chat_label.clip_text = true
+	var bar := Chat.Bar.new()
+	bar.closed.connect(func(): bar.edit.release_focus())
+	bar.sent.connect(chat_send)
+	col.add_child(bar)
+	_refresh_chat()
+
+## The in-match chat box (the CHAT button on the HUD opens it).
+func open_match_chat() -> void:
+	if _chat_bar != null and is_instance_valid(_chat_bar) or not chat_allowed():
+		return
+	_chat_bar = Chat.Bar.new()
+	_chat_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_chat_bar.offset_left = 120
+	_chat_bar.offset_right = -120
+	_chat_bar.offset_top = -64
+	_chat_bar.offset_bottom = -8
+	_chat_bar.add_theme_stylebox_override("panel", _style(Color("#0f1a2c"), Color("#4a78b8")))
+	ui.add_child(_chat_bar)
+	game.chat_open = true
+	_chat_bar.closed.connect(close_match_chat)
+	_chat_bar.sent.connect(func(t: String):
+		chat_send(t)
+		close_match_chat()
+	)
+	_chat_bar.edit.grab_focus()
+
+func close_match_chat() -> void:
+	game.chat_open = false
+	if _chat_bar != null and is_instance_valid(_chat_bar):
+		_chat_bar.queue_free()
+	_chat_bar = null
 
 func _on_peer_connected(_id: int) -> void:
 	pass # the newcomer introduces itself with net_hello

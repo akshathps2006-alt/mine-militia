@@ -78,10 +78,8 @@ static func gun_crate_info(kind: String) -> Dictionary:
 			return g
 	return Data.GUN_CRATES[0]
 
-static func buy_gun_crate(app: Node, rng := RandomNumberGenerator.new(), kind := "mp5") -> Dictionary:
-	var g := gun_crate_info(kind)
-	if not _spend(app, Data.GUN_CRATE_PRICE):
-		return {"error": "Not enough coins. Play matches to earn more."}
+## One roll of a gun crate (no payment). Adds coins or the skin to the profile, does not save.
+static func _roll_gun_crate(app: Node, g: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var result := {"coins": 0, "legend": false, "text": ""}
 	var sk := skin_by_id(g.skin)
 	if rng.randf() < float(g.chance):
@@ -95,12 +93,44 @@ static func buy_gun_crate(app: Node, rng := RandomNumberGenerator.new(), kind :=
 			result.skin = g.skin
 			result.text = "%s!  %s unlocked and equipped!" % [g.rare, sk.name]
 	else:
+		var prizes: Array = g.get("prizes", Data.CRATE_PRIZES)
 		var roll := rng.randf()
-		result.coins = 5 if roll < 0.5 else (10 if roll < 0.8 else 15)
+		result.coins = int(prizes[0] if roll < 0.5 else (prizes[1] if roll < 0.8 else prizes[2]))
 		result.text = "+%d COINS" % result.coins
 	app.profile.coins += int(result.coins)
+	return result
+
+static func buy_gun_crate(app: Node, rng := RandomNumberGenerator.new(), kind := "mp5") -> Dictionary:
+	var g := gun_crate_info(kind)
+	if not _spend(app, Data.GUN_CRATE_PRICE):
+		return {"error": "Not enough coins. Play matches to earn more."}
+	var result := _roll_gun_crate(app, g, rng)
 	app._save_profile()
 	return result
+
+## Opens n gun crates at once (the 10x option). Returns {"error"} or
+## {"text","coins","legend","skin","opened","rares","prizes"} where coins is the total won.
+static func buy_gun_crates(app: Node, n := 10, rng := RandomNumberGenerator.new(), kind := "mp5") -> Dictionary:
+	var g := gun_crate_info(kind)
+	if int(app.profile.coins) < Data.GUN_CRATE_PRICE * n:
+		return {"error": "Not enough coins for %d crates." % n}
+	app.profile.coins -= Data.GUN_CRATE_PRICE * n
+	var total := 0
+	var won_skin := ""
+	var rares := 0
+	var prizes: Array[int] = []
+	for i in range(n):
+		var r := _roll_gun_crate(app, g, rng)
+		total += int(r.coins)
+		prizes.append(int(r.coins))
+		if r.legend:
+			won_skin = str(r.skin)
+			rares += 1
+	app._save_profile()
+	var text := "%d crates opened:  +%d COINS" % [n, total]
+	if won_skin != "":
+		text = "%d crates opened:  %s unlocked!  +%d COINS" % [n, skin_by_id(won_skin).name, total]
+	return {"text": text, "coins": total, "legend": won_skin != "", "skin": won_skin, "opened": n, "rares": rares, "prizes": prizes}
 
 ## GABA, the freezing cat. gaba_level is 0 until bought, then 1 to 4.
 static func gaba_level(app: Node) -> int:
@@ -289,6 +319,10 @@ class Preview extends Control:
 					draw_colored_polygon(PackedVector2Array([base + Vector2(-3, 0), base + Vector2(0, -fh * 0.6), base + Vector2(3, 0)]), Color(0.92, 0.98, 1.0, 0.9))
 
 ## Everything for sale, as plain dictionaries.
+static func _prize_text(g: Dictionary) -> String:
+	var p: Array = g.get("prizes", Data.CRATE_PRIZES)
+	return "%d, %d or %d" % [int(p[0]), int(p[1]), int(p[2])]
+
 static func items(app: Node, tab: int) -> Array:
 	var out: Array = []
 	if tab == 0 or tab == 1:
@@ -297,7 +331,7 @@ static func items(app: Node, tab: int) -> Array:
 	if tab == 0 or tab == 3:
 		for g: Dictionary in Data.GUN_CRATES:
 			var gs := skin_by_id(g.skin)
-			out.append({"type": "guncrate", "id": g.id, "name": g.name, "desc": "%d%% chance of the %s %s. Otherwise 5, 10 or 15 coins." % [int(round(float(g.chance) * 100.0)), g.rare, gs.name], "price": Data.GUN_CRATE_PRICE, "owned": false, "power": "%s drop rate %d%%   •   no monthly limit" % [g.rare.capitalize(), int(round(float(g.chance) * 100.0))], "skin": g.skin})
+			out.append({"type": "guncrate", "id": g.id, "name": g.name, "desc": "%d%% chance of the %s %s. Otherwise %s coins." % [int(round(float(g.chance) * 100.0)), g.rare, gs.name, _prize_text(g)], "price": Data.GUN_CRATE_PRICE, "owned": false, "power": "%s drop rate %d%%   •   no monthly limit" % [g.rare.capitalize(), int(round(float(g.chance) * 100.0))], "skin": g.skin})
 		out.append({"type": "crate", "id": "crate", "name": "SUPPLY CRATE", "desc": "Random coins, a rare parachute or a 300 coin jackpot.", "price": Data.CRATE_PRICE, "owned": false, "power": "%d left this month (limit %d)" % [crates_left(app), Data.CRATE_LIMIT]})
 	if tab == 0 or tab == 2:
 		for i in range(Data.CHUTES.size()):
@@ -474,6 +508,14 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 			app.apply_settings()
 			screen(app, back, tab, selected, msg)
 		, 62, GOLD)
+		if sel.type == "guncrate" and int(app.profile.coins) >= Data.GUN_CRATE_PRICE * Data.MULTI_OPEN:
+			app._button(col, "OPEN %dx   %d coins" % [Data.MULTI_OPEN, Data.GUN_CRATE_PRICE * Data.MULTI_OPEN], func():
+				var mr := buy_gun_crates(app, Data.MULTI_OPEN, RandomNumberGenerator.new(), sel.id)
+				if mr.has("error"):
+					screen(app, back, tab, selected, str(mr.error))
+					return
+				_open_animation(app, mr, back, tab, selected, str(mr.text))
+			, 56, Color("#e8832a"))
 
 ## Plays the crate opening cinematic. The prize is already in the profile; CLAIM closes it.
 static func _open_animation(app: Node, r: Dictionary, back: Callable, tab: int, selected: int, msg: String) -> void:
@@ -484,7 +526,13 @@ static func _open_animation(app: Node, r: Dictionary, back: Callable, tab: int, 
 		reward.rare = true
 		reward.title = sk.name
 		reward.sub = sk.desc + "  (equipped)"
+		if int(r.get("opened", 0)) > 1:
+			reward.sub = "%s\n%d crates opened, +%d coins from the rest" % [sk.name.capitalize() + " equipped", int(r.opened), int(r.coins)]
 		reward.texture = Art.skin_big(int(sk.weapon), int(sk.get("v", 0)))
+	elif int(r.get("opened", 0)) > 1:
+		reward.title = "+%d COINS" % int(r.coins)
+		reward.sub = "%d crates opened" % int(r.opened)
+		reward.rare = true
 	elif int(r.get("chute", -1)) >= 0:
 		reward.kind = "chute"
 		reward.title = Data.CHUTES[int(r.chute)].name

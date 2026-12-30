@@ -1,7 +1,7 @@
 extends RefCounted
 ## Static game data: weapons, heroes, difficulty levels and maps.
 
-enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER, ARC, MINIGUN, SPAS, UZI, MP5, DEAGLE, AK47, P90, MP40 }
+enum { PISTOL, ASSAULT, SHOTGUN, SNIPER, ROCKET, AWM, FLAMER, LASER, ARC, MINIGUN, SPAS, UZI, MP5, DEAGLE, AK47, P90, MP40, M1887 }
 enum { DEATHMATCH, TEAM, SURVIVAL, ROYALE, CTF }
 enum { VIPER, TITAN, PHANTOM, MEDIC, WU, ORI, LUKE, INVI, GON, AVA, RISH, SG, GABA }
 enum { FRAG, SMOKE, HOLE, SENSOR, WEB, SPIDER, ICE }
@@ -46,7 +46,7 @@ const PUNCH_DELAY := 0.55
 const PUNCH_TIME := 0.22
 const REVEAL_TIME := 1.0 # how long attacking gives away your hiding place
 # Highest scope step for each weapon (pistol, assault, shotgun, sniper, rocket).
-const SCOPE_MAX := [3, 4, 4, 7, 6, 7, 4, 5, 3, 3, 3, 2, 3, 3, 4, 3, 3]
+const SCOPE_MAX := [3, 4, 4, 7, 6, 7, 4, 5, 3, 3, 3, 2, 3, 3, 4, 3, 3, 3]
 
 # Vault: lobby music and parachutes the player can pick from.
 const LOBBY_TRACKS := [
@@ -71,6 +71,8 @@ const SKINS := [
 	{"id": "flame_mp5", "weapon": 12, "name": "INFERNO MP5", "desc": "LEGENDARY. An MP5 wrapped in roaring yellow flame", "rate": 1.2, "damage": 1.1, "reload": 0.95, "price": 0},
 	{"id": "gold_ak", "weapon": 14, "v": 1, "name": "GOLDEN AK-47", "desc": "A yellow AK-47 from the gun crate: +10% damage", "rate": 1.0, "damage": 1.1, "reload": 1.0, "price": 0},
 	{"id": "jungle_p90", "weapon": 15, "v": 2, "name": "JUNGLE P90", "desc": "A green and black P90 from the gun crate: +10% fire rate", "rate": 1.1, "damage": 1.0, "reload": 1.0, "price": 0},
+	{"id": "ice_awm", "weapon": 5, "name": "ICE AWM", "desc": "A frozen AWM with a snowfall aura: +25% fire rate, +5% damage, -5% move speed, -5% reload speed", "rate": 1.25, "damage": 1.05, "reload": 1.05, "move": 0.95, "price": 0},
+	{"id": "neon_deagle", "weapon": 13, "v": 3, "name": "NEON DESERT EAGLE", "desc": "A fluorescent green Desert Eagle with a glow: +10% damage, +10% fire rate, -2% reload time", "rate": 1.1, "damage": 1.1, "reload": 0.98, "price": 0},
 	{"id": "wu_box", "weapon": -2, "name": "WU: CARDBOARD BOX", "desc": "Wu's power turns him into a cardboard box instead of a bush", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 5000},
 	{"id": "flame_wall", "weapon": -1, "name": "FLAMING ICE WALL", "desc": "Your ice wall burns with blue-white fire", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 10000},
 ]
@@ -86,6 +88,30 @@ const GUN_CRATES := [
 	{"id": "mp5", "name": "INFERNO MP5 CRATE", "skin": "flame_mp5", "chance": 0.05, "rare": "LEGENDARY", "weapon": 12},
 	{"id": "ak", "name": "GOLDEN AK-47 CRATE", "skin": "gold_ak", "chance": 0.20, "rare": "RARE", "weapon": 14},
 	{"id": "p90", "name": "JUNGLE P90 CRATE", "skin": "jungle_p90", "chance": 0.20, "rare": "RARE", "weapon": 15},
+	{"id": "awm", "name": "ICE AWM CRATE", "skin": "ice_awm", "chance": 0.10, "rare": "RARE", "weapon": 5, "prizes": [5, 15, 20]},
+]
+const CRATE_PRIZES := [5, 10, 15] # coin prizes of a gun crate that does not list its own
+const MULTI_OPEN := 10 # the 10x option
+
+# ---------------------------------------------------------------- Lucky Royale
+const LUCKY_RARE_CHANCE := 0.04 # the chance of the top prize on every spin
+const LUCKY_PITY := 50 # ...and it is guaranteed by the 50th spin without one
+const BUNDLES := {"arctic_blue": {"name": "ARCTIC BLUE BUNDLE", "desc": "Beanie, ninja mask, jacket, shorts and boots with an icy glow. Wear it over any character."}}
+## Each prize: kind coins/gold/skin/bundle. weight is out of the 96 left after the 4% top prize.
+const LUCKY := {
+	"gold": {"name": "GOLD ROYALE", "voucher": "GOLD ROYALE VOUCHER", "top": {"kind": "skin", "id": "neon_deagle"}, "dup_coins": 300, "prizes": [
+		{"kind": "coins", "amount": 25, "weight": 45}, {"kind": "coins", "amount": 50, "weight": 30},
+		{"kind": "coins", "amount": 100, "weight": 16}, {"kind": "coins", "amount": 250, "weight": 5}]},
+	"diamond": {"name": "DIAMOND ROYALE", "voucher": "DIAMOND ROYALE VOUCHER", "top": {"kind": "bundle", "id": "arctic_blue"}, "dup_coins": 1000, "prizes": [
+		{"kind": "coins", "amount": 100, "weight": 40}, {"kind": "coins", "amount": 200, "weight": 30},
+		{"kind": "coins", "amount": 500, "weight": 15}, {"kind": "gold", "amount": 3, "weight": 11}]},
+}
+## Missions: each pays one gold voucher and can be done again (progress counts from the last claim).
+const MISSIONS := [
+	{"id": "play3", "name": "PLAY 3 MATCHES", "stat": "matches", "need": 3},
+	{"id": "kill15", "name": "GET 15 KILLS", "stat": "kills", "need": 15},
+	{"id": "br2", "name": "PLAY 2 BATTLE ROYALE MATCHES", "stat": "br_played", "need": 2},
+	{"id": "brwin", "name": "WIN A BATTLE ROYALE", "stat": "br_wins", "need": 1},
 ]
 # GABA, the freezing cat (a hero you buy in the store). One row per level.
 const GABA_PRICE := 1000
@@ -244,6 +270,8 @@ const WEAPONS := [
 	{"name": "P90", "damage": 6.5, "delay": 0.052, "speed": 1300.0, "mag": 50, "reload": 1.8, "spread": 0.07, "pellets": 1, "len": 22.0, "color": Color("#bfe9ff"), "kick": 1.2},
 	# MP40: old-school steady submachine gun
 	{"name": "MP40", "damage": 9.0, "delay": 0.088, "speed": 1250.0, "mag": 32, "reload": 1.5, "spread": 0.06, "pellets": 1, "len": 26.0, "color": Color("#ffd27a"), "kick": 2.0},
+	# M1887: the lever shotgun from Free Fire. Two heavy shots (a big close range blast), then a long reload.
+	{"name": "M1887", "damage": 13.0, "delay": 0.32, "speed": 1100.0, "mag": 2, "reload": 2.6, "spread": 0.13, "pellets": 9, "len": 32.0, "color": Color("#ffb066"), "kick": 5.0},
 ]
 
 ## Guns you can hold two of (a second copy goes in the other hand).
@@ -274,7 +302,7 @@ const DIFFICULTY := [
 ]
 
 # Weapon names as written in downloadable map packs.
-const WEAPON_KEYS := {"PISTOL": PISTOL, "ASSAULT": ASSAULT, "SHOTGUN": SHOTGUN, "SNIPER": SNIPER, "ROCKET": ROCKET, "AWM": AWM, "FLAMER": FLAMER, "LASER": LASER, "ARC": ARC, "MINIGUN": MINIGUN, "SPAS": SPAS, "UZI": UZI, "MP5": MP5, "DEAGLE": DEAGLE, "AK47": AK47, "P90": P90, "MP40": MP40}
+const WEAPON_KEYS := {"PISTOL": PISTOL, "ASSAULT": ASSAULT, "SHOTGUN": SHOTGUN, "SNIPER": SNIPER, "ROCKET": ROCKET, "AWM": AWM, "FLAMER": FLAMER, "LASER": LASER, "ARC": ARC, "MINIGUN": MINIGUN, "SPAS": SPAS, "UZI": UZI, "MP5": MP5, "DEAGLE": DEAGLE, "AK47": AK47, "P90": P90, "MP40": MP40, "M1887": M1887}
 
 const BOT_NAMES := ["Rusty", "Boomer", "Hawk", "Pepper", "Tank", "Ziggy", "Maverick", "Biscuit", "Nova", "Grit"]
 

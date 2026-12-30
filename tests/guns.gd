@@ -30,14 +30,14 @@ func _run() -> void:
 	main = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
-	check(Data.WEAPONS.size() == 17 and Data.SCOPE_MAX.size() == 17, "17 guns, scope table matches")
+	check(Data.WEAPONS.size() == 18 and Data.SCOPE_MAX.size() == 18, "18 guns, scope table matches")
 	for w in range(Data.WEAPONS.size()):
 		check(Art_ok(w), "gun %s has art" % Data.WEAPONS[w].name)
 	begin(Data.VIPER)
 	var me = game.me()
 	var foe = game.soldiers[-1]
 	foe.pos = Vector2(5000, 100) # out of the way
-	for w in [Data.ARC, Data.MINIGUN, Data.SPAS, Data.UZI, Data.MP5, Data.DEAGLE, Data.AK47, Data.P90, Data.MP40]:
+	for w in [Data.ARC, Data.MINIGUN, Data.SPAS, Data.UZI, Data.MP5, Data.DEAGLE, Data.AK47, Data.P90, Data.MP40, Data.M1887]:
 		me.slots.assign([w, Data.PISTOL])
 		me.slot = 0
 		me.dual = false

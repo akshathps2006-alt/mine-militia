@@ -116,7 +116,7 @@ class Avatar extends Control:
 		draw_string(ThemeDB.fallback_font, c + Vector2(-9, 9), initial, HORIZONTAL_ALIGNMENT_CENTER, 18, 26, Color.WHITE)
 
 static func _data_of_self(app: Node) -> Dictionary:
-	return {"name": app.profile.name, "pid": app.profile.pid, "rxp": int(app.profile.rxp), "hero": app.profile.hero, "look": app.profile.look, "me": true}
+	return {"name": app.profile.name, "pid": app.profile.pid, "rxp": int(app.profile.rxp), "hero": app.profile.hero, "look": app.my_look(), "me": true}
 
 ## The profile card, the same for your own profile and for someone you inspect.
 static func profile_card(app: Node, parent: Control, d: Dictionary) -> void:
@@ -210,7 +210,7 @@ static func profile_screen(app: Node, back: Callable) -> void:
 	portrait.custom_minimum_size = Vector2(0, 220)
 	portrait.accent = Data.HEROES[app.profile.hero].color
 	portrait.hero = app.profile.hero
-	portrait.look = app.profile.look
+	portrait.look = app.my_look()
 	portrait.animate = true
 	portrait.k = 2.4
 	left.add_child(portrait)

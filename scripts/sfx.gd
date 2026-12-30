@@ -51,6 +51,8 @@ func _ready() -> void:
 	# reload sounds: each gun family has its own sequence of clicks
 	# events: [time, tone Hz, decay speed, noise amount, volume]
 	_streams["reload_pistol"] = _make_clicks(0.55, [[0.0, 900.0, 90.0, 0.6, 0.8], [0.22, 1400.0, 110.0, 0.4, 0.9], [0.4, 600.0, 120.0, 0.7, 0.7]])
+	# kill sound: a bright two note "ding-ding", like the Free Fire elimination chime
+	_streams["kill"] = _make_clicks(0.5, [[0.0, 1320.0, 3.0, 0.0, 1.0], [0.0, 2640.0, 4.0, 0.0, 0.35], [0.11, 1760.0, 3.0, 0.0, 1.0], [0.11, 3520.0, 4.0, 0.0, 0.35]])
 	_streams["reload_rifle"] = _make_clicks(0.9, [[0.0, 520.0, 60.0, 0.7, 0.8], [0.4, 760.0, 70.0, 0.5, 0.9], [0.7, 380.0, 50.0, 0.8, 1.0]])
 	_streams["reload_ak"] = _make_clicks(1.0, [[0.0, 300.0, 45.0, 0.8, 0.9], [0.35, 700.0, 60.0, 0.4, 0.9], [0.62, 420.0, 40.0, 0.9, 1.0], [0.85, 260.0, 40.0, 0.7, 0.8]])
 	_streams["reload_mp40"] = _make_clicks(0.85, [[0.0, 1100.0, 80.0, 0.5, 0.8], [0.3, 500.0, 50.0, 0.7, 0.9], [0.6, 1500.0, 100.0, 0.3, 1.0]])
@@ -59,6 +61,7 @@ func _ready() -> void:
 	_streams["reload_heavy"] = _make_clicks(1.2, [[0.0, 150.0, 20.0, 0.9, 0.8], [0.3, 200.0, 25.0, 0.9, 0.8], [0.6, 150.0, 20.0, 0.9, 0.8], [0.95, 330.0, 30.0, 0.7, 1.0]])
 	_streams["shot14"] = _make_gun([0.42, 0.9, 150.0, 48.0, 0.10, 0.0, 0.0, 0.11, 0.38, 0.85]) # AK-47: deep, heavy bark with a tail
 	_streams["shot15"] = _make_gun([0.20, 1.0, 420.0, 170.0, 0.035, 0.0, 0.0, 0.05, 0.22, 0.5]) # P90: light, sharp, very quick "pap"
+	_streams["shot17"] = _make_gun([0.34, 0.8, 200.0, 55.0, 0.14, 0.0, 0.0, 0.1, 0.4, 0.9]) # M1887: a deep double-barrel boom
 	_streams["shot16"] = _make_gun([0.30, 0.7, 230.0, 85.0, 0.07, 2300.0, 0.35, 0.08, 0.3, 0.65]) # MP40: mid clatter with a metallic ring
 
 func _make(s: Array) -> AudioStreamWAV:

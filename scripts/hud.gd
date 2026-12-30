@@ -3,9 +3,11 @@ extends Control
 ## so that moving, aiming and pressing buttons work with several fingers at once.
 
 signal pause_pressed
+signal chat_pressed
 
 const Data := preload("res://scripts/data.gd")
 const Art := preload("res://scripts/art.gd")
+const Chat := preload("res://scripts/chat.gd")
 const STICK_RADIUS := 80.0
 
 var game: Node2D
@@ -71,6 +73,8 @@ func _all_controls() -> Dictionary:
 func _buttons() -> Dictionary:
 	var all := _all_controls()
 	var list := {"pause": [Vector2(size.x - 48, 44), 30.0]}
+	if game.chat_enabled:
+		list["chat"] = [Vector2(44, 196), 28.0]
 	var s = game.me()
 	list["scope"] = all.scope
 	if s != null and s.alive and game.emote_id != "":
@@ -87,7 +91,7 @@ func _buttons() -> Dictionary:
 	return list
 
 func _active() -> bool:
-	return is_visible_in_tree() and game.running and not game.over
+	return is_visible_in_tree() and game.running and not game.over and not game.chat_open
 
 func _input(event: InputEvent) -> void:
 	if not _active():
@@ -110,6 +114,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and not use_touch:
 		if event.button_index == MOUSE_BUTTON_LEFT and _hit(event.position) == "pause":
 			pause_pressed.emit()
+		elif event.button_index == MOUSE_BUTTON_LEFT and _hit(event.position) == "chat":
+			chat_pressed.emit()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_action("grenade")
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -168,6 +174,9 @@ func _action(key: String) -> void:
 	if key == "pause":
 		pause_pressed.emit()
 		return
+	if key == "chat":
+		chat_pressed.emit()
+		return
 	var s = game.me()
 	if s == null or not s.alive or game.paused:
 		return
@@ -192,7 +201,7 @@ func _action(key: String) -> void:
 
 ## mouse_aim is the world-space vector from the soldier to the cursor.
 func read_input(mouse_aim: Vector2) -> Dictionary:
-	if game.paused:
+	if game.paused or game.chat_open:
 		return {"move": 0.0, "jet": false, "aim": Vector2.ZERO, "fire": false}
 	if use_touch:
 		return {
@@ -237,6 +246,18 @@ func _panel(area: Rect2) -> void:
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(12)
 	draw_style_box(box, area)
+
+## The newest LAN chat messages float at the left for a few seconds.
+func _chat_log(h: float) -> void:
+	var shown := Chat.recent(game.chat_log, 4)
+	var y := h - 262.0 - 20.0 * float(shown.size())
+	for e: Dictionary in shown:
+		var col := Color("#8fd4ff") if int(e.team) == 0 else Color("#ff9d96")
+		var tag: String = "%s: " % e.name
+		var font := ThemeDB.fallback_font
+		_text(Vector2(12, y), tag, 14, col)
+		_text(Vector2(12 + font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, y), str(e.text), 14, Color.WHITE)
+		y += 20.0
 
 ## A tiny signal meter with the ping in milliseconds, top right next to the pause button.
 func _ping_indicator(w: float) -> void:
@@ -381,6 +402,7 @@ func _draw() -> void:
 	if game.mode == Data.CTF and game.flags.size() == 2:
 		_ctf_hud(s, w, h)
 	_ping_indicator(w)
+	_chat_log(h)
 	var fy := 52.0
 	for i in range(game.feed.size()):
 		var e: Dictionary = game.feed[i]
@@ -444,11 +466,11 @@ static func draw_button(c: CanvasItem, key: String, at: Vector2, r: float, alpha
 		else:
 			c.draw_texture_rect(Art.fist_icon(), Rect2(at - Vector2(r, r) * 0.66, Vector2(r, r) * 1.32), false, rim)
 		return
-	var accent: Color = {"pause": Color("#cfd8e3"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d"), "jump": Color("#ffd23f"), "emote": Color("#ffb3f0")}[key]
+	var accent: Color = {"pause": Color("#cfd8e3"), "chat": Color("#8fd4ff"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d"), "jump": Color("#ffd23f"), "emote": Color("#ffb3f0")}[key]
 	c.draw_circle(at, r, Color(0.06, 0.09, 0.13, 0.55 * alpha))
 	c.draw_circle(at, r * 0.82, Color(accent, (0.28 if enabled else 0.08) * alpha))
 	c.draw_arc(at, r, 0.0, TAU, 40, Color(accent, (0.9 if enabled else 0.3) * alpha), 4.0, true)
-	var label: String = {"pause": "II", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": info.get("power_label", hero.ability), "take": info.get("take", "PICK UP"), "jump": "JUMP", "emote": info.get("emote_label", "EMOTE")}[key]
+	var label: String = {"pause": "II", "chat": "CHAT", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": info.get("power_label", hero.ability), "take": info.get("take", "PICK UP"), "jump": "JUMP", "emote": info.get("emote_label", "EMOTE")}[key]
 	_label_on(c, at + Vector2(-r, 6), label, 15 if label.length() <= 9 else (11 if label.length() <= 12 else 9), Color(1, 1, 1, (1.0 if enabled else 0.4) * alpha), r * 2.0)
 
 static func draw_stick(c: CanvasItem, origin: Vector2, value: Vector2, color: Color, hint: String, alpha := 1.0) -> void:

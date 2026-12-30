@@ -20,6 +20,7 @@ static func settings(app: Node, back: Callable) -> void:
 	var sound := app._row(root) as HBoxContainer
 	_toggle(app, sound, "MUSIC", "music")
 	_toggle(app, sound, "FX SOUNDS", "fx")
+	_toggle(app, sound, "KILL SOUND", "kill_sound")
 	var video := app._row(root) as HBoxContainer
 	var graphics: Button = app._button(video, "GRAPHICS: " + GRAPHICS[profile.graphics], func(): pass, 60)
 	graphics.pressed.connect(func():
@@ -59,6 +60,9 @@ static func _toggle(app: Node, parent: Node, title: String, key: String) -> void
 		app._save_profile()
 		app.sfx.enabled = app.profile.fx
 		app.sfx.music_enabled = app.profile.music
+		app.apply_settings()
+		if key == "kill_sound" and app.profile.kill_sound:
+			app.sfx.play("kill", 1.0) # a sample so you hear what it is
 	)
 
 static func _slider(app: Node, parent: Node, title: String, key: String, low: float, high: float, changed := Callable()) -> void:
@@ -98,8 +102,8 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 	var profile: Dictionary = app.profile
 	app._label(root, "VAULT", 34, Color("#ffd23f"))
 	var tabs := app._row(root) as HBoxContainer
-	for i in range(4):
-		app._button(tabs, ["MUSIC", "PARACHUTE", "EMOTE", "BACKGROUND"][i], func(): vault(app, back, i), 52, GOLD if i == tab else Color("#3a5172"))
+	for i in range(5):
+		app._button(tabs, ["MUSIC", "PARACHUTE", "EMOTE", "BACKGROUND", "BUNDLE"][i], func(): vault(app, back, i), 52, GOLD if i == tab else Color("#3a5172"))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -123,6 +127,36 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 			card.add_theme_font_size_override("font_size", 18)
 		var note: Label = app._label(list, "More tracks will be added here later. Music can be switched off in SETTINGS.", 13)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif tab == 4:
+		app._label(list, "BUNDLES  -  a full outfit worn over any character. Win them in LUCKY ROYALE.", 15, Color("#e8eefb"))
+		var any_bundle := false
+		for bid: String in Data.BUNDLES:
+			if not profile.owned_bundles.has(bid):
+				continue
+			any_bundle = true
+			var wearing: bool = profile.bundle_on == bid
+			var brow := app._row(list) as HBoxContainer
+			var model: Control = app.Portrait.new()
+			model.custom_minimum_size = Vector2(150, 170)
+			model.accent = Color("#4be3ff")
+			model.hero = profile.hero
+			var bl: Dictionary = profile.look.duplicate()
+			bl.bundle = 1
+			model.look = Wardrobe.clean(bl)
+			model.k = 1.7
+			model.weapon = -1
+			model.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			brow.add_child(model)
+			var bcard: Button = app._button(brow, "%s%s\n%s\n%s" % [Data.BUNDLES[bid].name, "   [WORN]" if wearing else "", Data.BUNDLES[bid].desc, "Tap to take it off" if wearing else "Tap to wear it"], func():
+				profile.bundle_on = "" if wearing else bid
+				app._save_profile()
+				vault(app, back, 4)
+			, 170, Color("#4cae6a") if wearing else Color("#37d6ff"))
+			bcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bcard.add_theme_font_size_override("font_size", 17)
+		if not any_bundle:
+			var none: Label = app._label(list, "No bundles yet. Spin the DIAMOND ROYALE in LUCKY ROYALE (button on the left of the lobby).", 16, Color("#9fb4d6"))
+			none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	elif tab == 3:
 		app._label(list, "LOBBY BACKGROUND - tap one to use it", 15, Color("#e8eefb"))
 		var kinds := [["frozen", "FROZEN FALLS", "Your frozen waterfall base with falling snow, mist, shimmering ice and blinking lights. The new default."], ["winter", "WINTER LAND", "Glowing aurora, falling snow and ice crystals with bloom."], ["classic", "CLASSIC SUNSET", "The original mountains and sunset lobby."], ["neon", "NEON ARENA", "Synthwave grid and twin portals, from the Solo Leveling arena."]]
@@ -311,7 +345,7 @@ static func wardrobe(app: Node, back: Callable, category := 0) -> void:
 	model.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	model.accent = accent
 	model.hero = profile.hero
-	model.look = profile.look
+	model.look = app.my_look()
 	model.k = 3.6
 	model.weapon = -1
 	preview.add_child(model)
@@ -330,6 +364,8 @@ static func wardrobe(app: Node, back: Callable, category := 0) -> void:
 	body.add_child(grid)
 	var names: Array = Wardrobe.NAMES[key]
 	for i in range(names.size()):
+		if Wardrobe.BUNDLE_ONLY.get(key, -1) == i:
+			continue # bundle pieces are worn from the VAULT, not picked here
 		var chosen: bool = profile.look[key] == i
 		var card: Button = app._button(grid, "", func():
 			profile.look = profile.look.duplicate()
