@@ -24,5 +24,12 @@ func _initialize() -> void:
 	check(m != null and m.get_string(1) == str(ProjectSettings.get_setting("application/config/version")), "main.gd VERSION matches project version")
 	var pre := FileAccess.get_file_as_string("res://export_presets.cfg")
 	check(pre.contains('version/name="%s"' % ProjectSettings.get_setting("application/config/version")), "export preset version matches")
+	var d = U.Dl.new()
+	d.start("https://bad.invalid/x.apk", "user://t.apk", 10)
+	var n := 0
+	while d.poll() and n < 400:
+		OS.delay_msec(10)
+		n += 1
+	check(d.error != "" and not d.done, "downloader reports an error instead of hanging")
 	print("failures: ", failures)
 	quit(failures)

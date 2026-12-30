@@ -125,50 +125,46 @@ static func popup(app: Node, info: Dictionary) -> void:
 		status.text = "Download complete. Installing..."
 		_install(app, info, status, btn_row, veil)
 	timer.timeout.connect(func():
-		var r: HTTPRequest = state.req
-		if r == null:
+		var d = state.req
+		if d == null:
 			return
-		var done := r.get_downloaded_bytes()
-		var total := int(info.size) if int(info.size) > 0 else r.get_body_size()
+		for i in range(3):
+			d.poll()
+		if d.error != "":
+			timer.stop()
+			d.cancel()
+			status.text = "Download failed: %s Tap UPDATE NOW to retry." % d.error
+			DirAccess.remove_absolute(apk_path())
+			fn.bb.call(false)
+			return
+		if d.done:
+			finish.call()
+			return
+		var total: int = int(info.size) if int(info.size) > 0 else d.total
 		if total > 0:
-			bar.value = 100.0 * float(done) / float(total)
+			bar.value = 100.0 * float(d.bytes) / float(total)
 		var secs := maxf(0.1, Time.get_ticks_msec() / 1000.0 - float(state.t0))
-		status.text = "Downloading update...  %.1f / %.1f MB   %.1f MB/s   %d%%" % [done / 1048576.0, total / 1048576.0, done / 1048576.0 / secs, int(bar.value)]
+		status.text = "Downloading update...  %.1f / %.1f MB   %.1f MB/s   %d%%" % [d.bytes / 1048576.0, total / 1048576.0, d.bytes / 1048576.0 / secs, int(bar.value)]
 	)
 	var start_download := func():
 		bar.visible = true
 		bar.value = 0.0
 		status.text = "Starting download..."
 		fn.bb.call(true)
-		var r := HTTPRequest.new()
-		r.download_file = apk_path()
-		r.use_threads = true
-		r.timeout = 0.0
-		veil.add_child(r)
-		state.req = r
+		var d := Dl.new()
+		state.req = d
 		state.t0 = Time.get_ticks_msec() / 1000.0
-		r.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray):
-			if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-				timer.stop()
-				status.text = "Download failed (check your internet). Tap UPDATE NOW to retry."
-				DirAccess.remove_absolute(apk_path())
-				fn.bb.call(false)
-				return
-			finish.call()
-		)
+		d.start(str(info.url), apk_path(), int(info.size))
+		timer.wait_time = 0.05
 		timer.start()
-		if r.request(info.url, PackedStringArray(["User-Agent: MineMilitia"])) != OK:
-			status.text = "Could not start the download."
-			fn.bb.call(false)
 	fn.bb = func(downloading: bool):
 		for c in btn_row.get_children():
 			c.queue_free()
 		if downloading:
 			app._button(btn_row, "CANCEL", func():
-				var r: HTTPRequest = state.req
+				var r = state.req
 				if r != null:
-					r.cancel_request()
-					r.queue_free()
+					r.cancel()
 				state.req = null
 				timer.stop()
 				DirAccess.remove_absolute(apk_path())
@@ -198,3 +194,123 @@ static func _install(app: Node, info: Dictionary, status: Label, holder: Node, v
 		c.queue_free()
 	app._button(holder, "INSTALL", func(): _install(app, info, status, holder, veil), 64, GOLD)
 	app._button(holder, "LATER", func(): veil.queue_free(), 48, Color("#3a5172"))
+
+
+## A plain HTTPClient downloader polled from the main thread. It follows redirects (GitHub sends the APK
+## from a CDN), writes straight to a file, and reports a readable error instead of hanging at 0%.
+class Dl extends RefCounted:
+	var url := ""
+	var path := ""
+	var bytes := 0
+	var total := 0
+	var done := false
+	var error := ""
+	var _client := HTTPClient.new()
+	var _file: FileAccess
+	var _requested := false
+	var _reading := false
+	var _redirects := 0
+	var _last_move := 0
+	var _started := 0
+
+	func start(u: String, p: String, expected: int) -> void:
+		path = p
+		total = expected
+		_file = FileAccess.open(p, FileAccess.WRITE)
+		if _file == null:
+			error = "Cannot write the update file (storage full?)."
+			return
+		_started = Time.get_ticks_msec()
+		_last_move = _started
+		_open(u)
+
+	func _open(u: String) -> void:
+		url = u
+		_client.close()
+		_requested = false
+		_reading = false
+		var tls := u.begins_with("https://")
+		var rest := u.substr(8 if tls else 7)
+		var slash := rest.find("/")
+		var host := rest.substr(0, slash) if slash >= 0 else rest
+		_path_part = rest.substr(slash) if slash >= 0 else "/"
+		var err := _client.connect_to_host(("https://" if tls else "http://") + host, 443 if tls else 80)
+		if err != OK:
+			error = "Could not connect (error %d)." % err
+
+	var _path_part := "/"
+
+	## Call often. Returns true while still working.
+	func poll() -> bool:
+		if done or error != "":
+			return false
+		_client.poll()
+		var st := _client.get_status()
+		match st:
+			HTTPClient.STATUS_CONNECTED:
+				if _reading:
+					_finish()
+					return false
+				if not _requested:
+					_requested = true
+					var err := _client.request(HTTPClient.METHOD_GET, _path_part, PackedStringArray(["User-Agent: MineMilitia", "Accept: */*", "Accept-Encoding: identity"]))
+					if err != OK:
+						error = "Request failed (error %d)." % err
+			HTTPClient.STATUS_BODY:
+				if not _reading:
+					_reading = true
+					var code := _client.get_response_code()
+					if code >= 300 and code < 400:
+						var loc := ""
+						var h := _client.get_response_headers_as_dictionary()
+						for k in h:
+							if str(k).to_lower() == "location":
+								loc = str(h[k])
+						_redirects += 1
+						if loc == "" or _redirects > 6:
+							error = "Download link redirected too many times."
+							return false
+						# drain, then follow
+						_open(loc)
+						return true
+					if code != 200:
+						error = "The download server answered %d." % code
+						return false
+					var cl := _client.get_response_body_length()
+					if cl > 0:
+						total = cl
+				for i in range(40):
+					if _client.get_status() != HTTPClient.STATUS_BODY:
+						break
+					var chunk := _client.read_response_body_chunk()
+					if chunk.size() == 0:
+						break
+					_file.store_buffer(chunk)
+					bytes += chunk.size()
+					_last_move = Time.get_ticks_msec()
+			HTTPClient.STATUS_CANT_RESOLVE, HTTPClient.STATUS_CANT_CONNECT, HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
+				error = "Could not reach the download server (%s)." % _name(st)
+			HTTPClient.STATUS_DISCONNECTED:
+				if _reading and (total <= 0 or bytes >= total):
+					_finish()
+					return false
+				if _reading:
+					error = "The connection dropped at %d%%." % int(100.0 * bytes / maxf(1.0, total))
+		if error == "" and Time.get_ticks_msec() - _last_move > 30000:
+			error = "No data for 30 seconds (%s)." % _name(st)
+		return error == ""
+
+	func _finish() -> void:
+		if _file != null:
+			_file.close()
+			_file = null
+		done = true
+
+	func cancel() -> void:
+		_client.close()
+		if _file != null:
+			_file.close()
+			_file = null
+
+	func _name(st: int) -> String:
+		return ["disconnected", "resolving", "cannot resolve", "connecting", "cannot connect", "connected", "requesting", "downloading", "connection error", "TLS error"][clampi(st, 0, 9)]
