@@ -48,17 +48,21 @@ static func head(tint: Color, band: Color, look: Dictionary) -> Texture2D:
 	var body := _paint('<g transform="translate(6 10)">' + Wardrobe.head_svg(look) + "</g>", tint, band)
 	return svg(key, 56, 56, body.replace("{h}", "#" + Wardrobe.HAIR_COLORS[look.hair_color].to_html(false)).replace("{s}", "#" + Wardrobe.SKINS[look.skin].to_html(false)))
 
+## The Arctic Blue beanie and ninja mask, drawn over any cat head (56 x 56).
+static func _cat_bundle() -> String:
+	return '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M14 17 Q15 3 28 3 Q41 3 42 17Z" fill="#1e5fd6"/><path d="M12 15 Q28 8 44 15 L44 20 Q28 13 12 20Z" fill="#2a86ff"/><rect x="19" y="7" width="9" height="3.4" rx="1.2" transform="rotate(-12 23 9)" fill="#e6edf4" stroke-width="1.2"/><path d="M11 33 Q28 36 45 33 Q44 45 28 46 Q12 45 11 33Z" fill="#16181e"/><path d="M11 33 L2 37 M11 37 L3 45" fill="none" stroke-width="3"/></g><path d="M13 20 Q28 14 43 20" stroke="#4be3ff" stroke-width="1.6" fill="none"/><path d="M12.5 34.5 Q28 38 43.5 34.5" stroke="#37d6ff" stroke-width="1.3" fill="none"/>'
+
 ## Ava's head: an orange tabby with a pale ninja headband and a calm, half-lidded stare.
-static func cat_head() -> Texture2D:
-	return svg("cathead", 56, 56, '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M10 19 L11 2 L25 10Z" fill="#f08a24"/><path d="M13 15 L13.5 6.5 L21 11Z" fill="#f7b6a0" stroke="none"/><path d="M46 19 L45 2 L31 10Z" fill="#f08a24"/><path d="M43 15 L42.5 6.5 L35 11Z" fill="#f7b6a0" stroke="none"/><ellipse cx="28" cy="25" rx="19" ry="15" fill="#f08a24"/><ellipse cx="28" cy="32" rx="9" ry="6" fill="#fff1dc" stroke="none"/><path d="M23 10 L24 15 M28 9 L28 14.5 M33 10 L32 15" stroke="#c0601a" stroke-width="2" fill="none"/><path d="M9 18 L47 18 L47 24 L9 24Z" fill="#f4f0e6"/><path d="M9 19.5 L1 25 L4 28 L10 23" fill="#f4f0e6"/><ellipse cx="20" cy="28" rx="4.2" ry="3.2" fill="#ffd54a" stroke-width="1.4"/><ellipse cx="36" cy="28" rx="4.2" ry="3.2" fill="#ffd54a" stroke-width="1.4"/><rect x="19.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><rect x="35.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><path d="M14.5 25.8 L25 26.4 M31 26.4 L41.5 25.8" stroke-width="2.2" fill="none"/><path d="M26 32 L30 32 L28 34.2Z" fill="#ef8e8e" stroke-width="1.2"/><path d="M28 34.2 L28 36 M28 36 Q24.5 39 21.5 36 M28 36 Q31.5 39 34.5 36" fill="none" stroke-width="1.5"/></g><g stroke="#fff4dc" stroke-width="1.3" fill="none"><path d="M13 32 L1 30 M13 34 L2 36 M43 32 L55 30 M43 34 L54 36"/></g>')
+static func cat_head(bundle := false) -> Texture2D:
+	return svg("cathead" + ("_b" if bundle else ""), 56, 56, '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M10 19 L11 2 L25 10Z" fill="#f08a24"/><path d="M13 15 L13.5 6.5 L21 11Z" fill="#f7b6a0" stroke="none"/><path d="M46 19 L45 2 L31 10Z" fill="#f08a24"/><path d="M43 15 L42.5 6.5 L35 11Z" fill="#f7b6a0" stroke="none"/><ellipse cx="28" cy="25" rx="19" ry="15" fill="#f08a24"/><ellipse cx="28" cy="32" rx="9" ry="6" fill="#fff1dc" stroke="none"/><path d="M23 10 L24 15 M28 9 L28 14.5 M33 10 L32 15" stroke="#c0601a" stroke-width="2" fill="none"/><path d="M9 18 L47 18 L47 24 L9 24Z" fill="#f4f0e6"/><path d="M9 19.5 L1 25 L4 28 L10 23" fill="#f4f0e6"/><ellipse cx="20" cy="28" rx="4.2" ry="3.2" fill="#ffd54a" stroke-width="1.4"/><ellipse cx="36" cy="28" rx="4.2" ry="3.2" fill="#ffd54a" stroke-width="1.4"/><rect x="19.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><rect x="35.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><path d="M14.5 25.8 L25 26.4 M31 26.4 L41.5 25.8" stroke-width="2.2" fill="none"/><path d="M26 32 L30 32 L28 34.2Z" fill="#ef8e8e" stroke-width="1.2"/><path d="M28 34.2 L28 36 M28 36 Q24.5 39 21.5 36 M28 36 Q31.5 39 34.5 36" fill="none" stroke-width="1.5"/></g><g stroke="#fff4dc" stroke-width="1.3" fill="none"><path d="M13 32 L1 30 M13 34 L2 36 M43 32 L55 30 M43 34 L54 36"/></g>' + (_cat_bundle() if bundle else ""))
 
 ## Gaba's head: a grey cat with an ice-blue band and pale blue eyes.
-static func gaba_head() -> Texture2D:
-	return svg("gabahead", 56, 56, '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M10 19 L11 2 L25 10Z" fill="#8f98a3"/><path d="M13 15 L13.5 6.5 L21 11Z" fill="#d9a5b3" stroke="none"/><path d="M46 19 L45 2 L31 10Z" fill="#8f98a3"/><path d="M43 15 L42.5 6.5 L35 11Z" fill="#d9a5b3" stroke="none"/><ellipse cx="28" cy="25" rx="19" ry="15" fill="#8f98a3"/><ellipse cx="28" cy="32" rx="9" ry="6" fill="#dfe5ea" stroke="none"/><path d="M23 10 L24 15 M28 9 L28 14.5 M33 10 L32 15" stroke="#586270" stroke-width="2" fill="none"/><path d="M9 18 L47 18 L47 24 L9 24Z" fill="#9fd8ff"/><path d="M9 19.5 L1 25 L4 28 L10 23" fill="#9fd8ff"/><ellipse cx="20" cy="28" rx="4.2" ry="3.2" fill="#6fd0ff" stroke-width="1.4"/><ellipse cx="36" cy="28" rx="4.2" ry="3.2" fill="#6fd0ff" stroke-width="1.4"/><rect x="19.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><rect x="35.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><path d="M14.5 25.8 L25 26.4 M31 26.4 L41.5 25.8" stroke-width="2.2" fill="none"/><path d="M26 32 L30 32 L28 34.2Z" fill="#ef8e8e" stroke-width="1.2"/><path d="M28 34.2 L28 36 M28 36 Q24.5 39 21.5 36 M28 36 Q31.5 39 34.5 36" fill="none" stroke-width="1.5"/></g><g stroke="#e8eef2" stroke-width="1.3" fill="none"><path d="M13 32 L1 30 M13 34 L2 36 M43 32 L55 30 M43 34 L54 36"/></g>')
+static func gaba_head(bundle := false) -> Texture2D:
+	return svg("gabahead" + ("_b" if bundle else ""), 56, 56, '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M10 19 L11 2 L25 10Z" fill="#8f98a3"/><path d="M13 15 L13.5 6.5 L21 11Z" fill="#d9a5b3" stroke="none"/><path d="M46 19 L45 2 L31 10Z" fill="#8f98a3"/><path d="M43 15 L42.5 6.5 L35 11Z" fill="#d9a5b3" stroke="none"/><ellipse cx="28" cy="25" rx="19" ry="15" fill="#8f98a3"/><ellipse cx="28" cy="32" rx="9" ry="6" fill="#dfe5ea" stroke="none"/><path d="M23 10 L24 15 M28 9 L28 14.5 M33 10 L32 15" stroke="#586270" stroke-width="2" fill="none"/><path d="M9 18 L47 18 L47 24 L9 24Z" fill="#9fd8ff"/><path d="M9 19.5 L1 25 L4 28 L10 23" fill="#9fd8ff"/><ellipse cx="20" cy="28" rx="4.2" ry="3.2" fill="#6fd0ff" stroke-width="1.4"/><ellipse cx="36" cy="28" rx="4.2" ry="3.2" fill="#6fd0ff" stroke-width="1.4"/><rect x="19.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><rect x="35.3" y="25.4" width="1.5" height="5.2" fill="#1a1d24" stroke="none"/><path d="M14.5 25.8 L25 26.4 M31 26.4 L41.5 25.8" stroke-width="2.2" fill="none"/><path d="M26 32 L30 32 L28 34.2Z" fill="#ef8e8e" stroke-width="1.2"/><path d="M28 34.2 L28 36 M28 36 Q24.5 39 21.5 36 M28 36 Q31.5 39 34.5 36" fill="none" stroke-width="1.5"/></g><g stroke="#e8eef2" stroke-width="1.3" fill="none"><path d="M13 32 L1 30 M13 34 L2 36 M43 32 L55 30 M43 34 L54 36"/></g>' + (_cat_bundle() if bundle else ""))
 
 ## Rish's head: a white kitten with big ears tipped orange, a small orange patch and pale green eyes.
-static func rish_head() -> Texture2D:
-	return svg("rishhead", 56, 56, '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M8 21 L9 0 L26 10Z" fill="#fbf6ee"/><path d="M9.4 3.5 L10.4 11.5 L17 7.8Z" fill="#f2a45a" stroke="none"/><path d="M12.5 16 L12.8 7.5 L20.5 11.5Z" fill="#f7b6a0" stroke="none"/><path d="M48 21 L47 0 L30 10Z" fill="#fbf6ee"/><path d="M46.6 3.5 L45.6 11.5 L39 7.8Z" fill="#f2a45a" stroke="none"/><path d="M43.5 16 L43.2 7.5 L35.5 11.5Z" fill="#f7b6a0" stroke="none"/><ellipse cx="28" cy="26" rx="20" ry="15" fill="#fbf6ee"/><path d="M20 13 Q28 8 36 13 Q32 18 28 16 Q24 18 20 13Z" fill="#f2a45a" stroke="none"/><path d="M24.5 11.5 L25.5 15.5 M28 10.5 L28 15 M31.5 11.5 L30.5 15.5" stroke="#d9823a" stroke-width="1.6" fill="none"/><ellipse cx="28" cy="33" rx="9" ry="6" fill="#fffaf2" stroke="none"/><ellipse cx="20" cy="28" rx="4.4" ry="3.4" fill="#b9e6b2" stroke-width="1.4"/><ellipse cx="36" cy="28" rx="4.4" ry="3.4" fill="#b9e6b2" stroke-width="1.4"/><rect x="19.4" y="25.4" width="1.5" height="5.4" fill="#1a1d24" stroke="none"/><rect x="35.4" y="25.4" width="1.5" height="5.4" fill="#1a1d24" stroke="none"/><path d="M14.5 25.6 L25 26.4 M31 26.4 L41.5 25.6" stroke-width="2.2" fill="none"/><path d="M26 32 L30 32 L28 34.3Z" fill="#f08a9a" stroke-width="1.2"/><path d="M28 34.3 L28 36 M28 36 Q24.5 39 21.5 36 M28 36 Q31.5 39 34.5 36" fill="none" stroke-width="1.5"/></g><g stroke="#e9e2d4" stroke-width="1.3" fill="none"><path d="M13 32 L1 30 M13 34 L2 36 M43 32 L55 30 M43 34 L54 36"/></g>')
+static func rish_head(bundle := false) -> Texture2D:
+	return svg("rishhead" + ("_b" if bundle else ""), 56, 56, '<g stroke="#1a1d24" stroke-width="2" stroke-linejoin="round"><path d="M8 21 L9 0 L26 10Z" fill="#fbf6ee"/><path d="M9.4 3.5 L10.4 11.5 L17 7.8Z" fill="#f2a45a" stroke="none"/><path d="M12.5 16 L12.8 7.5 L20.5 11.5Z" fill="#f7b6a0" stroke="none"/><path d="M48 21 L47 0 L30 10Z" fill="#fbf6ee"/><path d="M46.6 3.5 L45.6 11.5 L39 7.8Z" fill="#f2a45a" stroke="none"/><path d="M43.5 16 L43.2 7.5 L35.5 11.5Z" fill="#f7b6a0" stroke="none"/><ellipse cx="28" cy="26" rx="20" ry="15" fill="#fbf6ee"/><path d="M20 13 Q28 8 36 13 Q32 18 28 16 Q24 18 20 13Z" fill="#f2a45a" stroke="none"/><path d="M24.5 11.5 L25.5 15.5 M28 10.5 L28 15 M31.5 11.5 L30.5 15.5" stroke="#d9823a" stroke-width="1.6" fill="none"/><ellipse cx="28" cy="33" rx="9" ry="6" fill="#fffaf2" stroke="none"/><ellipse cx="20" cy="28" rx="4.4" ry="3.4" fill="#b9e6b2" stroke-width="1.4"/><ellipse cx="36" cy="28" rx="4.4" ry="3.4" fill="#b9e6b2" stroke-width="1.4"/><rect x="19.4" y="25.4" width="1.5" height="5.4" fill="#1a1d24" stroke="none"/><rect x="35.4" y="25.4" width="1.5" height="5.4" fill="#1a1d24" stroke="none"/><path d="M14.5 25.6 L25 26.4 M31 26.4 L41.5 25.6" stroke-width="2.2" fill="none"/><path d="M26 32 L30 32 L28 34.3Z" fill="#f08a9a" stroke-width="1.2"/><path d="M28 34.3 L28 36 M28 36 Q24.5 39 21.5 36 M28 36 Q31.5 39 34.5 36" fill="none" stroke-width="1.5"/></g><g stroke="#e9e2d4" stroke-width="1.3" fill="none"><path d="M13 32 L1 30 M13 34 L2 36 M43 32 L55 30 M43 34 L54 36"/></g>' + (_cat_bundle() if bundle else ""))
 
 ## The look dictionary a cat hero is drawn with (Ava orange, Rish white); other heroes keep their own look.
 static func cat_look(look: Dictionary, hero: int) -> Dictionary:
@@ -151,27 +155,56 @@ const WINTER_AK := '<defs><linearGradient id="i" x1="0" y1="0" x2="0" y2="1"><st
 const INFERNO_MP5 := '<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset="0.5" stop-color="#ffb81f"/><stop offset="1" stop-color="#d9480f"/></linearGradient><linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b4a3a"/><stop offset="1" stop-color="#16110d"/></linearGradient></defs><g stroke="#140c06" stroke-width="1.8" stroke-linejoin="round"><path d="M0 8 L9 8 L9 15 L2 16Z" fill="url(#k)"/><path d="M12 15 L18 15 L17 23 L11 22Z" fill="url(#f)"/><path d="M24 15 L30 15 L32 25 L26 26Z" fill="url(#k)"/><rect x="8" y="6" width="26" height="9" rx="2" fill="url(#k)"/><rect x="33" y="7" width="15" height="7.5" rx="2" fill="url(#f)"/><rect x="47" y="9" width="9" height="3.4" fill="#2a1a0c"/><circle cx="55" cy="10.7" r="2" fill="#ffcf40"/></g><path d="M11 9 L17 11 L21 8 L27 12 L31 9" stroke="#ffd23f" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M36 9.5 L46 9.5 M36 12 L46 12" stroke="#fff6c8" stroke-width="0.8"/>'
 const SKIN_ART := {0: WINTER_PISTOL, 14: WINTER_AK, 12: INFERNO_MP5}
 
+## One curved flame tongue rising from `at`: w = half width at the root, h = height, bend = sideways lean at the tip.
+## Teardrop width profile: round at the root, a thin licking tip.
+static func _flame_w(t: float) -> float:
+	return pow(sin(PI * pow(t, 0.55)), 0.85) * (1.0 - 0.25 * t)
+
+static func tongue(c: CanvasItem, at: Vector2, w: float, h: float, bend: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	var n := 9
+	for i in range(n + 1):
+		var t := float(i) / n
+		pts.append(at + Vector2(-w * _flame_w(t) + bend * t * t * (1.0 + 0.5 * sin(t * 5.0)), -h * t))
+	for i in range(n - 1, 0, -1):
+		var t := float(i) / n
+		pts.append(at + Vector2(w * _flame_w(t) + bend * t * t * (1.0 + 0.5 * sin(t * 5.0)), -h * t))
+	c.draw_colored_polygon(pts, col)
+
+## A hot blue flame hugging a soldier (local space, feet at y = 28, head top at y = -30).
+static func blue_flame(c: CanvasItem, clock: float) -> void:
+	var cols := [Color(0.05, 0.25, 0.95, 0.55), Color(0.2, 0.62, 1.0, 0.7), Color(0.65, 0.95, 1.0, 0.85), Color(0.95, 1.0, 1.0, 0.9)]
+	var spots := [Vector2(-19, 24), Vector2(-10, 27), Vector2(0, 28), Vector2(10, 27), Vector2(19, 24), Vector2(-20, 8), Vector2(20, 8), Vector2(-18, -8), Vector2(18, -8), Vector2(-10, -24), Vector2(0, -28), Vector2(10, -24)]
+	for i in range(spots.size()):
+		var sp: Vector2 = spots[i]
+		var fl := 0.5 + 0.5 * sin(clock * (8.0 + (i % 4) * 2.1) + i * 1.7)
+		var fl2 := sin(clock * (4.5 + (i % 3) * 1.6) + i * 0.9)
+		var tall := (30.0 if sp.y > 20.0 else 22.0) * (0.7 + 0.6 * fl)
+		var side := signf(sp.x) * (3.0 + 3.0 * fl) + fl2 * 3.0
+		for layer in range(4):
+			tongue(c, sp, 7.5 - layer * 1.6, tall * (1.0 - layer * 0.2), side * (1.0 - layer * 0.15), cols[layer])
+	for i in range(10): # blue embers drifting up
+		var life := fposmod(clock * (0.7 + (i % 4) * 0.25) + i * 0.31, 1.0)
+		var ex := -18.0 + float(i) * 4.0 + sin(clock * 2.5 + i * 2.0) * 5.0
+		c.draw_circle(Vector2(ex, 24.0 - life * 62.0), 1.5 * (1.0 - life) + 0.4, Color(0.6, 0.95, 1.0, 1.0 - life))
+
 ## Yellow flame licking along the gun, in the gun's own coordinates (the gun is the box x -14..46, y -13..13).
 ## Layered teardrops that flicker, a hot core, rising embers and a muzzle glow, like a real fire.
 static func mp5_flames(c: CanvasItem, clock: float, k := 1.0) -> void:
-	c.draw_texture_rect(puff(), Rect2(-20, -30, 92, 60), false, Color(1.0, 0.7, 0.1, 0.30 + 0.12 * sin(clock * 9.0)))
-	c.draw_texture_rect(puff(), Rect2(38, -16, 36, 32), false, Color(1.0, 0.85, 0.3, 0.45 + 0.15 * sin(clock * 13.0)))
-	for i in range(11):
-		var x := -6.0 + float(i) * 4.6
+	c.draw_texture_rect(puff(), Rect2(-24, -36, 100, 72), false, Color(1.0, 0.55, 0.08, 0.26 + 0.1 * sin(clock * 9.0)))
+	c.draw_texture_rect(puff(), Rect2(38, -18, 40, 36), false, Color(1.0, 0.85, 0.3, 0.45 + 0.15 * sin(clock * 13.0)))
+	var cols := [Color(0.9, 0.2, 0.02, 0.6), Color(1.0, 0.5, 0.06, 0.75), Color(1.0, 0.8, 0.2, 0.88), Color(1.0, 0.98, 0.75, 0.92)]
+	for i in range(9):
+		var x := -4.0 + float(i) * 6.0
 		var fl := 0.5 + 0.5 * sin(clock * (9.0 + (i % 4) * 2.3) + i * 1.9)
-		var fl2 := 0.5 + 0.5 * sin(clock * (6.0 + (i % 3) * 3.1) + i * 0.7)
-		var hgt := (7.0 + 9.0 * fl) * (1.2 if i % 3 == 0 else 1.0)
-		var sway := sin(clock * 5.0 + i) * 2.2 + fl2 * 1.5
-		var base := Vector2(x, -12.0)
-		for layer in range(3):
-			var wd := 3.4 - layer * 0.9
-			var hh := hgt * (1.0 - layer * 0.3)
-			var col: Color = [Color(1.0, 0.45, 0.05, 0.75), Color(1.0, 0.78, 0.15, 0.85), Color(1.0, 0.97, 0.7, 0.9)][layer]
-			c.draw_colored_polygon(PackedVector2Array([base + Vector2(-wd, 1), base + Vector2(-wd * 0.6, -hh * 0.5), base + Vector2(sway, -hh), base + Vector2(wd * 0.6, -hh * 0.5), base + Vector2(wd, 1)]), col)
-	for i in range(8): # embers
+		var fl2 := sin(clock * (5.0 + (i % 3) * 2.1) + i * 0.7)
+		var hgt := (11.0 + 14.0 * fl) * (1.25 if i % 3 == 0 else 1.0)
+		for layer in range(4):
+			tongue(c, Vector2(x, -7.0), (6.0 - layer * 1.3), hgt * (1.0 - layer * 0.2), (3.0 + 3.0 * fl) * fl2 * (1.0 - layer * 0.15), cols[layer])
+	for i in range(12): # embers
 		var life := fposmod(clock * (0.9 + (i % 3) * 0.3) + i * 0.37, 1.0)
-		var ex := -4.0 + float(i) * 6.0 + sin(clock * 3.0 + i * 2.0) * 4.0
-		c.draw_circle(Vector2(ex, -14.0 - life * 22.0), 1.2 * (1.0 - life) + 0.3, Color(1.0, 0.8, 0.25, 1.0 - life))
+		var ex := -6.0 + float(i) * 4.6 + sin(clock * 3.0 + i * 2.0) * 4.0
+		c.draw_circle(Vector2(ex, -14.0 - life * 30.0), 1.3 * (1.0 - life) + 0.3, Color(1.0, 0.8, 0.25, 1.0 - life))
 	# the muzzle breathes a little fire forward
 	var m := 0.5 + 0.5 * sin(clock * 15.0)
 	c.draw_colored_polygon(PackedVector2Array([Vector2(46, 2), Vector2(50 + 8.0 * m, -3), Vector2(60 + 6.0 * m, 0), Vector2(50 + 8.0 * m, 3), Vector2(46, 6)]), Color(1.0, 0.7, 0.1, 0.75))
@@ -301,13 +334,13 @@ static func _limb(c: CanvasItem, a: Vector2, knee: Vector2, b: Vector2, color: C
 static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band: Color, weapon: int, look: Dictionary, walk: float, jet: bool, clock: float, size := 1.0, lean := 0.0, airborne := false, recoil := 0.0, flash := Color.WHITE, punch := 0.0, punch_dir := Vector2.RIGHT, dual := false, hands := PackedVector2Array()) -> void:
 	var f := 1.0 if aim.x >= 0.0 else -1.0
 	var base := Transform2D(0.0, Vector2(size, size), 0.0, pos)
-	if int(look.get("bundle", 0)) == 1: # the Arctic Blue bundle: an icy glow behind the soldier
+	var bundled := int(look.get("bundle", 0)) == 1
+	if bundled: # the Arctic Blue bundle: a living blue flame wrapped round the soldier
 		var pulse := 0.5 + 0.5 * sin(clock * 3.0)
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
-		c.draw_texture_rect(puff(), Rect2(pos + Vector2(-44, -58) * size, Vector2(88, 100) * size), false, Color(0.35, 0.85, 1.0, 0.22 + 0.2 * pulse))
-		for i in range(4):
-			var a := clock * 1.6 + i * TAU / 4.0
-			c.draw_circle(pos + Vector2(cos(a) * 24.0, -10.0 + sin(a * 1.3) * 26.0) * size, 1.8 * size, Color(0.8, 0.97, 1.0, 0.5 + 0.4 * pulse))
+		c.draw_texture_rect(puff(), Rect2(pos + Vector2(-48, -62) * size, Vector2(96, 108) * size), false, Color(0.15, 0.5, 1.0, 0.2 + 0.14 * pulse))
+		c.draw_set_transform_matrix(base)
+		blue_flame(c, clock + pos.x * 0.013)
 	look = Wardrobe.worn(look)
 	var bob := absf(sin(walk)) * -2.0 if walk != 0.0 else sin(clock * 2.6 + pos.x * 0.02) * 0.9
 	var style := Wardrobe.pants_style(look.pants, tint)
@@ -353,7 +386,7 @@ static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band
 			c.draw_circle(knee.lerp(foot, 0.45), 1.8, Color("#a89a66") * flash)
 		_part(c, base, foot, 0.0, f, boot(look.shoes, look.skin), Vector2(7, 6), flash)
 	_part(c, base, Vector2(0, -1 + bob), lean, f, torso(tint, band, look.outfit, look.skin), Vector2(15, 14), flash)
-	_part(c, base, Vector2(f * 1.5 + lean * 10.0, -21 + bob), clampf(aim.y * 0.22, -0.25, 0.25) * f, f, (gaba_head() if look.get("gaba", false) else (rish_head() if look.get("rish", false) else cat_head())) if cat else head(tint, band, look), Vector2(28, 37), flash)
+	_part(c, base, Vector2(f * 1.5 + lean * 10.0, -21 + bob), clampf(aim.y * 0.22, -0.25, 0.25) * f, f, (gaba_head(bundled) if look.get("gaba", false) else (rish_head(bundled) if look.get("rish", false) else cat_head(bundled))) if cat else head(tint, band, look), Vector2(28, 37), flash)
 	# gun and arms follow the aim
 	var skinned := weapon >= SKIN_BASE
 	var variant := 0

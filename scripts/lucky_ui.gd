@@ -217,7 +217,59 @@ static func _spin_animation(app: Node, kind: String, result: Dictionary, done: C
 		veil.add_child(ok)
 		if result.top:
 			app.sfx.play("kill", 1.0)
+			var party := Celebrate.new()
+			party.accent = accent
+			party.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			party.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			veil.add_child(party)
+			veil.move_child(party, 0)
+			buzz(app)
 	)
+
+## A strong triple buzz for a rare prize (does nothing on a computer).
+static func buzz(app: Node) -> void:
+	Input.vibrate_handheld(350)
+	for step: Array in [[0.5, 120], [0.75, 120], [1.0, 500]]:
+		app.get_tree().create_timer(float(step[0])).timeout.connect(func(): Input.vibrate_handheld(int(step[1])))
+
+## CONGRATULATIONS: rays, a pulsing banner, confetti and stars raining down.
+class Celebrate extends Control:
+	var accent := Color("#ffd23f")
+	var _t := 0.0
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+	func _draw() -> void:
+		var c := Vector2(size.x * 0.5, size.y * 0.38)
+		var grow := minf(1.0, _t * 3.0)
+		for i in range(14): # spinning light rays
+			var a := _t * 0.5 + i * TAU / 14.0
+			var p := PackedVector2Array([c, c + Vector2(cos(a - 0.09), sin(a - 0.09)) * size.length(), c + Vector2(cos(a + 0.09), sin(a + 0.09)) * size.length()])
+			draw_colored_polygon(p, Color(accent, 0.07 * grow))
+		var pulse := 1.0 + 0.08 * sin(_t * 6.0)
+		var font := ThemeDB.fallback_font
+		var fs := int(54.0 * pulse * minf(1.0, 0.4 + _t * 3.0))
+		var txt := "CONGRATULATIONS!"
+		draw_string(font, Vector2(0, 62 + fs * 0.0) + Vector2(3, 3), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color(0, 0, 0, 0.7))
+		draw_string(font, Vector2(0, 62), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, accent.lightened(0.3 + 0.2 * sin(_t * 6.0)))
+		var cols := [Color("#ff4f6d"), Color("#ffd23f"), Color("#4be3ff"), Color("#7dff6a"), Color("#c77dff"), Color.WHITE]
+		for i in range(70):
+			var seed_x := fposmod(float(i) * 97.3, 1.0)
+			var spd := 120.0 + float(i % 7) * 35.0
+			var y := fposmod(_t * spd + float(i) * 53.0, size.y + 40.0) - 20.0
+			var x := seed_x * size.x + sin(_t * 2.0 + i) * 24.0
+			var ang := _t * (3.0 + i % 5) + i
+			var sz := 5.0 + float(i % 4) * 2.0
+			var col: Color = cols[i % cols.size()]
+			if i % 5 == 0:
+				var star := PackedVector2Array()
+				for k in range(10):
+					var rr := sz * (1.0 if k % 2 == 0 else 0.45)
+					star.append(Vector2(x, y) + Vector2(cos(ang + k * TAU / 10.0), sin(ang + k * TAU / 10.0)) * rr)
+				draw_colored_polygon(star, col)
+			else:
+				var d := Vector2(cos(ang), sin(ang)) * sz
+				draw_colored_polygon(PackedVector2Array([Vector2(x, y) + d, Vector2(x, y) + d.orthogonal() * 0.5, Vector2(x, y) - d, Vector2(x, y) - d.orthogonal() * 0.5]), col)
 
 ## The big picture on the left: the Neon Desert Eagle or the Arctic Blue soldier, glowing.
 class Showcase extends Control:

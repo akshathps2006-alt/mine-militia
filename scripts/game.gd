@@ -1822,7 +1822,7 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 	var look := _look(s)
 	var worn := Wardrobe.worn(s.look)
 	var shoe := Art.boot(worn.shoes, worn.skin)
-	var parts := [(Art.rish_head() if s.hero == Data.RISH else Art.cat_head()) if s.hero == Data.AVA or s.hero == Data.RISH else Art.head(look[0], look[1], Art.cat_look(worn, s.hero)), Art.torso(look[0], look[1], worn.outfit, worn.skin), Art.pack(), shoe, shoe, Art.gun_texture(s.weapon())]
+	var parts := [(Art.rish_head(s.look.get("bundle", 0) == 1) if s.hero == Data.RISH else Art.cat_head(s.look.get("bundle", 0) == 1)) if s.hero == Data.AVA or s.hero == Data.RISH else Art.head(look[0], look[1], Art.cat_look(worn, s.hero)), Art.torso(look[0], look[1], worn.outfit, worn.skin), Art.pack(), shoe, shoe, Art.gun_texture(s.weapon())]
 	for i in range(parts.size()):
 		_fx("part", s.pos + Vector2(0, -18 + i * 6), Vector2(randf_range(-190, 190), randf_range(-480, -200)), 1.4, Color.WHITE, randf_range(-11, 11))
 		fx[-1].tex = parts[i]

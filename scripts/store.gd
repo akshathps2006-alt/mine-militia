@@ -234,7 +234,13 @@ class Preview extends Control:
 				draw_circle(mid, minf(w, h) * 0.4, Color(0.7, 0.92, 1.0, 0.12 + 0.1 * sin(t * 2.6)))
 				var gw := minf(w * 0.85, 420.0)
 				var gh := gw * 26.0 / 60.0
-				draw_texture_rect(skin_texture, Rect2(mid.x - gw * 0.5, mid.y - gh * 0.5 + sin(t * 1.6) * 5.0, gw, gh), false)
+				var gtop := mid.y - gh * 0.5 + sin(t * 1.6) * 5.0
+				draw_texture_rect(skin_texture, Rect2(mid.x - gw * 0.5, gtop, gw, gh), false)
+				if index == 1: # the legendary MP5 burns
+					var fk := gw / 60.0
+					draw_set_transform_matrix(Transform2D(Vector2(fk, 0), Vector2(0, fk), Vector2(mid.x - gw * 0.5 + 14.0 * fk, gtop + 13.0 * fk)))
+					Art.mp5_flames(self, t)
+					draw_set_transform_matrix(Transform2D(Vector2(k, 0), Vector2(0, k), mid * (1.0 - k)))
 				for i in range(30):
 					draw_circle(Vector2(fposmod(float(i) * 61.0 + sin(t + i) * 12.0, maxf(w, 1.0)), fposmod(t * (22.0 + (i % 5) * 7.0) + i * 41.0, maxf(h, 1.0))), 1.4 + float(i % 3) * 0.6, Color(1, 1, 1, 0.85))
 			"chute":
@@ -551,7 +557,9 @@ static func _setup_preview(pv: Preview, it: Dictionary, app: Node) -> void:
 	match it.type:
 		"skin":
 			pv.kind = "skin"
-			pv.skin_texture = Art.skin_big(skin_by_id(it.id).weapon)
+			var sk := skin_by_id(it.id)
+			pv.skin_texture = Art.skin_big(int(sk.weapon), int(sk.get("v", 0)))
+			pv.index = 1 if int(sk.weapon) == Data.MP5 else 0
 		"chute":
 			pv.kind = "chute"
 			pv.index = it.index
