@@ -49,6 +49,7 @@ static func default_layout(area: Vector2) -> Dictionary:
 		"swap": [Vector2(w - 190, h - 330), 42.0],
 		"reload": [Vector2(w - 300, h - 300), 38.0],
 		"power": [Vector2(w - 60, h - 420), 44.0],
+		"icewall": [Vector2(w - 190, h - 440), 38.0],
 		"take": [Vector2(w * 0.5, h - 90), 48.0],
 		"jump": [Vector2(w * 0.5, h - 200), 62.0],
 		"move": [Vector2(170, h - 150), STICK_RADIUS],
@@ -86,6 +87,8 @@ func _buttons() -> Dictionary:
 	if use_touch:
 		for key in ["grenade", "type", "swap", "reload", "power"]:
 			list[key] = all[key]
+		if game.ice_button and s != null and s.alive:
+			list["icewall"] = all.icewall
 		if game.swappable_pickup() >= 0:
 			list["take"] = all.take
 	return list
@@ -138,6 +141,9 @@ func _input(event: InputEvent) -> void:
 			KEY_C: _action("scope")
 			KEY_B: _action("emote")
 			KEY_J: _action("jump")
+			KEY_I:
+				if game.ice_button:
+					_action("icewall")
 
 func _hit(p: Vector2) -> String:
 	var list := _buttons()
@@ -193,6 +199,7 @@ func _action(key: String) -> void:
 		"swap": game.swap_weapon(s)
 		"reload": game.start_reload(s)
 		"power": game.use_power(s)
+		"icewall": game.place_ice_wall(s)
 		"take": game.request_swap_pickup()
 		"jump": game.player_jump()
 		"punch": game.try_punch(s)
@@ -430,9 +437,9 @@ func _draw() -> void:
 	for key in list:
 		var c: Vector2 = list[key][0]
 		var r: float = list[key][1]
-		var enabled: bool = not (key == "grenade" and s.nade_count(s.nade) <= 0) and not (key == "power" and s.power_cd > 0.0) and not (key == "punch" and s.punch_cd > 0.0)
+		var enabled: bool = not (key == "grenade" and s.nade_count(s.nade) <= 0) and not (key == "power" and s.power_cd > 0.0) and not (key == "punch" and s.punch_cd > 0.0) and not (key == "icewall" and s.extras[3] <= 0)
 		var alpha := 1.0 if key == "pause" else button_alpha
-		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "power_label": game.power_label(s), "scope": game.scope, "take": _take_label(), "emote_label": game.emote_label()})
+		draw_button(self, key, c, r, alpha, enabled, {"nade": s.nade, "count": s.nade_count(s.nade), "hero": hero, "power_label": game.power_label(s), "scope": game.scope, "take": _take_label(), "ice_count": s.extras[3], "emote_label": game.emote_label()})
 	if use_touch:
 		var all := _all_controls()
 		draw_stick(self, all.move[0], _move, Color("#bfe4ff"), "MOVE / UP = JET", button_alpha)
@@ -466,11 +473,11 @@ static func draw_button(c: CanvasItem, key: String, at: Vector2, r: float, alpha
 		else:
 			c.draw_texture_rect(Art.fist_icon(), Rect2(at - Vector2(r, r) * 0.66, Vector2(r, r) * 1.32), false, rim)
 		return
-	var accent: Color = {"pause": Color("#cfd8e3"), "chat": Color("#8fd4ff"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d"), "jump": Color("#ffd23f"), "emote": Color("#ffb3f0")}[key]
+	var accent: Color = {"pause": Color("#cfd8e3"), "chat": Color("#8fd4ff"), "grenade": [Color("#8fc74a"), Color("#ff5648"), Color("#c58bff"), Color("#ffd34a"), Color("#f4f6fa"), Color("#b78cff"), Color("#7fd6ff")][nade], "type": Color("#e6e6f0"), "swap": Color("#ffc94a"), "reload": Color("#5ac8f0"), "power": hero.color, "take": Color("#ffe14d"), "jump": Color("#ffd23f"), "emote": Color("#ffb3f0"), "icewall": Color("#aee6ff")}[key]
 	c.draw_circle(at, r, Color(0.06, 0.09, 0.13, 0.55 * alpha))
 	c.draw_circle(at, r * 0.82, Color(accent, (0.28 if enabled else 0.08) * alpha))
 	c.draw_arc(at, r, 0.0, TAU, 40, Color(accent, (0.9 if enabled else 0.3) * alpha), 4.0, true)
-	var label: String = {"pause": "II", "chat": "CHAT", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": info.get("power_label", hero.ability), "take": info.get("take", "PICK UP"), "jump": "JUMP", "emote": info.get("emote_label", "EMOTE")}[key]
+	var label: String = {"pause": "II", "chat": "CHAT", "grenade": "%s %d" % [Data.NADE_SHORT[nade], info.get("count", 3)], "type": "TYPE", "swap": "SWAP", "reload": "LOAD", "power": info.get("power_label", hero.ability), "take": info.get("take", "PICK UP"), "jump": "JUMP", "emote": info.get("emote_label", "EMOTE"), "icewall": "ICE %d" % info.get("ice_count", 2)}[key]
 	_label_on(c, at + Vector2(-r, 6), label, 15 if label.length() <= 9 else (11 if label.length() <= 12 else 9), Color(1, 1, 1, (1.0 if enabled else 0.4) * alpha), r * 2.0)
 
 static func draw_stick(c: CanvasItem, origin: Vector2, value: Vector2, color: Color, hint: String, alpha := 1.0) -> void:

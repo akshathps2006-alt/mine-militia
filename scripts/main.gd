@@ -22,7 +22,7 @@ const Chat := preload("res://scripts/chat.gd")
 const Lucky := preload("res://scripts/lucky.gd")
 const LuckyUI := preload("res://scripts/lucky_ui.gd")
 
-const VERSION := "8.6"
+const VERSION := "8.7"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -150,7 +150,7 @@ class Portrait extends Control:
 			queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
-	"look": {}, "owned_bundles": [], "bundle_on": "", "daily_day": 0, "daily_last": "", "owned_jetfx": false, "jetfx_on": false, "gold_v": 0, "diamond_v": 0, "gold_pity": 0, "diamond_pity": 0, "br_played": 0, "br_wins": 0, "mission_base": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "kill_sound": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
+	"look": {}, "owned_bundles": [], "bundle_on": "", "ice_button": false, "daily_day": 0, "daily_last": "", "owned_jetfx": false, "jetfx_on": false, "gold_v": 0, "diamond_v": 0, "gold_pity": 0, "diamond_pity": 0, "br_played": 0, "br_wins": 0, "mission_base": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "kill_sound": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
 	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "lobby_bg": "frozen", "bg_ver": 0, "owned_laser": false, "laser_on": true, "bloom": true, "crate_month": "", "crates_bought": 0, "gaba_level": 0, "mail_read": [], "mail_claimed": [], "mail_cache": []}
 var game: Node2D
 var postfx: CanvasLayer
@@ -291,6 +291,7 @@ func apply_settings() -> void:
 	game.emote_id = profile.emote if profile.owned_emotes.has(profile.emote) else ""
 	game.laser = bool(profile.owned_laser) and bool(profile.laser_on)
 	game.kill_sound = bool(profile.kill_sound)
+	game.ice_button = bool(profile.ice_button)
 	game.chute_style = clampi(profile.chute, 0, Data.CHUTES.size() - 1)
 	var quality: int = clampi(profile.graphics, 0, 3)
 	get_viewport().msaa_2d = Viewport.MSAA_4X if quality == 3 else Viewport.MSAA_DISABLED

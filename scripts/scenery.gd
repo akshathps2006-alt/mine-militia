@@ -18,8 +18,10 @@ const THEMES := [
 	{"far": Color("#7ea3c9"), "mid": Color("#6a9fa8"), "near": Color("#4a8a64"), "rock": Color("#7a5a3c"), "top": Color("#59b536"), "cloud": Color(1, 1, 1, 0.9), "mote": Color(1.0, 0.97, 0.7, 0.55), "fall": 12.0},
 	{"far": Color("#86b4c8"), "mid": Color("#5f9a7e"), "near": Color("#3d7a52"), "rock": Color("#7a6a52"), "top": Color("#6fbf3f"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.6, 0.6), "fall": 18.0},
 	{"far": Color("#9fb3c8"), "mid": Color("#7c8ea6"), "near": Color("#5b6b82"), "rock": Color("#6a6e78"), "top": Color("#8f9399"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.8, 0.4), "fall": 10.0},
-	{"far": Color("#0a1440"), "mid": Color("#060c2a"), "near": Color("#030618"), "rock": Color("#0b1233"), "top": Color("#3fb6ff"), "cloud": Color(0.2, 0.45, 1.0, 0.12), "mote": Color(0.4, 0.75, 1.0, 0.8), "fall": -30.0}
+	{"far": Color("#0a1440"), "mid": Color("#060c2a"), "near": Color("#030618"), "rock": Color("#0b1233"), "top": Color("#3fb6ff"), "cloud": Color(0.2, 0.45, 1.0, 0.12), "mote": Color(0.4, 0.75, 1.0, 0.8), "fall": -30.0},
+	{"far": Color("#1d3f86"), "mid": Color("#15306a"), "near": Color("#0e2352"), "rock": Color("#6d89b3"), "top": Color("#f2f9ff"), "cloud": Color(0.55, 0.8, 1.0, 0.16), "mote": Color(1, 1, 1, 0.95), "fall": 46.0}
 ]
+const FROST_THEME := 10 # FROST CAMP, the downloaded frozen mine map
 const KEEP := 4 # SKYFALL KEEP, the bottomless fortress
 const VALE := 6 # EMERALD FALLS, the green valley with waterfalls
 const ISLE := 7 # SUNSPIRE ISLE, the battle royale island
@@ -140,6 +142,8 @@ func build(index: int, cam: Camera2D) -> void:
 		_build_bank()
 	if Data.MAPS[map_index].get("solo", false):
 		_build_solo()
+	if Data.MAPS[map_index].get("frost", false):
+		_build_frost()
 	_motes = _node(_draw_motes)
 	_mote_list.clear()
 	for i in range([0, 22, 46, 90][quality]):
@@ -181,6 +185,10 @@ func _process(delta: float) -> void:
 	_motes.queue_redraw()
 	if _bank_lights != null and is_instance_valid(_bank_lights):
 		_bank_lights.queue_redraw()
+	if _frost_front != null and is_instance_valid(_frost_front):
+		_frost_front.queue_redraw()
+		if Engine.get_process_frames() % 2 == 0:
+			_frost_back.queue_redraw()
 	if _solo_front != null and is_instance_valid(_solo_front):
 		_solo_front.queue_redraw()
 	if _solo_back != null and is_instance_valid(_solo_back):
@@ -204,7 +212,7 @@ func _draw_sky(n: Node2D) -> void:
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
 	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
-	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0"), Color("#fff1c8"), Color("#6fc6ff")][_theme()]
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0"), Color("#fff1c8"), Color("#6fc6ff"), Color("#bfe6ff")][_theme()]
 	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
 	n.draw_circle(sun, 46.0, glow.lightened(0.4))
 	if map_index == 0:
@@ -213,6 +221,8 @@ func _draw_sky(n: Node2D) -> void:
 		for i in range(70):
 			n.draw_circle(Vector2(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, 0)), rng.randf_range(0.7, 1.8), Color(1, 1, 1, rng.randf_range(0.25, 0.8)))
 		n.draw_circle(sun + Vector2(16, -10), 40.0, sky[0].lerp(sky[1], 0.2))
+	if Data.MAPS[map_index].get("frost", false):
+		_frost_sky(n, half)
 	if map_index == 3: # aurora ribbons
 		for band in range(3):
 			var color: Color = [Color("#5cffb0"), Color("#57d6ff"), Color("#b58cff")][band]
@@ -462,8 +472,12 @@ func _outline(r: Rect2, rng: RandomNumberGenerator) -> PackedVector2Array:
 
 func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> void:
 	var theme: Dictionary = THEMES[_theme()]
-	_props(n, r, solids, rng)
-	if r.end.y < world.y - 1.0 and not Data.MAPS[map_index].get("solo", false):
+	var frost: bool = Data.MAPS[map_index].get("frost", false)
+	if frost:
+		_frost_deco(n, r, rng)
+	else:
+		_props(n, r, solids, rng)
+	if r.end.y < world.y - 1.0 and not Data.MAPS[map_index].get("solo", false) and not frost:
 		_hanging(n, r, rng)
 	var pts := _outline(r, rng)
 	var uvs := PackedVector2Array()
@@ -476,6 +490,9 @@ func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator)
 		1, VALE: _soil(n, r, rng)
 		2: _bricks(n, r, rng)
 		3: _ice(n, r, rng)
+		_:
+			if Data.MAPS[map_index].get("frost", false):
+				_ice(n, r, rng)
 		KEEP: _slate(n, r, rng)
 	var closed := pts.duplicate()
 	closed.append(pts[0])
@@ -882,8 +899,10 @@ func _draw_solo_front(n: Node2D) -> void:
 		n.draw_circle(Vector2(sx, sy), 2.0 + (i % 3), Color(blue, 0.7))
 
 func _theme() -> int:
+	if Data.MAPS[map_index].get("frost", false):
+		return FROST_THEME
 	if Data.MAPS[map_index].get("solo", false):
-		return THEMES.size() - 1
+		return FROST_THEME - 1
 	return clampi(int(Data.MAPS[map_index].get("theme", map_index)), 0, THEMES.size() - 1)
 
 func _gtop(y: float, x: float) -> Color:
@@ -1691,3 +1710,206 @@ func _draw_sails(n: Node2D) -> void:
 		n.draw_polyline(PackedVector2Array([sail[0], sail[1], sail[2], sail[3], sail[0]]), INK, 2.5, true)
 		n.draw_line(u * 65.0 + side * 3.0, u * 65.0 + side * 30.0, Color("#b9ad8f"), 2.0)
 	n.draw_circle(Vector2.ZERO, 6.0, Color("#c79a3c"))
+
+# ---------------------------------------------------------------- FROST CAMP (downloaded map)
+var _frost_back: Node2D
+var _frost_front: Node2D
+const FROST_ORBS := [Vector3(250, 620, 26), Vector3(640, 430, 22), Vector3(930, 690, 30), Vector3(1170, 470, 20), Vector3(1500, 360, 34), Vector3(1830, 470, 20), Vector3(2070, 690, 30), Vector3(2360, 430, 22), Vector3(2750, 620, 26), Vector3(700, 1170, 24), Vector3(2300, 1170, 24), Vector3(1500, 1330, 38), Vector3(1180, 1410, 18), Vector3(1820, 1410, 18), Vector3(430, 1100, 16), Vector3(2570, 1100, 16)]
+
+func _build_frost() -> void:
+	_frost_back = Node2D.new()
+	_frost_back.draw.connect(_draw_frost_back.bind(_frost_back))
+	_blocks.add_child(_frost_back)
+	_blocks.move_child(_frost_back, 0)
+	_frost_front = Node2D.new()
+	_frost_front.draw.connect(_draw_frost_front.bind(_frost_front))
+	_blocks.add_child(_frost_front)
+
+## Night sky: stars and three swaying aurora ribbons.
+func _frost_sky(n: Node2D, half: Vector2) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	for i in range(110):
+		n.draw_circle(Vector2(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, half.y * 0.3)), rng.randf_range(0.6, 1.7), Color(0.9, 0.95, 1.0, rng.randf_range(0.3, 0.95) * (0.75 + 0.25 * sin(_clock * 2.0 + i))))
+	for band in range(3):
+		var color: Color = [Color("#4dffb4"), Color("#4fc8ff"), Color("#a67cff")][band]
+		for i in range(46):
+			var x := -half.x + i * half.x / 22.5
+			var y := -half.y * 0.66 + band * 44.0 + sin(i * 0.31 + band * 1.7 + _clock * 0.5) * 50.0
+			n.draw_texture_rect(Art.puff(), Rect2(x - 55, y - 50, 110, 190), false, Color(color, 0.10 + 0.03 * sin(_clock + i + band)))
+
+## Frost camp platforms: military crates and barrels on top, icicles underneath.
+func _frost_deco(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
+	if r.size.x >= 240.0 and r.size.y < 200.0 and r.position.y < 1450.0:
+		var cx := r.position.x + rng.randf_range(40.0, r.size.x - 120.0)
+		var kind := rng.randi() % 3
+		var top := r.position.y
+		if kind == 0:
+			_box(n, Rect2(cx, top - 34, 62, 34), Color("#59603a"))
+			n.draw_rect(Rect2(cx + 4, top - 30, 54, 5), Color("#e8b020"))
+			n.draw_line(Vector2(cx + 8, top - 18), Vector2(cx + 54, top - 18), Color("#3d4328"), 3.0)
+			n.draw_rect(Rect2(cx - 2, top - 38, 66, 6), Color(1, 1, 1, 0.8))
+		elif kind == 1:
+			_box(n, Rect2(cx, top - 40, 30, 40), Color("#a8302a"))
+			n.draw_rect(Rect2(cx + 2, top - 28, 26, 8), Color("#e8b020"))
+			n.draw_rect(Rect2(cx - 1, top - 43, 32, 5), Color(1, 1, 1, 0.8))
+		else:
+			_box(n, Rect2(cx, top - 28, 44, 28), Color("#4a5668"))
+			_box(n, Rect2(cx + 46, top - 28, 44, 28), Color("#59603a"))
+			n.draw_rect(Rect2(cx - 2, top - 32, 94, 6), Color(1, 1, 1, 0.8))
+	if r.end.y < world.y - 1.0:
+		var x := r.position.x + 8.0
+		while x < r.end.x - 12.0:
+			var len := rng.randf_range(10.0, 44.0)
+			var wd := rng.randf_range(5.0, 11.0)
+			var y := r.end.y - 6.0
+			n.draw_colored_polygon(PackedVector2Array([Vector2(x, y), Vector2(x + wd, y), Vector2(x + wd * 0.5, y + len)]), Color(0.72, 0.9, 1.0, 0.9))
+			n.draw_colored_polygon(PackedVector2Array([Vector2(x + wd * 0.2, y), Vector2(x + wd * 0.5, y), Vector2(x + wd * 0.4, y + len * 0.6)]), Color(1, 1, 1, 0.7))
+			x += rng.randf_range(14.0, 34.0)
+
+func _frost_tower(n: Node2D, x: float, banner: Color, label: String, door: Color) -> void:
+	var steel := Color("#26303f")
+	var dark := Color("#161c27")
+	_box(n, Rect2(x, 400, 270, 360), steel)
+	_box(n, Rect2(x - 14, 360, 298, 56), dark)
+	for k in range(4): # hazard stripes on the roof edge
+		n.draw_colored_polygon(PackedVector2Array([Vector2(x - 8 + k * 70, 396), Vector2(x + 24 + k * 70, 396), Vector2(x + 4 + k * 70, 412), Vector2(x - 28 + k * 70, 412)]), Color("#e8b020"))
+	for wx in [x + 36, x + 120, x + 196]: # glowing windows
+		_box(n, Rect2(wx, 450, 40, 36), Color("#ffc66a"), INK, 3.0)
+		n.draw_texture_rect(Art.puff(), Rect2(wx - 26, 424, 92, 90), false, Color(1.0, 0.75, 0.3, 0.2))
+	n.draw_line(Vector2(x + 135, 360), Vector2(x + 135, 290), INK, 6.0)
+	var blink := 0.5 + 0.5 * sin(_clock * 4.0 + x)
+	n.draw_circle(Vector2(x + 135, 286), 9.0, banner.lightened(0.2))
+	n.draw_texture_rect(Art.puff(), Rect2(x + 135 - 40, 246, 80, 80), false, Color(banner, 0.35 + 0.35 * blink))
+	# the hanging banner with a star
+	var sway := sin(_clock * 1.6 + x) * 5.0
+	n.draw_colored_polygon(PackedVector2Array([Vector2(x + 190, 420), Vector2(x + 250, 420), Vector2(x + 250 + sway, 560), Vector2(x + 220 + sway, 540), Vector2(x + 190 + sway, 560)]), banner)
+	n.draw_circle(Vector2(x + 220 + sway * 0.5, 475), 14.0, Color(1, 1, 1, 0.85))
+	# the base door
+	_box(n, Rect2(x + 30, 640, 120, 120), dark)
+	n.draw_rect(Rect2(x + 42, 652, 96, 108), Color(door, 0.55 + 0.2 * sin(_clock * 3.0 + x)))
+	n.draw_texture_rect(Art.puff(), Rect2(x - 40, 600, 240, 200), false, Color(door, 0.18))
+	n.draw_string(ThemeDB.fallback_font, Vector2(x + 26, 618), label, HORIZONTAL_ALIGNMENT_LEFT, 130, 40, Color(1, 1, 1, 0.85))
+
+func _frost_tunnel(n: Node2D, x0: float, dir: float) -> void:
+	# a mine tunnel: dark inside, timber frames, warm lamps, rails and a cart
+	var w := 900.0
+	var a := x0 if dir > 0.0 else x0 - w
+	n.draw_rect(Rect2(a, 1030, w, 220), Color("#09111f"))
+	for k in range(4):
+		var fx := a + 90.0 + k * 230.0
+		var wood := Color("#6b4a2a")
+		n.draw_rect(Rect2(fx, 1040, 14, 210), wood)
+		n.draw_rect(Rect2(fx + 130, 1040, 14, 210), wood)
+		n.draw_rect(Rect2(fx - 6, 1034, 156, 14), wood.lightened(0.1))
+		n.draw_line(Vector2(fx, 1100), Vector2(fx + 40, 1048), wood, 8.0)
+		n.draw_line(Vector2(fx + 144, 1100), Vector2(fx + 104, 1048), wood, 8.0)
+		var lamp := Vector2(fx + 72, 1066)
+		n.draw_circle(lamp, 6.0, Color("#ffd98a"))
+		n.draw_texture_rect(Art.puff(), Rect2(lamp - Vector2(80, 60), Vector2(160, 150)), false, Color(1.0, 0.7, 0.3, 0.30 + 0.08 * sin(_clock * 5.0 + fx)))
+	n.draw_line(Vector2(a, 1240), Vector2(a + w, 1240), Color("#4a5566"), 4.0)
+	for k in range(int(w / 40.0)):
+		n.draw_rect(Rect2(a + k * 40.0, 1244, 22, 6), Color("#5a3d22"))
+	var cx := a + (330.0 if dir > 0.0 else 380.0)
+	_box(n, Rect2(cx, 1196, 74, 38), Color("#59616f"))
+	n.draw_circle(Vector2(cx + 14, 1238), 8.0, INK)
+	n.draw_circle(Vector2(cx + 60, 1238), 8.0, INK)
+	n.draw_rect(Rect2(cx + 6, 1186, 62, 12), Color("#8892a2"))
+
+func _draw_frost_back(n: Node2D) -> void:
+	var ice := Color("#38b6ff")
+	# rock walls beside the fall
+	for side in [0, 1]:
+		var sx: float = 760.0 if side == 0 else 2240.0
+		var d: float = 1.0 if side == 0 else -1.0
+		n.draw_colored_polygon(PackedVector2Array([Vector2(sx - d * 120, 220), Vector2(sx + d * 270, 250), Vector2(sx + d * 270, 1000), Vector2(sx - d * 120, 1000), Vector2(sx - d * 60, 600)]), Color("#17284a"))
+		n.draw_colored_polygon(PackedVector2Array([Vector2(sx - d * 120, 220), Vector2(sx + d * 270, 250), Vector2(sx + d * 250, 290), Vector2(sx - d * 90, 270), Vector2(sx - d * 100, 262)]), Color("#e9f6ff"))
+	# the frozen waterfall
+	var fx0 := 1030.0
+	var fw := 940.0
+	n.draw_rect(Rect2(fx0, -300, fw, 1400), Color("#124f94"))
+	for i in range(14):
+		var x := fx0 + i * fw / 14.0
+		n.draw_rect(Rect2(x, -300, fw / 14.0, 1400), Color(ice, 0.18 + 0.10 * sin(i * 1.7 + _clock * 0.8)))
+	for i in range(70):
+		var sx := fx0 + 12.0 + fposmod(i * 61.0, fw - 24.0)
+		var sy := fposmod(_clock * (170.0 + (i % 5) * 45.0) + i * 83.0, 1500.0) - 350.0
+		var ln := 36.0 + (i % 4) * 22.0
+		n.draw_line(Vector2(sx, sy), Vector2(sx, sy + ln), Color(0.85, 0.96, 1.0, 0.28 + (i % 3) * 0.12), 3.0)
+	# the dam beam and its pillars
+	n.draw_rect(Rect2(880, 210, 1240, 46), Color("#262f3d"))
+	for k in range(31):
+		n.draw_colored_polygon(PackedVector2Array([Vector2(884 + k * 40, 256), Vector2(902 + k * 40, 210), Vector2(918 + k * 40, 210), Vector2(900 + k * 40, 256)]), Color("#d9a521") if k % 2 == 0 else Color("#1b222d"))
+	for px in [1010.0, 1330.0, 1650.0, 1940.0]:
+		_box(n, Rect2(px, 256, 52, 340), Color("#2c3646"))
+		n.draw_rect(Rect2(px + 6, 270, 8, 320), Color(1, 1, 1, 0.07))
+	# the control tower in the middle with its screens and the winged star
+	_box(n, Rect2(1330, 640, 340, 140), Color("#2b3545"))
+	_box(n, Rect2(1390, 580, 220, 70), Color("#344055"))
+	for k in range(3):
+		n.draw_rect(Rect2(1410 + k * 62, 598, 48, 34), Color(0.25, 0.85, 1.0, 0.7 + 0.2 * sin(_clock * 3.0 + k)))
+	n.draw_texture_rect(Art.puff(), Rect2(1330, 520, 340, 180), false, Color(0.2, 0.8, 1.0, 0.16))
+	n.draw_circle(Vector2(1500, 712), 26.0, Color(1, 1, 1, 0.16))
+	n.draw_colored_polygon(PackedVector2Array([Vector2(1500, 690), Vector2(1507, 706), Vector2(1524, 708), Vector2(1511, 719), Vector2(1515, 736), Vector2(1500, 727), Vector2(1485, 736), Vector2(1489, 719), Vector2(1476, 708), Vector2(1493, 706)]), Color(1, 1, 1, 0.8))
+	n.draw_line(Vector2(1440, 580), Vector2(1440, 500), INK, 5.0)
+	n.draw_line(Vector2(1560, 580), Vector2(1560, 520), INK, 5.0)
+	for bx in [1440.0, 1560.0]:
+		var b := 0.5 + 0.5 * sin(_clock * 5.0 + bx)
+		n.draw_circle(Vector2(bx, 500 if bx < 1500 else 520), 7.0, Color("#ff4b4b"))
+		n.draw_texture_rect(Art.puff(), Rect2(bx - 30, 466 if bx < 1500 else 486, 60, 60), false, Color(1, 0.2, 0.2, 0.2 + 0.5 * b))
+	# the two base towers (A red, B blue) and the tunnels
+	_frost_tower(n, 40.0, Color("#d43a3a"), "A1", Color("#ff3b3b"))
+	_frost_tower(n, 2690.0, Color("#2d6bff"), "B1", Color("#3b8bff"))
+	_frost_tunnel(n, 0.0, 1.0)
+	_frost_tunnel(n, 3000.0, -1.0)
+	# the cavern: glowing ice crystals and a pool of light
+	n.draw_texture_rect(Art.puff(), Rect2(1000, 1250, 1000, 340), false, Color(0.2, 0.7, 1.0, 0.20 + 0.06 * sin(_clock * 1.4)))
+	var crng := RandomNumberGenerator.new()
+	crng.seed = 4
+	for i in range(18):
+		var bx: float = 950.0 + i * 62.0 + crng.randf_range(-14, 14)
+		var h := crng.randf_range(50, 150)
+		var wv := crng.randf_range(14, 28)
+		var pts := PackedVector2Array([Vector2(bx - wv, 1500), Vector2(bx - wv * 0.3, 1500 - h), Vector2(bx + wv * 0.5, 1500 - h * 0.85), Vector2(bx + wv, 1500)])
+		n.draw_colored_polygon(pts, Color(0.35, 0.8, 1.0, 0.85))
+		n.draw_colored_polygon(PackedVector2Array([Vector2(bx - wv * 0.3, 1500 - h), Vector2(bx + wv * 0.5, 1500 - h * 0.85), Vector2(bx + wv * 0.1, 1500 - h * 0.4)]), Color(0.85, 0.97, 1.0, 0.8))
+		n.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3]]), INK, 2.0)
+	# pines on the cliffs
+	for tx in [470.0, 560.0, 2440.0, 2530.0, 700.0, 2300.0]:
+		for k in range(3):
+			var y := 330.0 + k * 38.0
+			var wd := 38.0 + k * 20.0
+			n.draw_colored_polygon(PackedVector2Array([Vector2(tx, y - 44), Vector2(tx - wd * 0.5, y + 18), Vector2(tx + wd * 0.5, y + 18)]), Color("#0f3a4c"))
+			n.draw_colored_polygon(PackedVector2Array([Vector2(tx, y - 44), Vector2(tx - wd * 0.2, y - 18), Vector2(tx + wd * 0.2, y - 18)]), Color(1, 1, 1, 0.75))
+
+func _draw_frost_front(n: Node2D) -> void:
+	var ice := Color("#7fdcff")
+	var solids: Array = Data.MAPS[map_index].solids
+	for r: Rect2 in solids:
+		var pulse := 0.4 + 0.15 * sin(_clock * 2.0 + r.position.x * 0.01)
+		n.draw_rect(Rect2(r.position.x + 2, r.position.y - 2, r.size.x - 4, 3), Color(ice, pulse))
+	# waterfall mist
+	for i in range(10):
+		var mx := 1000.0 + fposmod(i * 113.0 + _clock * 14.0, 1000.0)
+		n.draw_texture_rect(Art.puff(), Rect2(mx - 150, 1020 + (i % 3) * 30 - sin(_clock + i) * 10, 300, 120), false, Color(0.8, 0.95, 1.0, 0.09))
+	# the ice balls: floating glossy spheres with rings and orbiting sparks
+	for k in range(FROST_ORBS.size()):
+		var o: Vector3 = FROST_ORBS[k]
+		var c := Vector2(o.x, o.y + sin(_clock * 1.2 + k * 1.3) * 12.0)
+		var r := o.z
+		n.draw_texture_rect(Art.puff(), Rect2(c - Vector2(r, r) * 2.6, Vector2(r, r) * 5.2), false, Color(0.3, 0.8, 1.0, 0.20 + 0.06 * sin(_clock * 2.0 + k)))
+		n.draw_circle(c, r + 3.0, Color("#0a2a55"))
+		n.draw_circle(c, r, Color("#2f8fe0"))
+		n.draw_circle(c + Vector2(-r * 0.12, -r * 0.14), r * 0.82, Color("#6cc8ff"))
+		n.draw_circle(c + Vector2(-r * 0.2, -r * 0.26), r * 0.5, Color("#c6ecff"))
+		n.draw_arc(c, r * 0.72, 3.5, 5.4, 12, Color(1, 1, 1, 0.65), 3.0)
+		n.draw_circle(c + Vector2(-r * 0.38, -r * 0.42), r * 0.14, Color(1, 1, 1, 0.95))
+		n.draw_arc(c, r * 1.5, _clock * 0.8 + k, _clock * 0.8 + k + 2.2, 16, Color(0.8, 0.95, 1.0, 0.45), 2.0)
+		for j in range(3):
+			var a := _clock * 1.3 + j * TAU / 3.0 + k
+			n.draw_circle(c + Vector2(cos(a), sin(a) * 0.5) * r * 1.5, 2.0, Color(1, 1, 1, 0.85))
+	# snow dust drifting along the cavern and ice sparks
+	for i in range(34):
+		var sx := fposmod(i * 91.0 + sin(_clock * 0.7 + i) * 30.0, 3000.0)
+		var sy := 1560.0 - fposmod(_clock * (24.0 + (i % 5) * 9.0) + i * 131.0, 1500.0)
+		n.draw_circle(Vector2(sx, sy), 1.6 + (i % 3) * 0.7, Color(0.75, 0.93, 1.0, 0.55))

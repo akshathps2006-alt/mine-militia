@@ -73,6 +73,14 @@ static func screen(app: Node, back: Callable, kind := "gold") -> void:
 		_spin_animation(app, kind, r, func(): screen(app, back, kind))
 	, 66, accent)
 	spin.disabled = have < 1
+	var spin10: Button = app._button(side, "10x SPIN  -  10 %ss  (you have %d)" % [cfg.voucher, have] if have >= 10 else "10x SPIN  -  NEED 10 VOUCHERS (have %d)" % have, func():
+		var r10 := Lucky.spin10(app, kind)
+		if r10.has("error"):
+			screen(app, back, kind)
+			return
+		_ten_results(app, kind, r10, func(): screen(app, back, kind))
+	, 54, accent.darkened(0.15))
+	spin10.disabled = have < 10
 	var ready := Lucky.missions_ready(app)
 	app._button(side, "MISSIONS%s" % ("  (%d ready)" % ready if ready > 0 else ""), func(): missions(app, back, kind), 54, Color("#4cae6a") if ready > 0 else Color("#3a5172"))
 	var how: Label = app._label(side, "Gold vouchers: 1 per Battle Royale match, or finish missions.\nDiamond vouchers: win a Battle Royale." , 13, Color("#9fb4d6"))
@@ -118,6 +126,32 @@ static func missions(app: Node, back: Callable, kind: String) -> void:
 		claim.disabled = not ok
 
 ## The roulette: tiles slide past the marker and slow down on the prize that was already decided.
+static func _ten_results(app: Node, kind: String, r: Dictionary, done: Callable) -> void:
+	var accent := _accent(kind)
+	var veil := ColorRect.new()
+	veil.color = Color(0.02, 0.03, 0.06, 0.96)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	app.ui.add_child(veil)
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	box.custom_minimum_size = Vector2(620, 0)
+	box.offset_left = -310
+	box.offset_right = 310
+	box.offset_top = -270
+	box.offset_bottom = 270
+	veil.add_child(box)
+	var head: Label = app._label(box, "10x SPIN  -  %d TOP PRIZE%s!" % [r.tops, "" if r.tops == 1 else "S"] if r.tops > 0 else "10x SPIN RESULTS", 30, accent)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var body: Label = app._label(box, str(r.text), 17, Color("#e8f0ff"))
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	app._button(box, "AWESOME", func():
+		veil.queue_free()
+		done.call()
+	, 60, accent)
+	if r.tops > 0:
+		buzz(app)
+
 static func _spin_animation(app: Node, kind: String, result: Dictionary, done: Callable) -> void:
 	var accent := _accent(kind)
 	var cfg: Dictionary = Data.LUCKY[kind]

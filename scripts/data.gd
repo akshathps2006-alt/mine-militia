@@ -75,6 +75,7 @@ const SKINS := [
 	{"id": "neon_deagle", "weapon": 13, "v": 3, "name": "NEON DESERT EAGLE", "desc": "A fluorescent green Desert Eagle with a glow: +10% damage, +10% fire rate, -2% reload time", "rate": 1.1, "damage": 1.1, "reload": 0.98, "price": 0},
 	{"id": "crimson_frost", "weapon": 1, "v": 4, "name": "CRIMSON FROST ASSAULT", "desc": "A red and blue Assault rifle with a winged star: +10% damage. Daily login reward, day 5.", "rate": 1.0, "damage": 1.1, "reload": 1.0, "price": 0},
 	{"id": "wu_box", "weapon": -2, "name": "WU: CARDBOARD BOX", "desc": "Wu's power turns him into a cardboard box instead of a bush", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 5000},
+	{"id": "wu_iceball", "weapon": -2, "name": "WU: ICE BALL", "desc": "Wu's power turns him into a glowing ice ball instead of a bush", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 500},
 	{"id": "flame_wall", "weapon": -1, "name": "FLAMING ICE WALL", "desc": "Your ice wall burns with blue-white fire", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 10000},
 ]
 

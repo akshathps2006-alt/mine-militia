@@ -45,6 +45,7 @@ static func settings(app: Node, back: Callable) -> void:
 	)
 	var hud_row := app._row(root) as HBoxContainer
 	app._button(hud_row, "CUSTOM HUD", func(): hud_editor(app, settings.bind(app, back)), 60, GOLD)
+	_toggle(app, hud_row, "ICE WALL BUTTON", "ice_button")
 	var note: Label = app._label(root, "FPS limit is a ceiling. A phone that cannot reach it runs as fast as it can. Lower graphics also help weak phones.", 13)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_slider(app, root, "TOUCH AIM SENSITIVITY", "sensitivity", 0.6, 2.0)

@@ -296,6 +296,13 @@ class Preview extends Control:
 				draw_colored_polygon(PackedVector2Array([bc + Vector2(-50, -60), bc + Vector2(-34, -78), bc + Vector2(-8, -60)]), Color("#cfa56a"))
 				draw_colored_polygon(PackedVector2Array([bc + Vector2(50, -60), bc + Vector2(34, -78), bc + Vector2(8, -60)]), Color("#cfa56a"))
 				draw_string(ThemeDB.fallback_font, bc + Vector2(-28, -2), "THIS SIDE UP", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#5a3d1c"))
+			"wuice":
+				var ic := mid + Vector2(0, 10 + sin(t * 2.0) * 4.0)
+				draw_circle(ic, 62, Color(0.6, 0.85, 1.0, 0.18))
+				draw_circle(ic, 46, Color("#3b7fb8"))
+				draw_circle(ic, 42, Color("#9fd8f6"))
+				draw_circle(ic + Vector2(-10, -12), 22, Color("#d8f2ff"))
+				draw_circle(ic + Vector2(-16, -20), 8, Color(1, 1, 1, 0.95))
 			"gaba":
 				var cyc := fposmod(t, 3.0) / 3.0
 				for ri in range(3):
@@ -363,6 +370,8 @@ static func items(app: Node, tab: int) -> Array:
 	if tab == 0 or tab == 4:
 		var w := skin_by_id("flame_wall")
 		var wb := skin_by_id("wu_box")
+		var wi := skin_by_id("wu_iceball")
+		out.append({"type": "wuice", "id": wi.id, "name": wi.name, "desc": wi.desc, "price": wi.price, "owned": app.profile.owned_skins.has(wi.id), "power": "Wu's grass disguise becomes a glowing ice ball (cosmetic)"})
 		out.append({"type": "wubox", "id": wb.id, "name": wb.name, "desc": wb.desc, "price": wb.price, "owned": app.profile.owned_skins.has(wb.id), "power": "Wu's grass disguise becomes a cardboard box (cosmetic)"})
 		out.append({"type": "wall", "id": w.id, "name": w.name, "desc": w.desc, "price": w.price, "owned": app.profile.owned_skins.has(w.id), "power": "Hero ice wall skin (cosmetic)"})
 	if tab == 0 or tab == 5:
@@ -504,7 +513,7 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 		buy = app._button(col, "OBTAIN   %d coins" % sel.price, func():
 			var msg := ""
 			match sel.type:
-				"skin", "wall", "wubox":
+				"skin", "wall", "wubox", "wuice":
 					msg = buy_skin(app, sel.id)
 					if msg == "":
 						msg = "Got %s! Equipped." % sel.name
@@ -608,6 +617,8 @@ static func _setup_preview(pv: Preview, it: Dictionary, app: Node) -> void:
 			pv.kind = "wall"
 		"wubox":
 			pv.kind = "wubox"
+		"wuice":
+			pv.kind = "wuice"
 		"hero":
 			pv.kind = "gaba"
 			pv.index = maxi(1, gaba_level(app))

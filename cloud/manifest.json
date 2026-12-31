@@ -17,6 +17,15 @@
    "version": "2",
    "sha256": "866f4314fc7457570abdb72e5ff4fcd154013abc1e4a71b74408ce625a1d0f31",
    "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/neon_arena.pck"
+  },
+  {
+   "id": "frost_camp",
+   "name": "Frost Camp",
+   "desc": "A frozen mine base under the aurora: red and blue camps, a giant frozen waterfall, underground mine tunnels, a glowing ice cavern and floating ice balls. Free.",
+   "size": 1888,
+   "version": "1",
+   "sha256": "54f770aee1a632de44f038c0673433776e1f32611f09a9bf9985b0e4502ad060",
+   "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/frost_camp.pck"
   }
  ]
 }

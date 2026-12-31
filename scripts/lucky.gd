@@ -69,6 +69,23 @@ static func spin(app: Node, kind: String, rng := RandomNumberGenerator.new()) ->
 	app._save_profile()
 	return result
 
+## Ten spins in one go (needs 10 vouchers). Returns {"error"} or {"results": Array, "tops": int, "text": String}.
+static func spin10(app: Node, kind: String, rng := RandomNumberGenerator.new()) -> Dictionary:
+	if not Data.LUCKY.has(kind):
+		return {"error": "Unknown royale."}
+	if vouchers(app, kind) < 10:
+		return {"error": "You need 10 %s." % Data.LUCKY[kind].voucher}
+	var results: Array = []
+	var tops := 0
+	var text := ""
+	for i in range(10):
+		var r := spin(app, kind, rng)
+		results.append(r)
+		if r.top:
+			tops += 1
+		text += "%d.  %s\n" % [i + 1, r.text]
+	return {"results": results, "tops": tops, "text": text}
+
 ## Picks from a weighted list; roll is 0..1.
 static func pick(prizes: Array, roll: float) -> Dictionary:
 	var total := 0.0

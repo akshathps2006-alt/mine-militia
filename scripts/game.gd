@@ -237,6 +237,7 @@ var flags: Array = []
 var chat_log: Array = [] # LAN chat messages (see chat.gd)
 var chat_enabled := false # LAN match: show the CHAT button
 var chat_open := false # the chat box is open: the keyboard belongs to it
+var ice_button := false # a separate ICE WALL button on the HUD (SETTINGS > ICE WALL BUTTON)
 var kill_sound := true # the chime when you eliminate someone (SETTINGS > KILL SOUND)
 var laser := false # laser sight attachment (bought in the store) for the local player
 var emote_id := "" # the emote the local player has equipped ("" = none)
@@ -1052,6 +1053,15 @@ func throw_grenade(s: Soldier) -> void:
 		else:
 			net_throw.rpc_id(1, origin, vel, type)
 
+## The separate ICE WALL button: raises a wall without changing the grenade you have selected.
+func place_ice_wall(s: Soldier) -> void:
+	if s.extras[3] <= 0 or not s.alive or over:
+		return
+	var keep := s.nade
+	s.nade = Data.ICE
+	throw_grenade(s)
+	s.nade = keep if keep != Data.ICE and s.nade_count(keep) > 0 else Data.FRAG
+
 func _use_nade(s: Soldier, type: int) -> void:
 	match type:
 		Data.FRAG: s.grenades -= 1
@@ -1794,13 +1804,9 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 		s.place = _groups_alive() + 1
 		if squad > 1 and soldiers.values().any(func(o: Soldier): return o.alive and o.team == s.team):
 			s.place = _groups_alive()
-		for w in s.slots:
-			if w != Data.PISTOL:
-				pickups.append({"pos": _drop_spot(s.pos) + Vector2(w * 9 - 40, 0), "kind": w, "timer": 0.0, "once": true})
-		if s.grenades > 0:
-			pickups.append({"pos": _drop_spot(s.pos) + Vector2(36, 0), "kind": "grenade", "timer": 0.0, "once": true})
 		if s.id == my_id:
 			_say("ELIMINATED  •  #%d  •  SPECTATING" % s.place, 4.0)
+	_drop_loot(s)
 	var killer: Soldier = soldiers.get(attacker_id)
 	s.streak = 0
 	s.multi = 0
@@ -1839,6 +1845,31 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 				pickups.append({"pos": _drop_spot(s.pos), "kind": _roll_special(), "timer": 0.0, "once": true})
 		else:
 			lives -= 1
+
+## Every mode: a fallen fighter's guns (and spare grenades) land on the ground so anyone can take them.
+func _drop_loot(s: Soldier) -> void:
+	var added := 0
+	for w in s.slots:
+		if w != Data.PISTOL:
+			pickups.append({"pos": _drop_spot(s.pos) + Vector2(w * 9 - 40, 0), "kind": w, "timer": 0.0, "once": true})
+			added += 1
+	if s.grenades > 0:
+		pickups.append({"pos": _drop_spot(s.pos) + Vector2(36, 0), "kind": "grenade", "timer": 0.0, "once": true})
+		added += 1
+	if added == 0 or royale:
+		return
+	# keep long matches light: the oldest dropped guns disappear first (same rule on every device)
+	var drops := 0
+	for p in pickups:
+		if p.get("once", false) and p.kind is int:
+			drops += 1
+	var i := 0
+	while drops > 24 and i < pickups.size():
+		if pickups[i].get("once", false) and pickups[i].kind is int:
+			pickups.remove_at(i)
+			drops -= 1
+		else:
+			i += 1
 
 ## Where a dropped item comes to rest: on bottomless maps, the ledge below.
 func _drop_spot(at: Vector2) -> Vector2:
@@ -3315,7 +3346,10 @@ func _draw_actors() -> void:
 				continue
 		if s.grass > 0.0 or (s.in_bush and s.reveal <= 0.0 and s.vanish <= 0.0):
 			if s.grass > 0.0: # WU's disguise is the very same bush (or a cardboard box with the skin)
-				if not skin_of(s, -2).is_empty():
+				var wsk := skin_of(s, -2)
+				if not wsk.is_empty() and wsk.id == "wu_iceball":
+					_draw_iceball(c, s.pos + Vector2(0, HALF.y), _shake_of(s))
+				elif not wsk.is_empty():
 					_draw_box(c, s.pos + Vector2(0, HALF.y), _shake_of(s))
 				else:
 					_draw_bush(c, s.pos + Vector2(0, HALF.y), _shake_of(s))
@@ -3587,6 +3621,15 @@ func _draw_freeze_waves(c: CanvasItem) -> void:
 		_draw_puff(c, at, 120.0 * (1.0 - p) + 40.0, Color(0.8, 0.95, 1.0, 0.6 * (1.0 - p)))
 
 ## WU's box skin: a cardboard box (feet at `foot`), which jiggles when someone brushes past it.
+func _draw_iceball(c: CanvasItem, foot: Vector2, shake: float) -> void:
+	var o := foot + Vector2(shake * 4.0, -22)
+	_draw_puff(c, foot, 22.0, Color(0, 0, 0, 0.3))
+	c.draw_circle(o, 28.0, Color(0.6, 0.85, 1.0, 0.2))
+	c.draw_circle(o, 23.0, Color(INK_COLOR))
+	c.draw_circle(o, 21.0, Color("#8fd0f2"))
+	c.draw_circle(o + Vector2(-4, -5), 12.0, Color("#d8f2ff"))
+	c.draw_circle(o + Vector2(-8, -10), 4.5, Color(1, 1, 1, 0.95))
+
 func _draw_box(c: CanvasItem, foot: Vector2, shake: float) -> void:
 	var o := foot + Vector2(shake * 4.0, 0)
 	var body := Rect2(o + Vector2(-21, -42), Vector2(42, 42))
