@@ -14,6 +14,7 @@ const PostFX := preload("res://scripts/postfx.gd")
 const Social := preload("res://scripts/social.gd")
 const Store := preload("res://scripts/store.gd")
 const Mail := preload("res://scripts/mail.gd")
+const Daily := preload("res://scripts/daily.gd")
 const Updater := preload("res://scripts/updater.gd")
 const Packs := preload("res://scripts/packs.gd")
 const Story := preload("res://scripts/story.gd")
@@ -21,7 +22,7 @@ const Chat := preload("res://scripts/chat.gd")
 const Lucky := preload("res://scripts/lucky.gd")
 const LuckyUI := preload("res://scripts/lucky_ui.gd")
 
-const VERSION := "8.4"
+const VERSION := "8.5"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -149,7 +150,7 @@ class Portrait extends Control:
 			queue_redraw()
 
 var profile := {"name": "Soldier", "hero": 0, "helmet": 0, "difficulty": 1, "map": 0, "mode": 0, "sensitivity": 1.0, "xp": 0, "best_wave": 0,
-	"look": {}, "owned_bundles": [], "bundle_on": "", "gold_v": 0, "diamond_v": 0, "gold_pity": 0, "diamond_pity": 0, "br_played": 0, "br_wins": 0, "mission_base": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "kill_sound": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
+	"look": {}, "owned_bundles": [], "bundle_on": "", "daily_day": 0, "daily_last": "", "owned_jetfx": false, "jetfx_on": false, "gold_v": 0, "diamond_v": 0, "gold_pity": 0, "diamond_pity": 0, "br_played": 0, "br_wins": 0, "mission_base": {}, "server": "", "lan_mode": 0, "music": true, "lobby_music": "menu", "chute": 0, "fx": true, "kill_sound": true, "graphics": 2, "fps": 3, "hud": {}, "hud_scale": 1.0, "hud_alpha": 1.0,
 	"event_winter": 0, "event_winter_claimed": false, "owned_skins": [], "equipped_skins": {}, "event_wave": 0, "event_wave_claimed": false, "owned_emotes": [], "emote": "", "pid": "", "friends": [], "matches": 0, "kills": 0, "coins": 0, "rxp": 0, "rank_migrated": false, "owned_chutes": [0, 1, 2], "lobby_bg": "frozen", "bg_ver": 0, "owned_laser": false, "laser_on": true, "bloom": true, "crate_month": "", "crates_bought": 0, "gaba_level": 0, "mail_read": [], "mail_claimed": [], "mail_cache": []}
 var game: Node2D
 var postfx: CanvasLayer
@@ -698,6 +699,7 @@ func _social_buttons() -> void:
 		[Art.icon_friends(), Social.friends_screen.bind(self, show_home), Color("#4cae6a"), profile.friends.size()],
 		[Art.icon_profile(), Social.profile_screen.bind(self, show_home), Color("#3fa7d6"), 0],
 		[Art.icon_mail(), Mail.screen.bind(self, show_home), Color("#e8a33d"), Mail.unread(self)],
+		[Art.icon_gift(), Daily.screen.bind(self, show_home, ""), Color("#ff5f8a"), 1 if Daily.can_claim(self) else 0],
 	]
 	for n in range(specs.size()):
 		var b := Button.new()
@@ -1424,7 +1426,10 @@ func show_skin(skin: Dictionary, back: Callable) -> void:
 ## Your look as others see it: your own look, with the Arctic Blue bundle over it when you wear it.
 func my_look() -> Dictionary:
 	var look: Dictionary = profile.look.duplicate()
-	look.bundle = 1 if profile.bundle_on == "arctic_blue" and profile.owned_bundles.has("arctic_blue") else 0
+	look.bundle = 0
+	if profile.owned_bundles.has(profile.bundle_on) and Data.BUNDLES.has(profile.bundle_on):
+		look.bundle = int(Data.BUNDLES[profile.bundle_on].code)
+	look.jetfx = 1 if profile.owned_jetfx and profile.jetfx_on else 0
 	return Wardrobe.clean(look)
 
 func _entry(id: int, info: Dictionary, team: int) -> Dictionary:

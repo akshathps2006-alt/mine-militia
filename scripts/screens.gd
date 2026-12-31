@@ -138,10 +138,10 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 			var brow := app._row(list) as HBoxContainer
 			var model: Control = app.Portrait.new()
 			model.custom_minimum_size = Vector2(150, 170)
-			model.accent = Color("#4be3ff")
+			model.accent = Data.BUNDLES[bid].accent
 			model.hero = profile.hero
 			var bl: Dictionary = profile.look.duplicate()
-			bl.bundle = 1
+			bl.bundle = int(Data.BUNDLES[bid].code)
 			model.look = Wardrobe.clean(bl)
 			model.k = 1.7
 			model.weapon = -1
@@ -155,7 +155,7 @@ static func vault(app: Node, back: Callable, tab := 0) -> void:
 			bcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			bcard.add_theme_font_size_override("font_size", 17)
 		if not any_bundle:
-			var none: Label = app._label(list, "No bundles yet. Spin the DIAMOND ROYALE in LUCKY ROYALE (button on the left of the lobby).", 16, Color("#9fb4d6"))
+			var none: Label = app._label(list, "No bundles yet. Spin the DIAMOND ROYALE in LUCKY ROYALE, or collect the daily login gifts (gift box, top right).", 16, Color("#9fb4d6"))
 			none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	elif tab == 3:
 		app._label(list, "LOBBY BACKGROUND - tap one to use it", 15, Color("#e8eefb"))
@@ -364,7 +364,7 @@ static func wardrobe(app: Node, back: Callable, category := 0) -> void:
 	body.add_child(grid)
 	var names: Array = Wardrobe.NAMES[key]
 	for i in range(names.size()):
-		if Wardrobe.BUNDLE_ONLY.get(key, -1) == i:
+		if Wardrobe.is_bundle_piece(key, i):
 			continue # bundle pieces are worn from the VAULT, not picked here
 		var chosen: bool = profile.look[key] == i
 		var card: Button = app._button(grid, "", func():

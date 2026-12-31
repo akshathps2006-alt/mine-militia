@@ -14,26 +14,47 @@ const CATEGORIES := [
 ]
 
 const NAMES := {
-	"hat": ["HELMET", "CAP", "BANDANA", "NONE", "BERET", "COWBOY", "TOP HAT", "BEANIE", "HARD HAT", "PIRATE", "CROWN", "WIZARD", "HEADSET", "WINTER", "CHEF", "VIKING", "PARTY", "ARCTIC BEANIE"],
+	"hat": ["HELMET", "CAP", "BANDANA", "NONE", "BERET", "COWBOY", "TOP HAT", "BEANIE", "HARD HAT", "PIRATE", "CROWN", "WIZARD", "HEADSET", "WINTER", "CHEF", "VIKING", "PARTY", "ARCTIC BEANIE", "GREEN HAT"],
 	"hair": ["BALD", "SHORT", "SPIKY", "SIDE SWEEP", "LONG", "PONYTAIL", "AFRO", "MOHAWK", "CURLY", "MAN BUN", "BOB", "FLAT TOP", "ARCTIC SWEPT"],
 	"hair_color": ["BLACK", "BROWN", "CHESTNUT", "BLONDE", "GINGER", "WHITE", "BLUE", "PINK", "ICE WHITE"],
 	"beard": ["CLEAN", "STUBBLE", "GOATEE", "FULL", "LONG", "MOUSTACHE", "HANDLEBAR", "CHIN STRAP", "SOUL PATCH"],
 	"glasses": ["NONE", "SHADES", "AVIATOR", "ROUND", "RED LENS", "3D", "STAR", "VISOR", "GOGGLES", "MONOCLE", "HEART", "EYE PATCH", "BLINDFOLD"],
 	"mask": ["NONE", "BANDANA", "SURGICAL", "NINJA", "GAS MASK", "SKULL", "RESPIRATOR", "WAR PAINT", "CLOWN NOSE", "ARCTIC NINJA"],
-	"outfit": ["SOLDIER", "T-SHIRT", "HOODIE", "SUIT", "LEATHER", "JERSEY", "TANK TOP", "ARMOUR", "HAWAIIAN", "LAB COAT", "CAMO", "KURTA", "SWEATER", "TRACKSUIT", "NINJA GI", "PIRATE VEST", "ARCTIC JACKET"],
+	"outfit": ["SOLDIER", "T-SHIRT", "HOODIE", "SUIT", "LEATHER", "JERSEY", "TANK TOP", "ARMOUR", "HAWAIIAN", "LAB COAT", "CAMO", "KURTA", "SWEATER", "TRACKSUIT", "NINJA GI", "PIRATE VEST", "ARCTIC JACKET", "GREEN JACKET"],
 	"color": ["HERO", "RED", "ORANGE", "YELLOW", "GREEN", "TEAL", "BLUE", "PURPLE", "PINK", "BLACK", "WHITE"],
 	"pants": ["ARMY", "JEANS", "BLACK", "KHAKI", "CAMO", "RED", "WHITE", "SHORTS", "TRACK", "CARGO", "ARCTIC SHORTS"],
-	"shoes": ["BOOTS", "BLACK BOOTS", "SNEAKERS", "RED KICKS", "BLUE KICKS", "GOLD", "SANDALS", "SNOW BOOTS", "CLEATS", "ARCTIC BOOTS"],
+	"shoes": ["BOOTS", "BLACK BOOTS", "SNEAKERS", "RED KICKS", "BLUE KICKS", "GOLD", "SANDALS", "SNOW BOOTS", "CLEATS", "ARCTIC BOOTS", "GREEN BOOTS"],
 	"skin": ["FAIR", "WARM", "TAN", "BROWN", "DEEP"],
-	"bundle": ["NONE", "ARCTIC BLUE"],
+	"bundle": ["NONE", "ARCTIC BLUE", "GREEN HAT"],
+	"jetfx": ["NONE", "BLUE FLAME"],
 }
 
 ## Items that only exist inside the Arctic Blue bundle: the wardrobe never lists them.
 const BUNDLE_ONLY := {"hat": 17, "hair": 12, "hair_color": 8, "mask": 9, "outfit": 16, "pants": 10, "shoes": 9}
+## The Green Hat bundle (a daily login reward) only swaps three pieces.
+const GREEN_ONLY := {"hat": 18, "outfit": 17, "shoes": 10}
+
+## True when item i of a category belongs to a bundle (the wardrobe never lists those).
+static func is_bundle_piece(key: String, i: int) -> bool:
+	return BUNDLE_ONLY.get(key, -1) == i or GREEN_ONLY.get(key, -1) == i
+
+## How many ordinary (non-bundle) items a category has: bundle pieces sit at the end.
+static func plain_count(key: String) -> int:
+	var n: int = NAMES[key].size()
+	while n > 0 and is_bundle_piece(key, n - 1):
+		n -= 1
+	return n
 
 ## The look with the Arctic Blue bundle worn over it (any hero, any look). Other looks pass through.
 static func worn(look: Dictionary) -> Dictionary:
-	if int(look.get("bundle", 0)) != 1:
+	var b := int(look.get("bundle", 0))
+	if b == 2:
+		var g: Dictionary = look.duplicate()
+		for key in GREEN_ONLY:
+			g[key] = GREEN_ONLY[key]
+		g.color = 0
+		return g
+	if b != 1:
 		return look
 	var out: Dictionary = look.duplicate()
 	for key in BUNDLE_ONLY:
@@ -48,7 +69,7 @@ const HAIR_COLORS := [Color("#25201e"), Color("#5a3825"), Color("#8a4a28"), Colo
 const SKINS := [Color("#f4cba8"), Color("#e8b48a"), Color("#cf945f"), Color("#a86e45"), Color("#74482e"), Color("#f0903a"), Color("#fbf6ee"), Color("#8f98a3")] # the last three are Ava's, Rish's and Gaba's fur, not choices
 
 static func default_look() -> Dictionary:
-	return {"hat": 0, "hair": 1, "hair_color": 1, "beard": 0, "glasses": 0, "mask": 0, "outfit": 0, "color": 0, "pants": 0, "shoes": 0, "skin": 1, "bundle": 0}
+	return {"hat": 0, "hair": 1, "hair_color": 1, "beard": 0, "glasses": 0, "mask": 0, "outfit": 0, "color": 0, "pants": 0, "shoes": 0, "skin": 1, "bundle": 0, "jetfx": 0}
 
 ## Makes any input (a save file, a network message) into a valid look.
 static func clean(raw: Variant) -> Dictionary:
@@ -64,8 +85,8 @@ static func clean(raw: Variant) -> Dictionary:
 static func random_look() -> Dictionary:
 	var look := default_look()
 	for key in look:
-		var count: int = NAMES[key].size() - (1 if BUNDLE_ONLY.has(key) else 0) # never the bundle pieces
-		look[key] = randi() % (count if key != "bundle" else 1)
+		var count: int = plain_count(key) # never the bundle pieces
+		look[key] = randi() % (count if key != "bundle" and key != "jetfx" else 1)
 	if randf() < 0.65:
 		look.mask = 0
 	if randf() < 0.5:
@@ -176,6 +197,7 @@ static func _hat(i: int) -> String:
 		13: return _p("M8 19 Q10 0 26 2 Q40 4 42 16 Q35 8 33 17 Q23 12 8 19Z", "#d12f2f", 2.2) + _p("M7 18 Q22 10 37 16 L36 21 Q22 15 8 23Z", "#f6f4ec", 1.8) + _c(42, 17, 4, "#f6f4ec")
 		14: return _c(14, 4, 7, "#f6f4ec", 2.0) + _c(24, -1, 8, "#f6f4ec", 2.0) + _c(33, 4, 7, "#f6f4ec", 2.0) + _p("M12 4 L34 4 L34 17 Q23 13 12 18Z", "#f6f4ec") + _l("M18 8 L18 13 M28 7 L28 13", "#c8ccd2", 1.4)
 		15: return _p("M9 14 Q-2 10 2 -3 Q5 6 13 8Z M35 12 Q46 8 43 -4 Q40 5 31 6Z", "#f2ead0", 1.8) + _p("M7 19 Q8 2 23 2 Q38 2 38 17 Q23 12 7 19Z", "#8b95a3", 2.2) + _l("M23 3 L23 14", "#c3ccd6", 3.0) + _l("M8 17 Q23 11 37 16", "#d8a23a", 3.0)
+		18: return _p("M5 16 Q24 22 43 15 L42 19 Q24 26 6 21Z", "#1d7a36", 2.2) + _p("M12 16 Q11 -3 24 -3 Q37 -3 36 15 Q24 20 12 16Z", "#2fbf55", 2.4) + _l("M12 11 Q24 15 36 10", "#ffd23f", 3.0) + _c(24, 12.5, 2.2, "#f6f4ec", 0) + _l("M16 1 Q22 -1 29 1", "#8cf0a0", 1.6)
 		17: return _p("M9 15 Q8 -2 24 -2 Q40 -2 37 15 Q24 9 9 15Z", "#1e5fd6", 2.4) + _p("M8 13 Q23 6 38 12 L38 17 Q23 11 8 18Z", "#2a86ff", 2.0) + _l("M9 17 Q23 11 37 16", "#4be3ff", 1.8) + '<rect x="13" y="6" width="9" height="3.4" rx="1.2" transform="rotate(-16 17 8)" fill="#e6edf4" stroke="#1a1d24" stroke-width="1.2"/>' + _c(15, 7.6, 1, "#27a8ff", 0) + _l("M14 1 Q20 -1 28 1", "#7fb8ff", 1.4)
 		16: return _p("M13 14 L24 -9 L34 13 Q23 10 13 14Z", "#38b4f0", 2.0) + _l("M18 4 L31 7 M16 10 L26 12", "#ffe27a", 2.6) + _c(24, -9, 3, "#ff4f8a")
 	return ""
@@ -216,6 +238,7 @@ static func torso_svg(outfit: int) -> String:
 		12: return base + _l("M5 11 L8 9 L11 12 L14 9 L17 12 L20 9 L23 12 L26 10", "#f6f4ec", 2.0) + _l("M5 17 L25 17", "{l}", 2.4) + _l("M10 3 Q16 8 22 3", "{d}", 3.0)
 		13: return base + _l("M16 3 L16 24", "#f6f4ec", 2.0) + _l("M6 6 L8 22 M25 6 L23 22", "#f6f4ec", 2.0) + _l("M10 3 L16 8 L22 3", "{d}", 2.6)
 		14: return _p(shape, "#262a33", 2.4) + _l("M9 3 L21 17 M23 3 L13 15", "{c}", 2.6) + '<rect x="3.5" y="17" width="23" height="5" fill="{c}" stroke="#1a1d24" stroke-width="1.4"/>' + _l("M20 22 L22 26 M17 22 L17 26", "{c}", 2.0)
+		17: return _p(shape, "#2e9e4a", 2.4) + _p("M5 4 L11 3 L9 22 L3 21Z M25 4 L19 3 L21 22 L27 21Z", "#1d6d33", 1.8) + _l("M16 4 L16 24", "#d8f5c8", 1.8) + _l("M10 3 L16 11 L22 3", "#8cf0a0", 2.4) + '<rect x="3.5" y="18" width="23" height="4" fill="#ffd23f" stroke="#1a1d24" stroke-width="1.2"/>'
 		16: return _p(shape, "#c9d2dc", 2.4) + _p("M5 4 L11 3 L9 22 L3 21Z M25 4 L19 3 L21 22 L27 21Z", "#16181e", 1.8) + _l("M7 8 L24 17 M9 17 L23 9", "#1f7cff", 3.0) + _l("M7 8 L24 17 M9 17 L23 9", "#8fefff", 0.9) + _l("M15 5 L15 17", "#4be3ff", 1.4) + _l("M9 3 L12 -1 L16 3 L19 -1 L22 3", "#16181e", 3.0) + _p("M4 3 L1.5 -3 L8 2Z M26 3 L28.5 -3 L22 2Z", "#e4eaf1", 1.2) + '<rect x="3.5" y="18" width="23" height="4.6" fill="#1f5fd0" stroke="#1a1d24" stroke-width="1.4"/><rect x="13" y="17.5" width="5" height="5.6" fill="#e4eaf1" stroke="#1a1d24" stroke-width="1"/>'
 		15: return _p(shape, "#e9e2cf", 2.4) + _l("M6 9 L25 9 M5 14 L26 14", "{c}", 2.6) + _p("M5 4 L12 3 L11 22 L3 21Z M25 4 L20 3 L21 22 L27 21Z", "#4a2f22", 1.6) + belt
 	return base
@@ -231,6 +254,7 @@ static func boot_svg(i: int) -> String:
 		5: return _p(boot, "#f2c022") + sole + _l("M4 4 L9 4 M12 7 L14 7", "#fff3b0", 1.6)
 		6: return _p("M3 4 L10 4 Q16 6 16 9 L3 9Z", "{s}", 1.6) + _l("M2 10 L16 10", "#7a4a26", 2.6) + _l("M6 4 L9 9 M12 6 L10 9", "#7a4a26", 1.8)
 		7: return _p("M2 2 L11 2 L11 5 Q17 5 17 11 L1 11Z", "#c98f52") + _l("M1 3 L12 3", "#f6f4ec", 3.6) + sole
+		10: return _p(boot, "#1f8a3a") + sole + _l("M4 4 L9 4", "#8cf0a0", 1.4) + _l("M3 6.5 L14 6.5", "#ffd23f", 1.2)
 		9: return _p(boot, "#16181e") + sole + _l("M5 4 L9 7 M8 3.5 L11 6", "#27a8ff", 2.0) + _l("M3 6.5 L14 6.5", "#9aa4b0", 1.2)
 		8: return _p(boot, "#22252d") + _l("M3 11 L4 12 M7 11 L8 12 M11 11 L12 12 M15 11 L16 12", "#c3ccd6", 1.6) + _l("M5 4 L9 7", "#9aff5a", 1.8)
 	return _p(boot, "#4a3526") + sole + _l("M4 4 L9 4", "#8a6a4c", 1.4)

@@ -118,7 +118,7 @@ func _run() -> void:
 	check(w.hat == 17 and w.mask == 9 and w.outfit == 16 and w.pants == 10 and w.shoes == 9, "the bundle replaces hat, mask, jacket, pants and boots")
 	check(Wardrobe.worn(Wardrobe.default_look()).hat == 0, "no bundle, look untouched")
 	var clean: Dictionary = Wardrobe.clean({"bundle": 1, "hat": 99})
-	check(clean.bundle == 1 and clean.hat == 17, "clean keeps the bundle flag")
+	check(clean.bundle == 1 and clean.hat == Wardrobe.NAMES.hat.size() - 1, "clean keeps the bundle flag")
 	for i in range(200):
 		var rl: Dictionary = Wardrobe.random_look()
 		if rl.bundle != 0 or rl.hat == 17 or rl.mask == 9 or rl.outfit == 16 or rl.pants == 10 or rl.shoes == 9 or rl.hair == 12 or rl.hair_color == 8:

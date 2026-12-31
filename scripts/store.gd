@@ -59,6 +59,18 @@ static func buy_chute(app: Node, index: int) -> String:
 
 const LASER_PRICE := 55
 
+const JET_PRICE := 200
+
+static func buy_jetfx(app: Node) -> String:
+	if app.profile.owned_jetfx:
+		return "You already own this."
+	if not _spend(app, JET_PRICE):
+		return "Not enough coins. Play matches to earn more."
+	app.profile.owned_jetfx = true
+	app.profile.jetfx_on = true
+	app._save_profile()
+	return ""
+
 static func buy_laser(app: Node) -> String:
 	if app.profile.owned_laser:
 		return "You already own this."
@@ -270,6 +282,11 @@ class Preview extends Control:
 				if index == 1:
 					Art.mp5_flames(self, t)
 				draw_set_transform_matrix(Transform2D.IDENTITY)
+			"jetfx":
+				var jb := mid + Vector2(0, -6 + sin(t * 2.0) * 3.0)
+				var jl: Dictionary = preload("res://scripts/wardrobe.gd").default_look()
+				jl.jetfx = 1
+				Art.soldier(self, jb, Vector2(1, 0), Color("#3478e0"), Color("#f2c94c"), -1, jl, 0.0, true, t, 2.0)
 			"wubox":
 				var bb := sin(t * 2.0) * 3.0
 				var bc := mid + Vector2(0, 20 + bb)
@@ -350,6 +367,8 @@ static func items(app: Node, tab: int) -> Array:
 		out.append({"type": "wall", "id": w.id, "name": w.name, "desc": w.desc, "price": w.price, "owned": app.profile.owned_skins.has(w.id), "power": "Hero ice wall skin (cosmetic)"})
 	if tab == 0 or tab == 5:
 		out.append({"type": "laser", "id": "laser", "name": "LASER SIGHT", "desc": "A red aim laser with a dot where your shots will land, just like Mini Militia. Switch it on or off any time.", "price": LASER_PRICE, "owned": app.profile.owned_laser, "power": "Attachment for every gun   •   %s" % ("ON" if app.profile.laser_on else "OFF")})
+	if tab == 0 or tab == 5:
+		out.append({"type": "jetfx", "id": "jetfx", "name": "BLUE FLAME JETPACK", "desc": "Your jetpack burns with a roaring blue flame, layered tongues and sparks. Other players see it too. Switch it on or off any time.", "price": JET_PRICE, "owned": app.profile.owned_jetfx, "power": "Cosmetic jetpack flame"})
 	if tab == 0 or tab == 6:
 		var lv := gaba_level(app)
 		var power := "Hero power: FREEZE   •   " + gaba_stats(maxi(lv, 1))
@@ -461,6 +480,12 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 			app.apply_settings()
 			screen(app, back, tab, selected, "Laser is now %s." % ("ON" if app.profile.laser_on else "OFF"))
 		, 62, Color("#4cae6a") if app.profile.laser_on else Color("#7a3a3a"))
+	elif sel.owned and sel.type == "jetfx":
+		buy = app._button(col, "BLUE FLAME: %s  (tap to switch)" % ("ON" if app.profile.jetfx_on else "OFF"), func():
+			app.profile.jetfx_on = not app.profile.jetfx_on
+			app._save_profile()
+			screen(app, back, tab, selected, "Blue flame jetpack is now %s." % ("ON" if app.profile.jetfx_on else "OFF"))
+		, 62, Color("#4cae6a") if app.profile.jetfx_on else Color("#7a3a3a"))
 	elif sel.owned and sel.type == "hero" and gaba_level(app) < Data.GABA_LEVELS.size():
 		var lv2 := gaba_level(app)
 		buy = app._button(col, "UPGRADE TO LV %d   %d coins" % [lv2 + 1, int(Data.GABA_UPGRADES[lv2])], func():
@@ -487,6 +512,10 @@ static func screen(app: Node, back: Callable, tab := 0, selected := 0, message :
 					msg = buy_chute(app, sel.index)
 					if msg == "":
 						msg = "Got %s! Equipped." % sel.name
+				"jetfx":
+					msg = buy_jetfx(app)
+					if msg == "":
+						msg = "Got the Blue Flame Jetpack! It is ON."
 				"laser":
 					msg = buy_laser(app)
 					if msg == "":
@@ -571,6 +600,8 @@ static func _setup_preview(pv: Preview, it: Dictionary, app: Node) -> void:
 			pv.index = 1 if it.id == "mp5" else 0
 		"crate":
 			pv.kind = "crate"
+		"jetfx":
+			pv.kind = "jetfx"
 		"laser":
 			pv.kind = "laser"
 		"wall":

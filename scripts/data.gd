@@ -73,8 +73,18 @@ const SKINS := [
 	{"id": "jungle_p90", "weapon": 15, "v": 2, "name": "JUNGLE P90", "desc": "A green and black P90 from the gun crate: +10% fire rate", "rate": 1.1, "damage": 1.0, "reload": 1.0, "price": 0},
 	{"id": "ice_awm", "weapon": 5, "name": "ICE AWM", "desc": "A frozen AWM with a snowfall aura: +25% fire rate, +5% damage, -5% move speed, -5% reload speed", "rate": 1.25, "damage": 1.05, "reload": 1.05, "move": 0.95, "price": 0},
 	{"id": "neon_deagle", "weapon": 13, "v": 3, "name": "NEON DESERT EAGLE", "desc": "A fluorescent green Desert Eagle with a glow: +10% damage, +10% fire rate, -2% reload time", "rate": 1.1, "damage": 1.1, "reload": 0.98, "price": 0},
+	{"id": "crimson_frost", "weapon": 1, "v": 4, "name": "CRIMSON FROST ASSAULT", "desc": "A red and blue Assault rifle with a winged star: +10% damage. Daily login reward, day 5.", "rate": 1.0, "damage": 1.1, "reload": 1.0, "price": 0},
 	{"id": "wu_box", "weapon": -2, "name": "WU: CARDBOARD BOX", "desc": "Wu's power turns him into a cardboard box instead of a bush", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 5000},
 	{"id": "flame_wall", "weapon": -1, "name": "FLAMING ICE WALL", "desc": "Your ice wall burns with blue-white fire", "rate": 1.0, "damage": 1.0, "reload": 1.0, "price": 10000},
+]
+
+## The 5-day login gifts. Each: label plus coins / gold_v / diamond_v / bundle / skin.
+const DAILY := [
+	{"label": "5 COINS", "coins": 5},
+	{"label": "GREEN HAT BUNDLE", "bundle": "green_hat"},
+	{"label": "25 COINS + 5 DIAMOND VOUCHERS", "coins": 25, "diamond_v": 5},
+	{"label": "50 COINS + 10 GOLD + 10 DIAMOND VOUCHERS", "coins": 50, "gold_v": 10, "diamond_v": 10},
+	{"label": "CRIMSON FROST ASSAULT SKIN", "skin": "crimson_frost"},
 ]
 
 # Coins
@@ -96,7 +106,10 @@ const MULTI_OPEN := 10 # the 10x option
 # ---------------------------------------------------------------- Lucky Royale
 const LUCKY_RARE_CHANCE := 0.04 # the chance of the top prize on every spin
 const LUCKY_PITY := 50 # ...and it is guaranteed by the 50th spin without one
-const BUNDLES := {"arctic_blue": {"name": "ARCTIC BLUE BUNDLE", "desc": "Beanie, ninja mask, jacket, shorts and boots with an icy glow. Wear it over any character."}}
+const BUNDLES := {
+	"arctic_blue": {"code": 1, "name": "ARCTIC BLUE BUNDLE", "desc": "Beanie, ninja mask, jacket, shorts and boots with a blue flame. Wear it over any character.", "accent": Color("#4be3ff")},
+	"green_hat": {"code": 2, "name": "GREEN HAT BUNDLE", "desc": "A green hat with a gold band, a green jacket and green boots. Daily login reward, day 2.", "accent": Color("#5fe07a")},
+}
 ## Each prize: kind coins/gold/skin/bundle. weight is out of the 96 left after the 4% top prize.
 const LUCKY := {
 	"gold": {"name": "GOLD ROYALE", "voucher": "GOLD ROYALE VOUCHER", "top": {"kind": "skin", "id": "neon_deagle"}, "dup_coins": 300, "prizes": [

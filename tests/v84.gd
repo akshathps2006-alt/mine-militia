@@ -21,8 +21,8 @@ func _run() -> void:
 	var Data = load("res://scripts/data.gd")
 	var LuckyUI = load("res://scripts/lucky_ui.gd")
 	for fn in ["cat_head", "gaba_head", "rish_head"]:
-		var plain: Texture2D = Art.call(fn, false)
-		var bund: Texture2D = Art.call(fn, true)
+		var plain: Texture2D = Art.call(fn, 0)
+		var bund: Texture2D = Art.call(fn, 1)
 		check(plain != bund and bund.get_width() > 0, fn + " has a separate bundle version")
 	for h in range(Data.HEROES.size()):
 		var pr := Probe.new()

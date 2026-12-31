@@ -304,13 +304,12 @@ static func fill_friends(app: Node, box: VBoxContainer, note: Label, rebuild: Ca
 		var view: Button = app._button(r, "VIEW", func(): inspect_screen(app, {"name": f.name, "pid": f.id, "rxp": f.get("rxp", 0), "hero": f.get("hero", 0), "look": f.get("look", app.profile.look)}, rebuild), 44)
 		view.size_flags_horizontal = Control.SIZE_SHRINK_END
 		view.custom_minimum_size.x = 74
-		if app.online and app.hosting and not there:
-			var inv: Button = app._button(r, "INVITE ✈", func():
-				send_invite(app, f.id)
-				note.text = "Invite sent to %s (same Wi-Fi or hotspot)." % f.name
+		if not there and not (app.online and not app.hosting):
+			var inv: Button = app._button(r, "INVITE", func():
+				invite_friend(app, f.id, f.name, note)
 			, 44, GOLD)
 			inv.size_flags_horizontal = Control.SIZE_SHRINK_END
-			inv.custom_minimum_size.x = 110
+			inv.custom_minimum_size.x = 100
 		if not compact:
 			var rm: Button = app._button(r, "X", func():
 				remove_friend(app, f.id)
@@ -318,6 +317,22 @@ static func fill_friends(app: Node, box: VBoxContainer, note: Label, rebuild: Ca
 			, 44, Color("#a8484a"))
 			rm.size_flags_horizontal = Control.SIZE_SHRINK_END
 			rm.custom_minimum_size.x = 50
+
+## Free Fire style: tap INVITE and the friend gets a JOIN pop-up. With no room open yet, one is opened for you first.
+static func invite_friend(app: Node, pid: String, fname: String, note: Label) -> void:
+	if not app.online:
+		app.host_game()
+		if not app.hosting:
+			return
+		note = null
+	send_invite(app, pid)
+	for delay in [1.5, 4.0, 8.0]: # UDP can be missed, so repeat a few times
+		app.get_tree().create_timer(delay).timeout.connect(func():
+			if app.online and app.hosting:
+				send_invite(app, pid)
+		)
+	if note != null and is_instance_valid(note):
+		note.text = "Invite sent to %s (same Wi-Fi or hotspot)." % fname
 
 static func friends_screen(app: Node, back: Callable) -> void:
 	var root: VBoxContainer = app._new_screen("friends")

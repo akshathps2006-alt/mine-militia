@@ -23,7 +23,7 @@ func _run() -> void:
 	main.profile.laser_on = false
 	main.apply_settings()
 	check(not main.game.laser, "laser can be switched off")
-	check(Store.items(main, 5).size() == 1 and Store.items(main, 5)[0].price == 55, "attachments tab lists laser")
+	check(Store.items(main, 5).size() == 2 and Store.items(main, 5)[0].price == 55, "attachments tab lists laser")
 	main.profile.lobby_bg = "winter"
 	for bg in ["winter", "classic", "neon"]:
 		main.profile.lobby_bg = bg
