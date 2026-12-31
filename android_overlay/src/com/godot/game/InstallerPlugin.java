@@ -31,4 +31,19 @@ public class InstallerPlugin extends GodotPlugin {
 		}
 		return Installer.install(a, path);
 	}
+
+	@UsedByGodot
+	public void downloadStart(String url, String path) {
+		Downloader.start(url, path);
+	}
+
+	@UsedByGodot
+	public String downloadInfo() {
+		return Downloader.info();
+	}
+
+	@UsedByGodot
+	public void downloadCancel() {
+		Downloader.cancel();
+	}
 }

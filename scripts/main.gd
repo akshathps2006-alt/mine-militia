@@ -22,7 +22,7 @@ const Chat := preload("res://scripts/chat.gd")
 const Lucky := preload("res://scripts/lucky.gd")
 const LuckyUI := preload("res://scripts/lucky_ui.gd")
 
-const VERSION := "8.5"
+const VERSION := "8.6"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910

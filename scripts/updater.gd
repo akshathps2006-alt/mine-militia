@@ -107,7 +107,7 @@ static func popup(app: Node, info: Dictionary) -> void:
 	var btn_row := VBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 10)
 	col.add_child(btn_row)
-	var state := {"req": null, "t0": 0.0}
+	var state := {"req": null, "t0": 0.0, "failed": false}
 	var timer := Timer.new()
 	timer.wait_time = 0.25
 	veil.add_child(timer)
@@ -120,6 +120,7 @@ static func popup(app: Node, info: Dictionary) -> void:
 		if int(info.size) > 0 and got != int(info.size):
 			status.text = "The download is incomplete. Check your internet and try again."
 			DirAccess.remove_absolute(apk_path())
+			state.failed = true
 			fn.bb.call(false)
 			return
 		status.text = "Download complete. Installing..."
@@ -133,8 +134,9 @@ static func popup(app: Node, info: Dictionary) -> void:
 		if d.error != "":
 			timer.stop()
 			d.cancel()
-			status.text = "Download failed: %s Tap UPDATE NOW to retry." % d.error
+			status.text = "Download failed: %s Tap UPDATE NOW to retry, or use the browser." % d.error
 			DirAccess.remove_absolute(apk_path())
+			state.failed = true
 			fn.bb.call(false)
 			return
 		if d.done:
@@ -145,13 +147,18 @@ static func popup(app: Node, info: Dictionary) -> void:
 			bar.value = 100.0 * float(d.bytes) / float(total)
 		var secs := maxf(0.1, Time.get_ticks_msec() / 1000.0 - float(state.t0))
 		status.text = "Downloading update...  %.1f / %.1f MB   %.1f MB/s   %d%%" % [d.bytes / 1048576.0, total / 1048576.0, d.bytes / 1048576.0 / secs, int(bar.value)]
+		if d.bytes == 0:
+			status.text = "Connecting to the download server... %ds (%s)" % [int(secs), d.stage]
+			if secs > 12.0 and not state.failed:
+				state.failed = true
+				fn.bb.call(true) # adds the browser button while it keeps trying
 	)
 	var start_download := func():
 		bar.visible = true
 		bar.value = 0.0
 		status.text = "Starting download..."
 		fn.bb.call(true)
-		var d := Dl.new()
+		var d: RefCounted = JDl.new() if JDl.available() else Dl.new()
 		state.req = d
 		state.t0 = Time.get_ticks_msec() / 1000.0
 		d.start(str(info.url), apk_path(), int(info.size))
@@ -161,6 +168,8 @@ static func popup(app: Node, info: Dictionary) -> void:
 		for c in btn_row.get_children():
 			c.queue_free()
 		if downloading:
+			if state.failed:
+				app._button(btn_row, "DOWNLOAD IN BROWSER", func(): OS.shell_open(str(info.url)), 56, Color("#4cae6a"))
 			app._button(btn_row, "CANCEL", func():
 				var r = state.req
 				if r != null:
@@ -174,6 +183,8 @@ static func popup(app: Node, info: Dictionary) -> void:
 			, 48, Color("#3a5172"))
 		else:
 			app._button(btn_row, "UPDATE NOW", start_download, 64, GOLD)
+			if state.failed:
+				app._button(btn_row, "DOWNLOAD IN BROWSER", func(): OS.shell_open(str(info.url)), 56, Color("#4cae6a"))
 			app._button(btn_row, "LATER", func(): veil.queue_free(), 48, Color("#3a5172"))
 	fn.bb.call(false)
 
@@ -212,6 +223,7 @@ class Dl extends RefCounted:
 	var _redirects := 0
 	var _last_move := 0
 	var _started := 0
+	var stage := "starting"
 
 	func start(u: String, p: String, expected: int) -> void:
 		path = p
@@ -246,10 +258,28 @@ class Dl extends RefCounted:
 			return false
 		_client.poll()
 		var st := _client.get_status()
+		stage = _name(st)
 		match st:
 			HTTPClient.STATUS_CONNECTED:
 				if _reading:
 					_finish()
+					return false
+				if _requested and not _reading and _client.has_response():
+					# a reply with no body (an empty redirect) never reaches the BODY state
+					var code0 := _client.get_response_code()
+					if code0 >= 300 and code0 < 400:
+						var loc0 := ""
+						var h0 := _client.get_response_headers_as_dictionary()
+						for k0 in h0:
+							if str(k0).to_lower() == "location":
+								loc0 = str(h0[k0])
+						_redirects += 1
+						if loc0 == "" or _redirects > 6:
+							error = "Download link redirected too many times."
+							return false
+						_open(loc0)
+						return true
+					error = "The download server answered %d." % code0
 					return false
 				if not _requested:
 					_requested = true
@@ -296,8 +326,8 @@ class Dl extends RefCounted:
 					return false
 				if _reading:
 					error = "The connection dropped at %d%%." % int(100.0 * bytes / maxf(1.0, total))
-		if error == "" and Time.get_ticks_msec() - _last_move > 30000:
-			error = "No data for 30 seconds (%s)." % _name(st)
+		if error == "" and Time.get_ticks_msec() - _last_move > 25000:
+			error = "No data for 25 seconds (%s)." % _name(st)
 		return error == ""
 
 	func _finish() -> void:
@@ -314,3 +344,51 @@ class Dl extends RefCounted:
 
 	func _name(st: int) -> String:
 		return ["disconnected", "resolving", "cannot resolve", "connecting", "cannot connect", "connected", "requesting", "downloading", "connection error", "TLS error"][clampi(st, 0, 9)]
+
+
+## The Android download: Java's own network stack in a background thread (the MineInstaller plugin).
+class JDl extends RefCounted:
+	var bytes := 0
+	var total := 0
+	var done := false
+	var error := ""
+	var stage := "starting"
+	var _last_bytes := -1
+	var _last_move := 0
+
+	static func available() -> bool:
+		return OS.get_name() == "Android" and Engine.has_singleton("MineInstaller") and Engine.get_singleton("MineInstaller").has_method("downloadStart")
+
+	func start(u: String, p: String, expected: int) -> void:
+		total = expected
+		_last_move = Time.get_ticks_msec()
+		Engine.get_singleton("MineInstaller").downloadStart(u, p)
+
+	func poll() -> bool:
+		if done or error != "":
+			return false
+		var parts := str(Engine.get_singleton("MineInstaller").downloadInfo()).split("|", true, 3)
+		if parts.size() < 4:
+			return true
+		bytes = int(parts[1])
+		if int(parts[2]) > 0:
+			total = int(parts[2])
+		stage = "downloading" if bytes > 0 else "connecting"
+		match parts[0]:
+			"done":
+				done = true
+				return false
+			"error":
+				error = parts[3] if parts[3] != "" else "Download error."
+				return false
+		if bytes != _last_bytes:
+			_last_bytes = bytes
+			_last_move = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - _last_move > 40000:
+			error = "No data for 40 seconds."
+			return false
+		return true
+
+	func cancel() -> void:
+		if Engine.has_singleton("MineInstaller"):
+			Engine.get_singleton("MineInstaller").downloadCancel()
