@@ -219,7 +219,24 @@ static func _spin_animation(app: Node, kind: String, result: Dictionary, done: C
 	place.call(0.0)
 	var tween := app.create_tween()
 	tween.tween_method(place, 0.0, float(target), 4.6).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(func():
+	var shown := [false]
+	var skip := Button.new()
+	skip.text = "SKIP >>"
+	skip.add_theme_font_size_override("font_size", 24)
+	skip.custom_minimum_size = Vector2(200, 56)
+	skip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	skip.offset_left = -100
+	skip.offset_right = 100
+	skip.offset_top = -120
+	skip.offset_bottom = -64
+	skip.focus_mode = Control.FOCUS_NONE
+	skip.add_theme_stylebox_override("normal", app._style(Color("#172235"), accent))
+	veil.add_child(skip)
+	var reveal := func():
+		if shown[0]:
+			return
+		shown[0] = true
+		skip.queue_free()
 		head.text = "YOU GOT"
 		var res := Label.new()
 		res.text = str(result.text)
@@ -258,6 +275,11 @@ static func _spin_animation(app: Node, kind: String, result: Dictionary, done: C
 			veil.add_child(party)
 			veil.move_child(party, 0)
 			buzz(app)
+	tween.tween_callback(reveal)
+	skip.pressed.connect(func():
+		tween.kill()
+		place.call(float(target))
+		reveal.call()
 	)
 
 ## A strong triple buzz for a rare prize (does nothing on a computer).

@@ -93,7 +93,7 @@ static func _build() -> Dictionary:
 		_house(solids, structures, houses, spots, x, gy, w, h, rng.randi_range(-1, 1), rng)
 		structures[-1].parts = solids.slice(n0)
 		taken.append([x, x + w])
-		x += w + rng.randf_range(40.0, 170.0)
+		x += w + rng.randf_range(90.0, 190.0) # always room to walk out between houses
 	# ---- landmarks
 	var n1 := solids.size()
 	_clock_tower(solids, structures, spots, 4620.0, ground(heights, 4620.0))
@@ -319,7 +319,7 @@ static func _build_city() -> Dictionary:
 			_house(solids, structures, houses, spots, x, gy, w, float(rng.randi_range(150, 185)), rng.randi_range(-1, 1), rng)
 		structures[-1].parts = solids.slice(n0)
 		taken.append([x, x + w])
-		x += w + rng.randf_range(10.0, 45.0)
+		x += w + (rng.randf_range(125.0, 200.0) if rng.randf() < 0.3 else rng.randf_range(10.0, 45.0)) # some gaps you can walk out through
 	# ---- landmarks
 	var n1 := solids.size()
 	_avengers_tower(solids, structures, houses, spots, AVENGERS_X, 1790.0)

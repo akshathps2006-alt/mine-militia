@@ -285,7 +285,7 @@ const WEAPONS := [
 	# MP40: old-school steady submachine gun
 	{"name": "MP40", "damage": 9.0, "delay": 0.088, "speed": 1250.0, "mag": 32, "reload": 1.5, "spread": 0.06, "pellets": 1, "len": 26.0, "color": Color("#ffd27a"), "kick": 2.0},
 	# M1887: the lever shotgun from Free Fire. Two heavy shots (a big close range blast), then a long reload.
-	{"name": "M1887", "damage": 13.0, "delay": 0.32, "speed": 1100.0, "mag": 2, "reload": 2.6, "spread": 0.13, "pellets": 9, "len": 32.0, "color": Color("#ffb066"), "kick": 5.0},
+	{"name": "M1887", "damage": 12.0, "delay": 0.32, "speed": 1100.0, "mag": 2, "reload": 2.6, "spread": 0.055, "pellets": 9, "len": 32.0, "color": Color("#ffb066"), "kick": 5.0},
 ]
 
 ## Guns you can hold two of (a second copy goes in the other hand).

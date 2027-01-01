@@ -43,7 +43,7 @@ func _run() -> void:
 			if st.get("hides", false):
 				hides += 1
 	print(kinds)
-	check(rooms >= 60, "many buildings (%d)" % rooms)
+	check(rooms >= 50, "many buildings (%d)" % rooms)
 	check(absf(hides / float(rooms) - 0.5) < 0.05, "half of them hide (%d of %d)" % [hides, rooms])
 	check(city.houses.size() == hides, "hiding rooms match leaf signs")
 	check(kinds.get("avengers", 0) == 1 and kinds.get("liberty", 0) == 1 and kinds.get("balloon", 0) >= 1, "Avengers Tower, Statue of Liberty and a balloon exist")
