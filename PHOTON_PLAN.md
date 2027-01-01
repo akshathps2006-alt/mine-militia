@@ -12,3 +12,8 @@ Steps:
 2. Add the Photon SDK addon (needs the zip from the user) and a tiny hello-room scene.
 3. Map our networking (rpc calls in game.gd, lobby/matchmaker) onto Fusion shared authority.
 4. Prove 2 phones in one room; only then decide about a full port.
+
+## Update (SDK received)
+- SDK zip (Fusion Godot 3.0.0 build 731) unpacked into `addons/fusion/` locally. It is PROPRIETARY (Photon license), so `addons/fusion/` is in .gitignore and must never be pushed to this public repo. CI would need the SDK from a private place (e.g. an encrypted secret/artifact) - to solve later.
+- Loads on Godot 4.6 (Linux): GDExtension registers native classes usable from GDScript: Fusion, FusionRoom, FusionRoomOptions, FusionRoomListing, FusionPlayer, FusionSpawner, FusionReplicator, FusionSharedReplicator, FusionServerReplicator, FusionRpcInfo, ... Android arm64/x86_64 libs are included.
+- Next: need the user's Photon App ID, then a hello-room scene (connect, create/join room, 2 clients).
