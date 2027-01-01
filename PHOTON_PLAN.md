@@ -22,3 +22,6 @@ Steps:
 - `photon/config.gd` holds the App ID (not a secret) and `tests/photon_hello.gd` connects, joins room "mm-hello" and prints players.
 - Run from this sandbox: the SDK loads and tries to connect, but the connection is refused (error 1023) because this cloud session's network only allows a short list of hosts. So the real connection test must run on the user's PC (Godot 4.6 editor or headless): `godot --headless --path . --script tests/photon_hello.gd -- A` in two terminals (A and B); both should print ROOM JOINED and "player joined".
 - Photon API seen via ClassDB: Fusion singleton (connect_to_photon, join_or_create_room, player_joined, ...), FusionRoom, FusionSpawner, FusionReplicator (shared authority default).
+
+## Update (hello-room scene)
+- `photon/HelloRoom.tscn` (+ `photon/hello_room.gd`): name/room fields, CONNECT / LEAVE / PING buttons, status with RTT, player list, log. Instantiates cleanly headless on 4.6 (connect itself is blocked in the cloud sandbox). Run in the Godot 4.6 editor: open the scene, F6; run twice to see two players.
