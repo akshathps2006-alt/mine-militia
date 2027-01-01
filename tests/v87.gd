@@ -37,6 +37,21 @@ func _run() -> void:
 		for x in r.results:
 			if kind == "gold" and str(x.prize.kind) == "gold": back += int(x.prize.amount)
 		check(Lucky.vouchers(main, kind) == back, kind + ": 10 vouchers spent")
+	main._begin({"mode": Data.DEATHMATCH, "map": 0, "difficulty": 1, "online": false, "my_id": 1, "roster": [main._entry(1, p, 0), main._entry(-1, p, 1)]})
+	var g = main.game
+	g.set_process(false)
+	var foe = g.soldiers[-1]
+	foe.slots = [Data.AK47, Data.SHOTGUN] as Array[int]
+	foe.pos = Vector2(1200, 300)
+	var before: int = g.pickups.size()
+	g.net_died(-1, 1, "test")
+	print(before, " ", g.pickups.size())
+	check(g.pickups.size() >= before + 2, "dropped both guns after a kill (DM)")
+	var onground := true
+	for i in range(before, g.pickups.size()):
+		var dp: Vector2 = g.pickups[i].pos
+		if not g.solid_at(dp + Vector2(0, 34)) and dp.y < g.world.y - 40: onground = false
+	check(onground, "dropped guns rest on the ground, not in mid-air")
 	var pk = load("res://scripts/packs.gd")
 	var f := FileAccess.open("res://packs_src/frost_camp/pack.json", FileAccess.READ)
 	var j = JSON.parse_string(f.get_as_text())

@@ -1879,7 +1879,12 @@ func _drop_spot(at: Vector2) -> Vector2:
 			y += 8.0
 		return Vector2(at.x, y - 30.0)
 	if not falls:
-		return at
+		var gy := clampf(at.y, 0.0, world.y - 10.0)
+		var n := 0
+		while gy < world.y and not solid_at(Vector2(at.x, gy)) and n < 400:
+			gy += 8.0
+			n += 1
+		return Vector2(at.x, gy - 30.0) if gy < world.y else at
 	var best := Vector2(-1, INF)
 	for r: Rect2 in solids:
 		if at.x >= r.position.x and at.x <= r.end.x and r.position.y >= at.y and r.position.y < best.y:
