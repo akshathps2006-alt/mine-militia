@@ -29,6 +29,8 @@ class Soldier:
 	var skins := {} # weapon index (as text) -> equipped weapon skin id
 	var boss := false
 	var robot := false # the leader cat's flying suit (story boss)
+	var brute := false # RED BRUTE, the hulk boss of Cherry Plaza
+	var slam_vis := 0.0
 	var hit_scale := 1.0
 	var anchor := Vector2.ZERO # story thieves stay near their cover
 	var ai_state := "hover"
@@ -172,6 +174,10 @@ var walls: Array[Dictionary] = [] # ice walls: {id, rect, hp, life}
 var royale := false
 var story := {} # story level data (waves, boss) when playing story mode
 var story_boss_id := 0
+var brute_on := false # this map calls the RED BRUTE in the last minute
+var brute_id := 0
+var brute_spawned := false
+var brute_clock := 0.0
 var story_t := 0.0
 var story_started := false
 var story_half := false
@@ -302,6 +308,10 @@ func start(cfg: Dictionary) -> void:
 	map_index = cfg.map
 	story = cfg.get("story", {})
 	story_boss_id = 0
+	brute_on = bool(Data.MAPS[map_index].get("brute", false)) and cfg.mode != Data.ROYALE
+	brute_id = 0
+	brute_spawned = false
+	brute_clock = 0.0
 	story_t = 0.0
 	story_started = false
 	story_half = false
@@ -587,7 +597,7 @@ func _control_player(s: Soldier, delta: float) -> void:
 		try_fire(s)
 
 func _move(s: Soldier, move: float, jet: bool, delta: float) -> void:
-	var speed := MOVE_SPEED * (1.45 if s.boost > 0.0 else 1.0) * (0.75 if s.bot else 1.0) * float(skin_of(s, s.weapon()).get("move", 1.0))
+	var speed := MOVE_SPEED * (1.45 if s.boost > 0.0 else 1.0) * (0.75 if s.bot and not s.brute else 1.0) * float(skin_of(s, s.weapon()).get("move", 1.0))
 	var pull := _pull_at(s.pos)
 	if pull != Vector2.ZERO:
 		speed *= 0.3 # hard to move properly near a black hole
@@ -1796,7 +1806,9 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 	s.hp = 0.0
 	s.clear_status()
 	s.deaths += 1
-	s.respawn = 3.0
+	s.respawn = 3.0 if brute_id == 0 or s.brute else 7.0
+	if s.brute:
+		s.respawn = 0.0
 	if royale:
 		s.respawn = 0.0
 		s.chute = false
@@ -1806,7 +1818,8 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 			s.place = _groups_alive()
 		if s.id == my_id:
 			_say("ELIMINATED  •  #%d  •  SPECTATING" % s.place, 4.0)
-	_drop_loot(s)
+	if not s.brute:
+		_drop_loot(s)
 	var killer: Soldier = soldiers.get(attacker_id)
 	s.streak = 0
 	s.multi = 0
@@ -1815,7 +1828,7 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 	if killer != null and killer != s:
 		killer.kills += 1
 		_kill_call(killer)
-		if mode == Data.TEAM:
+		if mode == Data.TEAM and killer.team < 2:
 			team_score[killer.team] += 1
 		_kill_feed(killer, s, label)
 		if killer.id == my_id:
@@ -1836,7 +1849,7 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 		_fx("smoke", s.pos, Vector2.from_angle(randf() * TAU) * randf_range(30, 110), 0.6, Color(1, 1, 1, 0.6), 16.0)
 	_sound("die", s.pos)
 	if mode == Data.SURVIVAL:
-		if s.bot:
+		if s.bot and not s.brute:
 			enemies_left -= 1
 			s.respawn = 0.0
 			if randf() < 0.22:
@@ -1984,6 +1997,8 @@ func _update_rules(delta: float) -> void:
 			_update_ctf(delta)
 			if over:
 				return
+	if brute_on and not over:
+		_update_brute(delta)
 	for s: Soldier in soldiers.values():
 		if not s.alive and s.respawn > 0.0:
 			s.respawn -= delta
@@ -2725,7 +2740,7 @@ func _waypoint(a: Vector2, b: Vector2) -> Vector2:
 ## the other direction next time, and after repeated failures roams somewhere else for a few seconds.
 ## Returns true while the escape manoeuvre is running (the normal brain is skipped).
 func _bot_unstick(s: Soldier, delta: float) -> bool:
-	if s.aboard or s.chute or s.swim or s.robot or s.anchor != Vector2.ZERO or s.web > 0.0 or s.spider > 0.0 or s.shock > 0.0:
+	if s.aboard or s.chute or s.swim or s.robot or s.brute or s.anchor != Vector2.ZERO or s.web > 0.0 or s.spider > 0.0 or s.shock > 0.0:
 		s.stuck_t = 0.0
 		return false
 	s.no_target_t = maxf(0.0, s.no_target_t - delta)
@@ -2767,6 +2782,9 @@ func _bot_unstick(s: Soldier, delta: float) -> bool:
 	return false
 
 func _control_bot(s: Soldier, delta: float) -> void:
+	if s.brute:
+		_control_brute(s, delta)
+		return
 	if s.robot:
 		_control_robot(s, delta)
 		return
@@ -3372,6 +3390,9 @@ func _draw_actors() -> void:
 					_draw_bush(c, s.pos + Vector2(0, HALF.y), _shake_of(s))
 			if friendly:
 				c.draw_string(font, s.pos + Vector2(-60, -50), s.name, HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color(1, 1, 1, 0.7))
+			continue
+		if s.brute:
+			_draw_brute(c, s)
 			continue
 		if s.robot:
 			_draw_robot(c, s)
@@ -4430,3 +4451,223 @@ func _draw_overlay() -> void:
 		c.draw_colored_polygon(PackedVector2Array([p + Vector2(-20, 0), p + Vector2(-60, 56), p + Vector2(10, 56), p + Vector2(40, 0)]), Color("#c7ced8"))
 		c.draw_colored_polygon(PackedVector2Array([p + Vector2(-100, -8), p + Vector2(-125, -52), p + Vector2(-85, -8)]), Color("#d6332b"))
 		c.draw_circle(p + Vector2(88, -6), 9.0, Color("#8ed6ff"))
+
+
+# ---------------------------------------------------------------- RED BRUTE (Cherry Plaza boss)
+
+const BRUTE_SECONDS := 60.0 # it arrives when this much time is left (or after 3 minutes in Survival)
+const BRUTE_SURVIVAL_AT := 180.0
+
+func _update_brute(delta: float) -> void:
+	if brute_spawned or not is_authority():
+		return
+	var due := false
+	if mode == Data.SURVIVAL:
+		brute_clock += delta
+		due = brute_clock >= BRUTE_SURVIVAL_AT
+	else:
+		due = time_left <= BRUTE_SECONDS
+	if due:
+		var best := Vector2.ZERO
+		var best_d := -1.0
+		var mine := me()
+		for point: Vector2 in Data.MAPS[map_index].spawns:
+			var d := point.distance_to(mine.pos) if mine != null else 0.0
+			if d > best_d:
+				best_d = d
+				best = point
+		var id := _next_bot_id
+		_next_bot_id -= 1
+		if online:
+			net_brute.rpc(id, best)
+		net_brute(id, best)
+
+@rpc("authority", "call_remote", "reliable")
+func net_brute(id: int, at: Vector2) -> void:
+	if brute_spawned:
+		return
+	brute_spawned = true
+	brute_id = id
+	var s := _add_soldier({"id": id, "name": "RED BRUTE", "team": 2, "hero": Data.VIPER, "look": {}, "bot": true})
+	s.brute = true
+	s.boss = true
+	s.hit_scale = 2.4
+	s.max_hp = 1000.0
+	s.hp = 1000.0
+	s.slots.assign([Data.PISTOL, Data.PISTOL])
+	s.power_cd = 99999.0
+	s.fuel = 100.0
+	s.pos = at
+	s.net_pos = at
+	s.protect = 1.5
+	s.aim = Vector2.RIGHT
+	_explode(at, 0, 0.0, "")
+	shake = maxf(shake, 16.0)
+	banner = "RED BRUTE HAS ARRIVED!"
+	banner_time = 4.0
+	_say("RED BRUTE  -  1000 HP  -  KILL IT!", 4.0)
+	_sound("wave", at)
+
+## The hulk walks at the nearest fighter (players and bots alike), punches, smashes the ground and charges.
+func _control_brute(s: Soldier, delta: float) -> void:
+	s.punch_vis = maxf(0.0, s.punch_vis - delta * 2.5)
+	s.slam_vis = maxf(0.0, s.slam_vis - delta * 1.6)
+	s.fire_cd -= delta
+	s.ai_cd -= delta
+	s.ai_t -= delta
+	s.power_cd -= delta
+	s.fuel = 100.0
+	var rage := s.hp < s.max_hp * 0.4
+	var t: Soldier = null
+	var best := INF
+	for o: Soldier in soldiers.values():
+		if o == s or not o.alive or o.aboard or o.vanish > 0.0:
+			continue
+		var d := o.pos.distance_to(s.pos)
+		if d < best:
+			best = d
+			t = o
+	if t == null:
+		_move(s, 0.0, false, delta)
+		return
+	var to := t.pos - s.pos
+	var dist := to.length()
+	var dir := signf(to.x) if absf(to.x) > 4.0 else signf(s.aim.x)
+	s.aim = Vector2(dir, 0.0)
+	var jump := t.pos.y < s.pos.y - 70.0 or (s.grounded and absf(s.vel.x) < 20.0 and absf(to.x) > 60.0)
+	match s.ai_state:
+		"slam":
+			_move(s, 0.0, false, delta)
+			s.slam_vis = 1.0
+			if s.ai_t <= 0.0:
+				_brute_slam(s, rage)
+				s.ai_state = "chase"
+				s.ai_cd = 6.5 if not rage else 4.5
+		"charge":
+			s.boost = 0.2
+			_move(s, dir, jump, delta)
+			s.punch_vis = 0.6
+			if dist < 110.0 or s.ai_t <= 0.0:
+				s.ai_state = "chase"
+				s.power_cd = 9.0
+		_:
+			s.ai_state = "chase"
+			s.boost = 0.2 if rage else 0.0
+			_move(s, dir if dist > 70.0 else 0.0, jump, delta)
+			if dist < 120.0 and s.fire_cd <= 0.0:
+				s.fire_cd = 0.65 if rage else 0.9
+				_brute_punch(s, dir, rage)
+			elif dist < 260.0 and s.ai_cd <= 0.0:
+				s.ai_state = "slam"
+				s.ai_t = 0.6
+			elif dist > 380.0 and dist < 950.0 and s.power_cd <= 0.0:
+				s.ai_state = "charge"
+				s.ai_t = 1.0
+
+func _brute_punch(s: Soldier, dir: float, rage: bool) -> void:
+	s.punch_vis = 1.0
+	_sound("punch", s.pos)
+	for o: Soldier in soldiers.values():
+		if o == s or not o.alive:
+			continue
+		var d := o.pos - s.pos
+		if absf(d.x) < 135.0 and absf(d.y) < 100.0 and (signf(d.x) == dir or absf(d.x) < 30.0):
+			damage_soldier(o, 45.0 * (1.25 if rage else 1.0), s.id, "SMASH")
+			o.knock = Vector2(dir * 650.0, -300.0)
+	shake = maxf(shake, 9.0)
+
+func _brute_slam(s: Soldier, rage: bool) -> void:
+	var at := s.pos + Vector2(0, HALF.y)
+	_explode(at, 0, 0.0, "")
+	_sound("punch", at)
+	shake = maxf(shake, 18.0)
+	for o: Soldier in soldiers.values():
+		if o == s or not o.alive:
+			continue
+		var d := o.pos - s.pos
+		if absf(d.x) < 300.0 and absf(d.y) < 150.0:
+			damage_soldier(o, 35.0 * (1.3 if rage else 1.0), s.id, "GROUND SLAM")
+			o.knock = Vector2(signf(d.x if d.x != 0.0 else 1.0) * 520.0, -560.0)
+
+func _draw_brute(c: CanvasItem, s: Soldier) -> void:
+	var o := s.pos
+	var dir := 1.0 if s.aim.x >= 0.0 else -1.0
+	var moving := absf(s.vel.x) > 30.0
+	var ph := clock * 9.0 if moving else 0.0
+	var rage := s.hp < s.max_hp * 0.4
+	var red := Color("#d2231f") if not rage else Color("#ff2a1c")
+	var dark := Color("#8f1512")
+	var hi := Color("#f0483c")
+	var ink := Color(INK_COLOR)
+	var foot := o.y + HALF.y
+	if rage or s.ai_state == "charge":
+		c.draw_texture_rect(Art.puff(), Rect2(o + Vector2(-110, -130), Vector2(220, 240)), false, Color(1.0, 0.15, 0.1, 0.4 + 0.15 * sin(clock * 12.0)))
+	_draw_puff(c, Vector2(o.x, foot), 46.0, Color(0, 0, 0, 0.3))
+	var hit_flash := s.hurt > 0.0
+	if hit_flash:
+		red = red.lightened(0.35)
+	# legs
+	for side in [-1.0, 1.0]:
+		var sw := sin(ph + (0.0 if side < 0.0 else PI)) * 12.0
+		var hip := Vector2(o.x + side * 15.0, o.y - 2.0)
+		var kn := Vector2(o.x + side * 17.0 + sw * 0.6, o.y + 14.0)
+		var ft := Vector2(o.x + side * 17.0 + sw, foot - 5.0)
+		c.draw_line(hip, kn, ink, 27.0, true)
+		c.draw_line(kn, ft, ink, 25.0, true)
+		c.draw_line(hip, kn, Color("#26242e"), 23.0, true)
+		c.draw_line(kn, ft, Color("#26242e"), 21.0, true)
+		c.draw_line(kn + Vector2(-4, 2), kn + Vector2(5, 7), red, 5.0, true)
+		c.draw_rect(Rect2(ft.x - 15.0 + dir * 3.0, foot - 13.0, 30.0, 13.0), ink)
+		c.draw_rect(Rect2(ft.x - 13.0 + dir * 3.0, foot - 11.0, 26.0, 9.0), Color("#1a1a20"))
+	# torso
+	var top := o.y - 74.0
+	var body := PackedVector2Array([Vector2(o.x - 46.0, top), Vector2(o.x + 46.0, top), Vector2(o.x + 27.0, o.y - 2.0), Vector2(o.x - 27.0, o.y - 2.0)])
+	c.draw_colored_polygon(body, ink)
+	var inner := PackedVector2Array([Vector2(o.x - 43.0, top + 3.0), Vector2(o.x + 43.0, top + 3.0), Vector2(o.x + 25.0, o.y - 5.0), Vector2(o.x - 25.0, o.y - 5.0)])
+	c.draw_colored_polygon(inner, red)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(o.x - 40.0, top + 5.0), Vector2(o.x - 2.0, top + 5.0), Vector2(o.x - 4.0, top + 30.0), Vector2(o.x - 34.0, top + 24.0)]), hi)
+	c.draw_colored_polygon(PackedVector2Array([Vector2(o.x + 2.0, top + 5.0), Vector2(o.x + 40.0, top + 5.0), Vector2(o.x + 34.0, top + 24.0), Vector2(o.x + 4.0, top + 30.0)]), hi)
+	c.draw_line(Vector2(o.x, top + 8.0), Vector2(o.x, o.y - 8.0), dark, 3.0)
+	for k in range(3):
+		c.draw_line(Vector2(o.x - 14.0 + k * 2.0, top + 38.0 + k * 9.0), Vector2(o.x + 14.0 - k * 2.0, top + 38.0 + k * 9.0), dark, 2.5)
+	c.draw_line(Vector2(o.x - 30.0, top + 12.0), Vector2(o.x - 20.0, top + 24.0), Color("#c8c8d0"), 3.0) # scar
+	c.draw_rect(Rect2(o.x - 28.0, o.y - 16.0, 56.0, 14.0), ink)
+	c.draw_rect(Rect2(o.x - 26.0, o.y - 14.0, 52.0, 10.0), Color("#1d1d24"))
+	c.draw_circle(Vector2(o.x, o.y - 9.0), 7.0, Color("#d9dce6"))
+	# arms: swing while walking, punch forward, raise for the slam
+	for side in [-1.0, 1.0]:
+		var sh := Vector2(o.x + side * 46.0, top + 10.0)
+		var fist := Vector2(o.x + side * 58.0, o.y - 8.0 + sin(ph + (PI if side < 0.0 else 0.0)) * 8.0)
+		if side == dir and s.punch_vis > 0.0:
+			fist = Vector2(o.x + dir * (40.0 + 62.0 * s.punch_vis), top + 30.0)
+		if s.slam_vis > 0.0:
+			fist = Vector2(o.x + side * 34.0, top - 26.0 + (1.0 - s.slam_vis) * 90.0)
+		var el := sh.lerp(fist, 0.5) + Vector2(side * 12.0, 8.0)
+		c.draw_line(sh, el, ink, 30.0, true)
+		c.draw_line(el, fist, ink, 27.0, true)
+		c.draw_line(sh, el, red, 26.0, true)
+		c.draw_line(el, fist, red, 23.0, true)
+		c.draw_line(sh + Vector2(-3, -5), el + Vector2(-2, -4), hi, 6.0, true)
+		c.draw_line(el.lerp(fist, 0.55) + Vector2(-9, 0), el.lerp(fist, 0.55) + Vector2(9, 0), Color("#26242e"), 7.0, true)
+		c.draw_circle(fist, 17.0, ink)
+		c.draw_circle(fist, 14.5, red)
+		c.draw_circle(fist + Vector2(-4, -4), 5.0, hi)
+		c.draw_circle(sh, 20.0, ink)
+		c.draw_circle(sh, 17.0, red)
+	# head
+	var hd := Vector2(o.x + dir * 4.0, top - 13.0)
+	c.draw_circle(hd, 21.0, ink)
+	c.draw_circle(hd, 18.5, red)
+	c.draw_colored_polygon(PackedVector2Array([hd + Vector2(-19, -4), hd + Vector2(-14, -22), hd + Vector2(0, -26), hd + Vector2(14, -22), hd + Vector2(19, -4), hd + Vector2(8, -13), hd + Vector2(-8, -12)]), Color("#15131a"))
+	c.draw_line(hd + Vector2(dir * 2.0, -8.0), hd + Vector2(dir * 17.0, -4.0), ink, 4.0, true)
+	c.draw_line(hd + Vector2(dir * 2.0, -8.0), hd + Vector2(dir * -13.0, -4.0), ink, 4.0, true)
+	c.draw_circle(hd + Vector2(dir * 10.0, -1.0), 3.6, Color("#fff2a0"))
+	c.draw_circle(hd + Vector2(dir * -3.0, -1.0), 3.6, Color("#fff2a0"))
+	c.draw_rect(Rect2(hd.x + dir * 3.0 - 9.0, hd.y + 8.0, 18.0, 5.0), Color("#f2f2f2"))
+	c.draw_line(Vector2(hd.x + dir * 3.0 - 9.0, hd.y + 10.5), Vector2(hd.x + dir * 3.0 + 9.0, hd.y + 10.5), ink, 1.5)
+	if s.hp < s.max_hp:
+		var w := 90.0
+		var bar := Rect2(o.x - w * 0.5, top - 52.0, w, 8.0)
+		c.draw_rect(bar.grow(2.0), ink)
+		c.draw_rect(bar, Color("#3a0e0e"))
+		c.draw_rect(Rect2(bar.position, Vector2(w * clampf(s.hp / s.max_hp, 0.0, 1.0), 8.0)), Color("#ff4a3c"))

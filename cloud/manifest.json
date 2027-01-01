@@ -26,6 +26,15 @@
    "version": "1",
    "sha256": "54f770aee1a632de44f038c0673433776e1f32611f09a9bf9985b0e4502ad060",
    "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/frost_camp.pck"
+  },
+  {
+   "id": "cherry_plaza",
+   "name": "Cherry Plaza",
+   "desc": "Cherry blossom plaza with a grand white hall, red and blue towers, a reflecting pond and falling petals. In the last minute of a match (or 3 minutes into Survival) the RED BRUTE, a 1000 HP hulk, smashes in and attacks everyone. Free.",
+   "size": 2080,
+   "version": "1",
+   "sha256": "4a82e7996c3ab6536cf357f3203ec76898ee255356d547b00603f1245ee5ebd6",
+   "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/cherry_plaza.pck"
   }
  ]
 }

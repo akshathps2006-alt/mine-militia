@@ -418,6 +418,15 @@ func _draw() -> void:
 		else:
 			_text(Vector2(0, fy + 16), e.text, 14, Color("#f2ead5"), w, HORIZONTAL_ALIGNMENT_CENTER)
 			fy += 22.0
+	if game.brute_id != 0 and game.soldiers.has(game.brute_id) and game.soldiers[game.brute_id].alive:
+		var bb: Object = game.soldiers[game.brute_id]
+		var bw := 380.0
+		var bx := (w - bw) * 0.5
+		var by := h * 0.15
+		_panel(Rect2(bx - 10, by - 24, bw + 20, 46))
+		_text(Vector2(0, by - 6), "RED BRUTE   %d / %d" % [int(ceil(bb.hp)), int(bb.max_hp)], 16, Color("#ff8a7a"), w, HORIZONTAL_ALIGNMENT_CENTER)
+		draw_rect(Rect2(bx, by + 2, bw, 12), Color("#3a0e0e"))
+		draw_rect(Rect2(bx, by + 2, bw * clampf(bb.hp / bb.max_hp, 0.0, 1.0), 12), Color("#ff4a3c"))
 	if game.banner_time > 0.0:
 		_text(Vector2(0, h * 0.24), game.banner, 30, Color("#ffd76a"), w, HORIZONTAL_ALIGNMENT_CENTER)
 	if game.royale and s.aboard:

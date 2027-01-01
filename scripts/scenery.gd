@@ -19,8 +19,10 @@ const THEMES := [
 	{"far": Color("#86b4c8"), "mid": Color("#5f9a7e"), "near": Color("#3d7a52"), "rock": Color("#7a6a52"), "top": Color("#6fbf3f"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.6, 0.6), "fall": 18.0},
 	{"far": Color("#9fb3c8"), "mid": Color("#7c8ea6"), "near": Color("#5b6b82"), "rock": Color("#6a6e78"), "top": Color("#8f9399"), "cloud": Color(1, 1, 1, 0.85), "mote": Color(1.0, 0.95, 0.8, 0.4), "fall": 10.0},
 	{"far": Color("#0a1440"), "mid": Color("#060c2a"), "near": Color("#030618"), "rock": Color("#0b1233"), "top": Color("#3fb6ff"), "cloud": Color(0.2, 0.45, 1.0, 0.12), "mote": Color(0.4, 0.75, 1.0, 0.8), "fall": -30.0},
-	{"far": Color("#1d3f86"), "mid": Color("#15306a"), "near": Color("#0e2352"), "rock": Color("#6d89b3"), "top": Color("#f2f9ff"), "cloud": Color(0.55, 0.8, 1.0, 0.16), "mote": Color(1, 1, 1, 0.95), "fall": 46.0}
+	{"far": Color("#1d3f86"), "mid": Color("#15306a"), "near": Color("#0e2352"), "rock": Color("#6d89b3"), "top": Color("#f2f9ff"), "cloud": Color(0.55, 0.8, 1.0, 0.16), "mote": Color(1, 1, 1, 0.95), "fall": 46.0},
+	{"far": Color("#b9b7d6"), "mid": Color("#9f9cc0"), "near": Color("#7f7ba3"), "rock": Color("#8a8597"), "top": Color("#eadfea"), "cloud": Color(1.0, 0.92, 0.95, 0.55), "mote": Color(1.0, 0.8, 0.88, 0.5), "fall": 38.0},
 ]
+const CHERRY_THEME := 11 # CHERRY PLAZA, the downloaded blossom map
 const FROST_THEME := 10 # FROST CAMP, the downloaded frozen mine map
 const KEEP := 4 # SKYFALL KEEP, the bottomless fortress
 const VALE := 6 # EMERALD FALLS, the green valley with waterfalls
@@ -144,6 +146,8 @@ func build(index: int, cam: Camera2D) -> void:
 		_build_solo()
 	if Data.MAPS[map_index].get("frost", false):
 		_build_frost()
+	if Data.MAPS[map_index].get("cherry", false):
+		_build_cherry()
 	_motes = _node(_draw_motes)
 	_mote_list.clear()
 	for i in range([0, 22, 46, 90][quality]):
@@ -189,6 +193,8 @@ func _process(delta: float) -> void:
 		_frost_front.queue_redraw()
 		if Engine.get_process_frames() % 2 == 0:
 			_frost_back.queue_redraw()
+	if _cherry_front != null and is_instance_valid(_cherry_front):
+		_cherry_front.queue_redraw()
 	if _solo_front != null and is_instance_valid(_solo_front):
 		_solo_front.queue_redraw()
 	if _solo_back != null and is_instance_valid(_solo_back):
@@ -212,7 +218,7 @@ func _draw_sky(n: Node2D) -> void:
 	n.draw_polygon(PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, 40), Vector2(-half.x, 40)]), PackedColorArray([sky[0], sky[0], mid, mid]))
 	n.draw_polygon(PackedVector2Array([Vector2(-half.x, 40), Vector2(half.x, 40), half, Vector2(-half.x, half.y)]), PackedColorArray([mid, mid, sky[1], sky[1]]))
 	var sun := Vector2(half.x * 0.45, -half.y * 0.45)
-	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0"), Color("#fff1c8"), Color("#6fc6ff"), Color("#bfe6ff")][_theme()]
+	var glow: Color = [Color("#cfe4ff"), Color("#fff0b0"), Color("#ffc18a"), Color("#dff4ff"), Color("#c9a6ff"), Color("#9fd0ff"), Color("#fff4c0"), Color("#fffbd0"), Color("#fff1c8"), Color("#6fc6ff"), Color("#bfe6ff"), Color("#ffe0ea")][_theme()]
 	n.draw_texture_rect(Art.puff(), Rect2(sun - Vector2(190, 190), Vector2(380, 380)), false, Color(glow, 0.55))
 	n.draw_circle(sun, 46.0, glow.lightened(0.4))
 	if map_index == 0:
@@ -473,11 +479,14 @@ func _outline(r: Rect2, rng: RandomNumberGenerator) -> PackedVector2Array:
 func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator) -> void:
 	var theme: Dictionary = THEMES[_theme()]
 	var frost: bool = Data.MAPS[map_index].get("frost", false)
-	if frost:
+	var cherry: bool = Data.MAPS[map_index].get("cherry", false)
+	if cherry:
+		_cherry_deco(n, r, rng)
+	elif frost:
 		_frost_deco(n, r, rng)
 	else:
 		_props(n, r, solids, rng)
-	if r.end.y < world.y - 1.0 and not Data.MAPS[map_index].get("solo", false) and not frost:
+	if r.end.y < world.y - 1.0 and not Data.MAPS[map_index].get("solo", false) and not frost and not cherry:
 		_hanging(n, r, rng)
 	var pts := _outline(r, rng)
 	var uvs := PackedVector2Array()
@@ -493,6 +502,8 @@ func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator)
 		_:
 			if Data.MAPS[map_index].get("frost", false):
 				_ice(n, r, rng)
+			elif Data.MAPS[map_index].get("cherry", false):
+				_stone(n, r, rng)
 		KEEP: _slate(n, r, rng)
 	var closed := pts.duplicate()
 	closed.append(pts[0])
@@ -899,6 +910,8 @@ func _draw_solo_front(n: Node2D) -> void:
 		n.draw_circle(Vector2(sx, sy), 2.0 + (i % 3), Color(blue, 0.7))
 
 func _theme() -> int:
+	if Data.MAPS[map_index].get("cherry", false):
+		return CHERRY_THEME
 	if Data.MAPS[map_index].get("frost", false):
 		return FROST_THEME
 	if Data.MAPS[map_index].get("solo", false):
@@ -1913,3 +1926,184 @@ func _draw_frost_front(n: Node2D) -> void:
 		var sx := fposmod(i * 91.0 + sin(_clock * 0.7 + i) * 30.0, 3000.0)
 		var sy := 1560.0 - fposmod(_clock * (24.0 + (i % 5) * 9.0) + i * 131.0, 1500.0)
 		n.draw_circle(Vector2(sx, sy), 1.6 + (i % 3) * 0.7, Color(0.75, 0.93, 1.0, 0.55))
+
+
+# ---------------------------------------------------------------- CHERRY PLAZA (downloaded map)
+var _cherry_back: Node2D
+var _cherry_front: Node2D
+
+func _build_cherry() -> void:
+	_cherry_back = Node2D.new()
+	_cherry_back.draw.connect(_draw_cherry_back.bind(_cherry_back))
+	_blocks.add_child(_cherry_back)
+	_blocks.move_child(_cherry_back, 0)
+	_cherry_front = Node2D.new()
+	_cherry_front.draw.connect(_draw_cherry_front.bind(_cherry_front))
+	_blocks.add_child(_cherry_front)
+
+## Plaza paving: pale stone slabs with joints.
+func _stone(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
+	var y := r.position.y + 22.0
+	var row := 0
+	while y < r.end.y - 6.0:
+		n.draw_line(Vector2(r.position.x + 4, y), Vector2(r.end.x - 4, y), Color(0.3, 0.25, 0.4, 0.22), 2.0)
+		var x := r.position.x + (0.0 if row % 2 == 0 else 34.0)
+		while x < r.end.x - 4.0:
+			if x > r.position.x + 4.0:
+				n.draw_line(Vector2(x, y - 22.0), Vector2(x, y), Color(0.3, 0.25, 0.4, 0.2), 2.0)
+			x += 68.0
+		y += 22.0
+		row += 1
+	n.draw_rect(Rect2(r.position.x + 3, r.position.y + 3, r.size.x - 6, 4), Color(1, 1, 1, 0.55))
+
+## Platform dressing: flower planters, ammo crates, sandbags and lamp posts on top.
+func _cherry_deco(n: Node2D, r: Rect2, rng: RandomNumberGenerator) -> void:
+	if r.size.x < 200.0 or r.position.y > 1500.0:
+		return
+	var top := r.position.y
+	var cx := r.position.x + rng.randf_range(24.0, r.size.x - 120.0)
+	match rng.randi() % 4:
+		0:
+			_box(n, Rect2(cx, top - 26, 72, 26), Color("#b9b2c6"))
+			for k in range(7):
+				var fx := cx + 8.0 + k * 9.5
+				n.draw_circle(Vector2(fx, top - 32 - (k % 2) * 4), 6.0, [Color("#ff8fb8"), Color("#ffd1e0"), Color("#ffe27a")][k % 3])
+				n.draw_circle(Vector2(fx, top - 32 - (k % 2) * 4), 2.2, Color("#ffd24a"))
+		1:
+			_box(n, Rect2(cx, top - 34, 64, 34), Color("#4d5b44"))
+			n.draw_rect(Rect2(cx + 4, top - 29, 56, 5), Color("#d9b43a"))
+			n.draw_line(Vector2(cx + 8, top - 15), Vector2(cx + 56, top - 15), Color("#343e2e"), 3.0)
+		2:
+			for k in range(3):
+				n.draw_circle(Vector2(cx + 14 + k * 24, top - 11), 13.0, INK)
+				n.draw_circle(Vector2(cx + 14 + k * 24, top - 11), 11.0, Color("#b39d6a"))
+			n.draw_circle(Vector2(cx + 26, top - 27), 12.0, INK)
+			n.draw_circle(Vector2(cx + 26, top - 27), 10.0, Color("#c2ac78"))
+		_:
+			n.draw_line(Vector2(cx, top), Vector2(cx, top - 88), INK, 6.0)
+			n.draw_line(Vector2(cx, top), Vector2(cx, top - 88), Color("#2c2a36"), 3.0)
+			n.draw_circle(Vector2(cx, top - 94), 9.0, Color("#fff3c0"))
+			n.draw_texture_rect(Art.puff(), Rect2(cx - 40, top - 134, 80, 80), false, Color(1.0, 0.92, 0.6, 0.35))
+
+func _cherry_tree(n: Node2D, x: float, base: float, scale: float, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var trunk := PackedVector2Array([Vector2(x - 20 * scale, base), Vector2(x - 11 * scale, base - 160 * scale), Vector2(x + 13 * scale, base - 170 * scale), Vector2(x + 24 * scale, base)])
+	n.draw_colored_polygon(trunk, Color("#4a3030"))
+	n.draw_polyline(PackedVector2Array([Vector2(x - 6 * scale, base - 120 * scale), Vector2(x - 90 * scale, base - 200 * scale), Vector2(x - 150 * scale, base - 215 * scale)]), Color("#4a3030"), 14.0 * scale, true)
+	n.draw_polyline(PackedVector2Array([Vector2(x + 8 * scale, base - 130 * scale), Vector2(x + 95 * scale, base - 205 * scale), Vector2(x + 160 * scale, base - 230 * scale)]), Color("#4a3030"), 13.0 * scale, true)
+	var cols := [Color("#f49ab8"), Color("#f7b3c9"), Color("#ffd0de"), Color("#ee86ab"), Color("#ffe3ec")]
+	var centre := Vector2(x, base - 260.0 * scale)
+	for k in range(46):
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * 150.0 * scale
+		var p := centre + Vector2(cos(a) * d * 1.25, sin(a) * d * 0.75)
+		n.draw_circle(p, rng.randf_range(24.0, 44.0) * scale, cols[k % cols.size()])
+	for k in range(26):
+		var a2 := rng.randf() * TAU
+		var d2 := sqrt(rng.randf()) * 140.0 * scale
+		n.draw_circle(centre + Vector2(cos(a2) * d2 * 1.25, sin(a2) * d2 * 0.7 - 16.0 * scale), rng.randf_range(8.0, 16.0) * scale, Color(1, 1, 1, 0.5))
+
+func _cherry_tower(n: Node2D, deck: Rect2, banner: Color, label: String) -> void:
+	var foot := 1560.0
+	var steel := Color("#3a3f50")
+	for lx in [deck.position.x + 20.0, deck.end.x - 30.0]:
+		n.draw_rect(Rect2(lx, deck.end.y, 10, foot - deck.end.y), steel)
+	n.draw_line(Vector2(deck.position.x + 25, deck.end.y), Vector2(deck.end.x - 25, foot - 40), steel, 5.0)
+	n.draw_line(Vector2(deck.end.x - 25, deck.end.y), Vector2(deck.position.x + 25, foot - 40), steel, 5.0)
+	n.draw_rect(Rect2(deck.position.x, deck.position.y - 40, deck.size.x, 6), steel)
+	for k in range(9):
+		n.draw_line(Vector2(deck.position.x + 8 + k * deck.size.x / 8.5, deck.position.y), Vector2(deck.position.x + 8 + k * deck.size.x / 8.5, deck.position.y - 40), steel, 3.0)
+	var bx := deck.position.x + deck.size.x * 0.5
+	n.draw_rect(Rect2(bx - 34, deck.position.y - 190, 68, 120), INK)
+	n.draw_rect(Rect2(bx - 31, deck.position.y - 187, 62, 113), banner)
+	n.draw_colored_polygon(PackedVector2Array([Vector2(bx - 31, deck.position.y - 74), Vector2(bx, deck.position.y - 92), Vector2(bx + 31, deck.position.y - 74)]), INK)
+	n.draw_circle(Vector2(bx, deck.position.y - 140), 16.0, Color("#f3eee0"))
+	n.draw_string(ThemeDB.fallback_font, Vector2(bx - 20, deck.position.y - 134), label, HORIZONTAL_ALIGNMENT_CENTER, 40, 18, banner.darkened(0.3))
+	n.draw_rect(Rect2(bx - 36, deck.position.y - 226, 72, 30), steel) # searchlight
+	n.draw_circle(Vector2(bx, deck.position.y - 211), 11.0, Color("#fff3c0"))
+	n.draw_texture_rect(Art.puff(), Rect2(bx - 90, deck.position.y - 300, 180, 160), false, Color(1.0, 0.95, 0.7, 0.22))
+
+func _draw_cherry_back(n: Node2D) -> void:
+	var w := 3200.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	# far skyline and soft hills
+	for i in range(9):
+		var bx := 80.0 + i * 380.0
+		n.draw_rect(Rect2(bx, 800 + (i % 3) * 30, 60 + (i % 4) * 16, 260), Color("#b5b4d2"))
+	var hill := PackedVector2Array([Vector2(0, 1130)])
+	for i in range(33):
+		hill.append(Vector2(i * 100.0, 1040.0 + sin(i * 0.5) * 34.0))
+	hill.append(Vector2(w, 1130))
+	hill.append(Vector2(w, 1560))
+	hill.append(Vector2(0, 1560))
+	n.draw_colored_polygon(hill, Color("#a6cf8c"))
+	n.draw_rect(Rect2(0, 1250, w, 310), Color("#97c67b"))
+	# the grand hall: white colonnade, portico and a dome with a flag
+	var hx := 1600.0
+	var base := 1130.0
+	n.draw_rect(Rect2(hx - 560, base - 70, 1120, 70), Color("#e9e6ee"))
+	n.draw_rect(Rect2(hx - 560, base - 74, 1120, 8), Color("#ffffff"))
+	for k in range(-5, 6):
+		n.draw_rect(Rect2(hx + k * 88.0 - 10, base - 70, 20, 62), Color("#cfcbd8"))
+	n.draw_rect(Rect2(hx - 420, base - 215, 840, 145), Color("#f6f4f9"))
+	n.draw_rect(Rect2(hx - 420, base - 215, 840, 145), INK, false, 3.0)
+	for row in range(2):
+		for k in range(-4, 5):
+			var wx := hx + k * 88.0 - 14.0
+			n.draw_rect(Rect2(wx, base - 190 + row * 66, 28, 44), INK)
+			n.draw_rect(Rect2(wx + 2, base - 188 + row * 66, 24, 40), Color("#ffd98a"))
+	n.draw_colored_polygon(PackedVector2Array([Vector2(hx - 450, base - 215), Vector2(hx, base - 290), Vector2(hx + 450, base - 215)]), Color("#fdfcff"))
+	n.draw_polyline(PackedVector2Array([Vector2(hx - 450, base - 215), Vector2(hx, base - 290), Vector2(hx + 450, base - 215), Vector2(hx - 450, base - 215)]), INK, 3.0)
+	for k in range(-3, 4):
+		n.draw_rect(Rect2(hx + k * 100.0 - 16, base - 212, 32, 142), Color("#ffffff"))
+		n.draw_rect(Rect2(hx + k * 100.0 - 16, base - 212, 32, 142), Color("#b9b5c8"), false, 2.0)
+	n.draw_rect(Rect2(hx - 150, base - 330, 300, 60), Color("#f2f0f7"))
+	n.draw_colored_polygon(PackedVector2Array([Vector2(hx - 160, base - 330), Vector2(hx - 120, base - 420), Vector2(hx + 120, base - 420), Vector2(hx + 160, base - 330)]), Color("#ffffff"))
+	n.draw_arc(Vector2(hx, base - 330), 120.0, PI, TAU, 24, INK, 3.0)
+	n.draw_line(Vector2(hx, base - 440), Vector2(hx, base - 520), INK, 4.0)
+	# grand steps
+	for k in range(7):
+		n.draw_rect(Rect2(hx - 130 - k * 10.0, base + k * 0.0 - 6 + k * 3.0, 260 + k * 20.0, 6), Color("#dedae6"))
+	# lawn path, lamps and low hedges
+	for k in range(-6, 7):
+		if k % 2 == 0:
+			n.draw_line(Vector2(hx + k * 210.0, 1230), Vector2(hx + k * 210.0, 1170), INK, 5.0)
+			n.draw_circle(Vector2(hx + k * 210.0, 1164), 8.0, Color("#fff3c0"))
+	# helicopter parked on the right lawn
+	var hp := Vector2(2560, 1190)
+	n.draw_colored_polygon(PackedVector2Array([hp + Vector2(-70, 0), hp + Vector2(-40, -36), hp + Vector2(40, -36), hp + Vector2(80, -8), hp + Vector2(180, -16), hp + Vector2(180, -4), hp + Vector2(70, 14), hp + Vector2(-60, 16)]), Color("#3b4252"))
+	n.draw_colored_polygon(PackedVector2Array([hp + Vector2(-60, -6), hp + Vector2(-34, -30), hp + Vector2(10, -30), hp + Vector2(10, -4)]), Color("#8fd0ea"))
+	n.draw_line(hp + Vector2(-30, 20), hp + Vector2(60, 20), INK, 3.0)
+	n.draw_line(hp + Vector2(0, -36), hp + Vector2(0, -50), INK, 4.0)
+	# blossom trees behind and around the plaza
+	for t in [[260.0, 1560.0, 1.15, 1], [720.0, 1300.0, 0.7, 2], [1050.0, 1180.0, 0.6, 3], [2150.0, 1180.0, 0.6, 4], [2480.0, 1300.0, 0.7, 5], [2940.0, 1560.0, 1.15, 6], [1600.0, 1180.0, 0.5, 7]]:
+		_cherry_tree(n, t[0], t[1], t[2], int(t[3]) * 101)
+	# the reflecting pond at the foot of the plaza
+	n.draw_rect(Rect2(830, 1480, 1540, 80), Color("#8fb8e0"))
+	n.draw_rect(Rect2(830, 1480, 1540, 10), Color("#b9d6f0"))
+	n.draw_rect(Rect2(830, 1480, 1540, 80), INK, false, 3.0)
+	_cherry_tower(n, Rect2(100, 1040, 440, 34), Color("#b0262e"), "A")
+	_cherry_tower(n, Rect2(2660, 1040, 440, 34), Color("#2a62d8"), "B")
+
+func _draw_cherry_front(n: Node2D) -> void:
+	var cam := camera.get_screen_center_position() if camera != null else Vector2(1600, 850)
+	# rotor of the parked helicopter and pond ripples
+	var hp := Vector2(2560, 1140)
+	var ang := _clock * 2.0
+	n.draw_line(hp + Vector2(cos(ang), 0) * 150.0, hp - Vector2(cos(ang), 0) * 150.0, Color(0.15, 0.15, 0.2, 0.6), 5.0)
+	for i in range(6):
+		var rx := 900.0 + fposmod(i * 260.0 + _clock * 12.0, 1400.0)
+		n.draw_arc(Vector2(rx, 1520.0 + (i % 2) * 14.0), 10.0 + fposmod(_clock * 8.0 + i * 5.0, 22.0), 0.0, TAU, 20, Color(1, 1, 1, 0.3), 2.0)
+	# falling cherry petals around the camera
+	var count: int = 24 if quality <= 0 else [40, 70, 110][clampi(quality - 1, 0, 2)]
+	for i in range(count):
+		var fall := 70.0 + (i % 5) * 22.0
+		var px := cam.x - 900.0 + fposmod(i * 137.0 + _clock * (26.0 + (i % 4) * 8.0) + sin(_clock * 0.8 + i) * 55.0, 1800.0)
+		var py := cam.y - 560.0 + fposmod(i * 89.0 + _clock * fall, 1120.0)
+		var rot := _clock * (1.5 + (i % 3)) + i
+		var sz := 5.0 + (i % 4) * 1.6
+		var d := Vector2(cos(rot), sin(rot)) * sz
+		var pts := PackedVector2Array([Vector2(px, py) + d, Vector2(px, py) + d.orthogonal() * 0.5, Vector2(px, py) - d * 0.8, Vector2(px, py) - d.orthogonal() * 0.5])
+		n.draw_colored_polygon(pts, Color("#ffb7cf") if i % 3 != 0 else Color("#ffe0ea"))
