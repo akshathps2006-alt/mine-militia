@@ -1851,25 +1851,34 @@ func _drop_loot(s: Soldier) -> void:
 	var added := 0
 	for w in s.slots:
 		if w != Data.PISTOL:
-			pickups.append({"pos": _drop_spot(s.pos) + Vector2(w * 9 - 40, 0), "kind": w, "timer": 0.0, "once": true})
+			pickups.append(_loot_drop(s.pos + Vector2(w * 9 - 40, -6), w))
 			added += 1
 	if s.grenades > 0:
-		pickups.append({"pos": _drop_spot(s.pos) + Vector2(36, 0), "kind": "grenade", "timer": 0.0, "once": true})
+		pickups.append(_loot_drop(s.pos + Vector2(36, -6), "grenade"))
 		added += 1
-	if added == 0 or royale:
-		return
-	# keep long matches light: the oldest dropped guns disappear first (same rule on every device)
-	var drops := 0
+
+## A gun or grenade dropped by a dead soldier: it falls to the ground and stays 35 seconds.
+func _loot_drop(at: Vector2, kind: Variant) -> Dictionary:
+	return {"pos": at, "kind": kind, "timer": 0.0, "once": true, "life": 35.0, "vy": 0.0}
+
+## Falling and expiry of dropped loot (hidden, not removed, so item numbers stay equal on every device).
+func _update_drops(delta: float) -> void:
 	for p in pickups:
-		if p.get("once", false) and p.kind is int:
-			drops += 1
-	var i := 0
-	while drops > 24 and i < pickups.size():
-		if pickups[i].get("once", false) and pickups[i].kind is int:
-			pickups.remove_at(i)
-			drops -= 1
+		if not p.has("life") or p.timer > 0.0:
+			continue
+		p.life -= delta
+		if p.life <= 0.0:
+			p.timer = 1.0e9
+			continue
+		if p.get("rest", false):
+			continue
+		p.vy = minf(p.vy + 1400.0 * delta, 900.0)
+		var np: Vector2 = p.pos + Vector2(0, p.vy * delta)
+		if solid_at(np + Vector2(0, 24)) or np.y >= world.y - 30.0:
+			p.rest = true
+			p.vy = 0.0
 		else:
-			i += 1
+			p.pos = np
 
 ## Where a dropped item comes to rest: on bottomless maps, the ledge below.
 func _drop_spot(at: Vector2) -> Vector2:
@@ -2254,6 +2263,7 @@ var _pick_acc := 0.0
 var _pick_tick := 0
 
 func _update_pickups(delta: float) -> void:
+	_update_drops(delta)
 	if pickups.size() > 120: # a big map has hundreds of items: check them every third frame
 		_pick_acc += delta
 		_pick_tick += 1
@@ -3295,6 +3305,8 @@ func _draw_actors() -> void:
 			_draw_emote(c, s)
 	for p in pickups:
 		if p.timer > 0.0 or not view.has_point(p.pos):
+			continue
+		if p.has("life") and p.life < 6.0 and int(p.life * 5.0) % 2 == 0:
 			continue
 		var at: Vector2 = p.pos + Vector2(0, sin(clock * 3.0 + p.pos.x) * 4.0)
 		_draw_puff(c, at, 34.0, Color(1.0, 0.95, 0.6, 0.35))

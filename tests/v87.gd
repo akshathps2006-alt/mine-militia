@@ -47,11 +47,34 @@ func _run() -> void:
 	g.net_died(-1, 1, "test")
 	print(before, " ", g.pickups.size())
 	check(g.pickups.size() >= before + 2, "dropped both guns after a kill (DM)")
+	for i in range(120):
+		g._update_pickups(1.0 / 60.0)
 	var onground := true
 	for i in range(before, g.pickups.size()):
 		var dp: Vector2 = g.pickups[i].pos
-		if not g.solid_at(dp + Vector2(0, 34)) and dp.y < g.world.y - 40: onground = false
-	check(onground, "dropped guns rest on the ground, not in mid-air")
+		if not g.pickups[i].get("rest", false) or dp.distance_to(Vector2(1200, 300)) > 1500: onground = false
+		if g.pickups[i].timer > 0.0: onground = false
+	check(onground, "dropped guns fell and rest on the ground after 2 s")
+	for i in range(60 * 30):
+		g._update_pickups(1.0 / 60.0)
+	check(g.pickups[before].timer <= 0.0, "still there after ~32 s")
+	for i in range(60 * 6):
+		g._update_pickups(1.0 / 60.0)
+	check(g.pickups[before].timer > 0.0, "gone after 35 s")
+	var me = g.me()
+	me.slots = [Data.PISTOL, Data.PISTOL] as Array[int]
+	me.slot = 0
+	g.net_died(-1, 1, "again") if false else null
+	var ak: Dictionary = {}
+	for pp in g.pickups:
+		if pp.kind is int and pp.kind == Data.AK47 and pp.timer <= 0.0: ak = pp
+	check(ak.is_empty(), "(expired drops stay hidden)")
+	var fresh: Dictionary = g._loot_drop(Vector2(1300, 300), Data.AK47)
+	fresh.rest = true
+	g.pickups.append(fresh)
+	me.pos = Vector2(1300, 300)
+	g._update_pickups(1.0 / 60.0)
+	check(me.slots.has(Data.AK47), "player walks over a dropped gun and takes it")
 	var pk = load("res://scripts/packs.gd")
 	var f := FileAccess.open("res://packs_src/frost_camp/pack.json", FileAccess.READ)
 	var j = JSON.parse_string(f.get_as_text())
