@@ -22,7 +22,7 @@ const Chat := preload("res://scripts/chat.gd")
 const Lucky := preload("res://scripts/lucky.gd")
 const LuckyUI := preload("res://scripts/lucky_ui.gd")
 
-const VERSION := "9.3"
+const VERSION := "9.4"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -1068,6 +1068,27 @@ func open_story() -> void:
 	if not Story.installed():
 		show_downloads(show_home)
 		return
+	# Story content is a cloud download: if a newer version is up there, send the player to update it first.
+	var http := HTTPRequest.new()
+	http.timeout = 6.0
+	ui.add_child(http)
+	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+		http.queue_free()
+		var stale: Array = []
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			for pack: Dictionary in Packs.parse_manifest(body):
+				var have := Packs.installed_version(pack.id)
+				if pack.id in ["story_mode", "cherry_plaza"] and have != "" and have != pack.version:
+					stale.append(pack.name.capitalize())
+		if stale.is_empty():
+			_open_story_chapters()
+		else:
+			show_downloads(show_home, "NEW STORY CONTENT: tap UPDATE on " + ", ".join(stale) + ", then close and reopen the game."))
+	if http.request(Packs.MANIFEST_URL) != OK:
+		http.queue_free()
+		_open_story_chapters()
+
+func _open_story_chapters() -> void:
 	var chapters: Array = []
 	for n in range(1, 10):
 		var lv := Story.load_level(n)
@@ -1163,10 +1184,10 @@ func _play_cutscene(beats: Array, done: Callable) -> void:
 	scene.finished.connect(done)
 
 ## Extra content (new maps and other big files) that players download when they want it.
-func show_downloads(back: Callable) -> void:
+func show_downloads(back: Callable, notice := "") -> void:
 	var root := _new_screen("downloads")
 	_label(root, "DOWNLOADS", 30, Color("#ffd23f"))
-	var note := _label(root, "Extra maps and files, free. Use Wi-Fi for big ones.", 14, Color("#9fb3c8"))
+	var note := _label(root, notice if notice != "" else "Extra maps and files, free. Use Wi-Fi for big ones.", 14, Color("#ffd23f") if notice != "" else Color("#9fb3c8"))
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var status := _label(root, "Checking the cloud...", 16, Color("#dbe4f2"))
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1261,9 +1282,12 @@ func _download_row(list: VBoxContainer, pack: Dictionary) -> void:
 	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
 		tick.stop()
 		bar.visible = false
+		var was_mounted := Packs.mounted.has(pack.id)
 		if result == HTTPRequest.RESULT_SUCCESS and code == 200 and Packs.finish_download(pack):
 			sfx.play("pickup")
 			refresh.call()
+			if was_mounted:
+				desc.text = pack.desc + "  (UPDATED: close and reopen the game to use the new version)"
 		else:
 			DirAccess.remove_absolute(Packs.file_for(pack.id) + ".part")
 			button.text = "FAILED, RETRY"
