@@ -75,6 +75,9 @@
    "scene": "serum"
   },
   {
+   "scene": "escape"
+  },
+  {
    "fight": "hulk"
   },
   {
@@ -142,8 +145,31 @@
     "auto": 1.6
    },
    {
+    "bg": "plane_fly",
+    "auto": 4.5,
+    "text": "A military plane crosses the sky above the blossom city.",
+    "cam": {
+     "z": [
+      1.0,
+      1.3
+     ],
+     "fx": [
+      0.4,
+      0.7
+     ],
+     "fy": [
+      0.5,
+      0.45
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    },
+    "fade": true
+   },
+   {
     "bg": "plane_inside",
-    "text": "A military plane. Viper sits with three soldiers in uniform. Their faces are covered.",
+    "auto": 4.5,
+    "text": "Inside, Viper sits with three soldiers in uniform. Their faces are covered.",
     "chars": [
      {
       "id": "VIPER",
@@ -166,7 +192,22 @@
       "weapon": 1
      }
     ],
-    "fade": true
+    "cam": {
+     "z": [
+      1.0,
+      1.35
+     ],
+     "fx": [
+      0.6,
+      0.45
+     ],
+     "fy": [
+      0.5,
+      0.55
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plane_inside",
@@ -194,103 +235,465 @@
       "x": 0.1,
       "weapon": 1
      }
-    ]
-   },
-   {
-    "bg": "plane_fly",
-    "text": "The plane tears through the sky above the blossom city.",
-    "auto": 0,
-    "fade": true
+    ],
+    "cam": {
+     "z": [
+      1.1,
+      1.25
+     ],
+     "fx": 0.5,
+     "fy": 0.55,
+     "rot": [
+      0,
+      -3
+     ],
+     "ease": "io"
+    }
    },
    {
     "bg": "plane_inside",
+    "ground": 0.8,
     "who": "VIPER",
     "text": "Now it's time to do my job. Not as a police officer. As a soldier.",
     "chars": [
      {
       "id": "VIPER",
       "x": 0.5,
-      "weapon": 1
-     },
-     {
-      "id": "SOLDIER1",
-      "x": 0.32,
-      "weapon": 1
-     },
-     {
-      "id": "SOLDIER2",
-      "x": 0.2,
-      "weapon": 1
-     },
-     {
-      "id": "SOLDIER3",
-      "x": 0.1,
-      "weapon": 1
+      "scale": 2.3,
+      "weapon": -1
      }
-    ]
+    ],
+    "cam": {
+     "z": [
+      1.0,
+      1.3
+     ],
+     "fx": 0.5,
+     "fy": [
+      0.55,
+      0.4
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plane_inside",
-    "who": "VIPER_MASK",
+    "ground": 0.8,
+    "auto": 5.0,
     "text": "Viper puts on the soldier's mask.",
     "chars": [
      {
-      "id": "VIPER_MASK",
+      "id": "VIPER",
       "x": 0.5,
-      "weapon": 1
-     },
-     {
-      "id": "SOLDIER1",
-      "x": 0.32,
-      "weapon": 1
-     },
-     {
-      "id": "SOLDIER2",
-      "x": 0.2,
-      "weapon": 1
-     },
-     {
-      "id": "SOLDIER3",
-      "x": 0.1,
-      "weapon": 1
+      "scale": 2.3,
+      "weapon": -1,
+      "swap_id": "VIPER_MASK",
+      "swap_at": 2.8,
+      "mask_rise": 2.8
      }
-    ]
+    ],
+    "flashes": [
+     2.8
+    ],
+    "cam": {
+     "z": [
+      1.0,
+      1.6
+     ],
+     "fx": 0.5,
+     "fy": [
+      0.55,
+      0.38
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plane_inside",
-    "jump_light": true,
+    "ramp": true,
+    "auto": 4.0,
     "who": "VIPER_MASK",
     "text": "Go! Go! Go!",
     "chars": [
      {
       "id": "VIPER_MASK",
+      "x": 0.3,
+      "x_to": 0.62,
+      "run": true,
+      "weapon": 1,
+      "dur": 3.0,
+      "ease": "out"
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.2,
+      "x_to": 0.54,
+      "run": true,
+      "weapon": 1,
+      "dur": 3.0,
+      "ease": "out"
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.11,
+      "x_to": 0.46,
+      "run": true,
+      "weapon": 1,
+      "dur": 3.0,
+      "ease": "out"
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.03,
+      "x_to": 0.38,
+      "run": true,
+      "weapon": 1,
+      "dur": 3.0,
+      "ease": "out"
+     }
+    ],
+    "cam": {
+     "z": [
+      1.15,
+      1.3
+     ],
+     "fx": [
+      0.45,
+      0.7
+     ],
+     "fy": 0.55,
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "plane_inside",
+    "ramp": true,
+    "auto": 5.0,
+    "dur": 1.8,
+    "text": "",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.62,
+      "x_to": 1.25,
+      "air_to": 0.3,
+      "rot_to": -35,
+      "weapon": 1,
+      "delay": 0.2,
+      "dur": 1.6,
+      "ease": "in"
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.54,
+      "x_to": 1.25,
+      "air_to": 0.3,
+      "rot_to": -35,
+      "weapon": 1,
+      "delay": 0.9,
+      "dur": 1.6,
+      "ease": "in"
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.46,
+      "x_to": 1.25,
+      "air_to": 0.3,
+      "rot_to": -35,
+      "weapon": 1,
+      "delay": 1.5,
+      "dur": 1.6,
+      "ease": "in"
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.38,
+      "x_to": 1.25,
+      "air_to": 0.3,
+      "rot_to": -35,
+      "weapon": 1,
+      "delay": 2.1,
+      "dur": 1.6,
+      "ease": "in"
+     }
+    ],
+    "cam": {
+     "z": 1.25,
+     "fx": 0.72,
+     "fy": 0.5,
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "skydive",
+    "auto": 5.0,
+    "rush": 900,
+    "fx": "shake",
+    "title": "OPERATION CHERRY",
+    "sub": "Viper and his team jump into the fight",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
       "x": 0.5,
+      "air": 0.14,
+      "rot": 78,
+      "fall": true,
       "weapon": 1
      },
      {
       "id": "SOLDIER1",
-      "x": 0.32,
+      "x": 0.3,
+      "air": 0.2,
+      "rot": 74,
+      "fall": true,
       "weapon": 1
      },
      {
       "id": "SOLDIER2",
-      "x": 0.2,
+      "x": 0.7,
+      "air": 0.17,
+      "rot": 80,
+      "fall": true,
       "weapon": 1
      },
      {
       "id": "SOLDIER3",
-      "x": 0.1,
+      "x": 0.85,
+      "air": 0.23,
+      "rot": 72,
+      "fall": true,
       "weapon": 1
      }
     ],
-    "fx": "flash"
+    "cam": {
+     "z": [
+      1.0,
+      1.2
+     ],
+     "fx": 0.5,
+     "fy": [
+      0.45,
+      0.55
+     ],
+     "rot": [
+      0,
+      4
+     ],
+     "ease": "io"
+    }
    },
    {
-    "bg": "plane_fly",
-    "title": "OPERATION CHERRY",
-    "sub": "Viper and his team jump from the sky",
+    "bg": "skydive",
+    "auto": 4.0,
+    "rush": 260,
+    "ground": 0.9,
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "air": 0.26,
+      "air_to": 0.18,
+      "chute": 0.3,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.33,
+      "air": 0.3,
+      "air_to": 0.2,
+      "chute": 0.5,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.67,
+      "air": 0.28,
+      "air_to": 0.19,
+      "chute": 0.7,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.83,
+      "air": 0.32,
+      "air_to": 0.22,
+      "chute": 0.9,
+      "weapon": 1
+     }
+    ],
+    "cam": {
+     "z": 1.0,
+     "fx": 0.5,
+     "fy": 0.5,
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "plaza",
+    "auto": 6.0,
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "air": 0.6,
+      "air_to": 0.0,
+      "chute": 0.0,
+      "chute_off": 4.2,
+      "weapon": 1,
+      "dur": 4.2,
+      "ease": "out"
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.34,
+      "air": 0.68,
+      "air_to": 0.0,
+      "chute": 0.0,
+      "chute_off": 4.2,
+      "weapon": 1,
+      "dur": 4.3,
+      "ease": "out"
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.66,
+      "air": 0.72,
+      "air_to": 0.0,
+      "chute": 0.0,
+      "chute_off": 4.3,
+      "weapon": 1,
+      "dur": 4.4,
+      "ease": "out"
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.2,
+      "air": 0.78,
+      "air_to": 0.0,
+      "chute": 0.0,
+      "chute_off": 4.4,
+      "weapon": 1,
+      "dur": 4.5,
+      "ease": "out"
+     }
+    ],
+    "bursts": [
+     {
+      "t": 4.2,
+      "x": 0.5,
+      "y": 0.66,
+      "n": 16,
+      "speed": 0.25,
+      "flat": 0.3,
+      "up": 0.2,
+      "color": "#e6cfd6"
+     },
+     {
+      "t": 4.3,
+      "x": 0.34,
+      "y": 0.66,
+      "n": 16,
+      "speed": 0.25,
+      "flat": 0.3,
+      "up": 0.2,
+      "color": "#e6cfd6"
+     },
+     {
+      "t": 4.4,
+      "x": 0.66,
+      "y": 0.66,
+      "n": 16,
+      "speed": 0.25,
+      "flat": 0.3,
+      "up": 0.2,
+      "color": "#e6cfd6"
+     },
+     {
+      "t": 4.5,
+      "x": 0.2,
+      "y": 0.66,
+      "n": 16,
+      "speed": 0.25,
+      "flat": 0.3,
+      "up": 0.2,
+      "color": "#e6cfd6"
+     }
+    ],
+    "cam": {
+     "z": [
+      1.15,
+      1.0
+     ],
+     "fx": 0.5,
+     "fy": [
+      0.3,
+      0.55
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "plaza",
     "auto": 3.5,
-    "fade": true
+    "who": "VIPER_MASK",
+    "text": "Move out! Clear the plaza!",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "x_to": 0.82,
+      "run": true,
+      "weapon": 1,
+      "dur": 3.0,
+      "ease": "in"
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.34,
+      "x_to": 0.68,
+      "run": true,
+      "weapon": 1,
+      "dur": 3.0,
+      "ease": "in"
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.66,
+      "x_to": 0.92,
+      "run": true,
+      "weapon": 1,
+      "dur": 3.0,
+      "ease": "in"
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.2,
+      "x_to": 0.55,
+      "run": true,
+      "weapon": 1,
+      "dur": 3.0,
+      "ease": "in"
+     }
+    ],
+    "cam": {
+     "z": [
+      1.2,
+      1.3
+     ],
+     "fx": [
+      0.4,
+      0.7
+     ],
+     "fy": 0.6,
+     "rot": 0.0,
+     "ease": "io"
+    }
    }
   ],
   "hole": [
@@ -319,7 +722,17 @@
       "weapon": 1
      }
     ],
-    "fade": true
+    "fade": true,
+    "cam": {
+     "z": [
+      1.4,
+      1.0
+     ],
+     "fx": 0.5,
+     "fy": 0.6,
+     "rot": 0.0,
+     "ease": "out"
+    }
    },
    {
     "bg": "plaza",
@@ -347,7 +760,20 @@
       "x": 0.06,
       "weapon": 1
      }
-    ]
+    ],
+    "cam": {
+     "z": [
+      1.0,
+      1.7
+     ],
+     "fx": [
+      0.5,
+      0.66
+     ],
+     "fy": 0.62,
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plaza",
@@ -375,7 +801,70 @@
       "x": 0.06,
       "weapon": 1
      }
-    ]
+    ],
+    "cam": {
+     "z": 1.6,
+     "fx": 0.66,
+     "fy": 0.62,
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "plaza",
+    "hole": true,
+    "cover": true,
+    "auto": 2.8,
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.56,
+      "x_to": 0.7,
+      "run": true,
+      "weapon": 1,
+      "dur": 1.0,
+      "ease": "lin",
+      "hide_at": 1.0
+     },
+     {
+      "id": "VIPER_MASK",
+      "x": 0.7,
+      "show_at": 1.0,
+      "air_to": -0.34,
+      "delay": 1.0,
+      "dur": 0.8,
+      "ease": "in",
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.25,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.15,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.06,
+      "weapon": 1
+     }
+    ],
+    "cam": {
+     "z": [
+      1.6,
+      1.8
+     ],
+     "fx": 0.66,
+     "fy": [
+      0.62,
+      0.7
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "lab",
@@ -386,15 +875,33 @@
    },
    {
     "bg": "lab",
+    "auto": 5.0,
     "who": "VIPER_MASK",
     "text": "So this is where they make them... human experiments. Super soldiers.",
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.3,
-      "weapon": 1
+      "x": 0.1,
+      "x_to": 0.42,
+      "run": true,
+      "weapon": 1,
+      "dur": 4.0,
+      "ease": "out"
      }
-    ]
+    ],
+    "cam": {
+     "z": [
+      1.2,
+      1.45
+     ],
+     "fx": [
+      0.3,
+      0.5
+     ],
+     "fy": 0.6,
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "lab",
@@ -404,68 +911,211 @@
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.3,
+      "x": 0.42,
       "weapon": 1
      }
-    ]
+    ],
+    "cam": {
+     "z": [
+      1.2,
+      1.5
+     ],
+     "fx": 0.5,
+     "fy": 0.6,
+     "rot": [
+      0,
+      -4
+     ],
+     "ease": "io"
+    }
    }
   ],
   "serum": [
    {
     "bg": "lab",
-    "text": "The room is clear. On a table Viper finds three bottles of serum.",
+    "table_x": 0.62,
+    "take_at": [
+     99
+    ],
+    "auto": 3.5,
+    "text": "The room is clear. Viper walks to the table in the middle of the lab.",
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.4,
+      "x": 0.1,
+      "x_to": 0.48,
+      "run": true,
       "weapon": -1,
-      "prop": "vials"
+      "dur": 3.0,
+      "ease": "out"
      }
     ],
+    "fade": true,
+    "cam": {
+     "z": [
+      1.3,
+      1.4
+     ],
+     "fx": [
+      0.3,
+      0.55
+     ],
+     "fy": 0.6,
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "lab",
+    "table_x": 0.62,
+    "take_at": [
+     1.6,
+     2.5,
+     3.4
+    ],
+    "auto": 5.0,
+    "text": "Three bottles of serum glow on the table.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.48,
+      "weapon": -1
+     }
+    ],
+    "bursts": [
+     {
+      "t": 1.6,
+      "x": 0.62,
+      "y": 0.5,
+      "n": 14,
+      "speed": 0.2,
+      "color": "#5cff9a",
+      "size": 0.8
+     },
+     {
+      "t": 2.5,
+      "x": 0.62,
+      "y": 0.5,
+      "n": 14,
+      "speed": 0.2,
+      "color": "#5cff9a",
+      "size": 0.8
+     },
+     {
+      "t": 3.4,
+      "x": 0.62,
+      "y": 0.5,
+      "n": 14,
+      "speed": 0.2,
+      "color": "#5cff9a",
+      "size": 0.8
+     }
+    ],
+    "cam": {
+     "z": [
+      1.3,
+      2.5
+     ],
+     "fx": [
+      0.55,
+      0.58
+     ],
+     "fy": [
+      0.6,
+      0.5
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "serum",
+    "pick": true,
+    "auto": 5.5,
+    "text": "Super soldier serum. Three bottles.",
+    "cam": {
+     "z": [
+      1.0,
+      1.2
+     ],
+     "fx": 0.5,
+     "fy": [
+      0.5,
+      0.42
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    },
     "fade": true
    },
    {
     "bg": "lab",
+    "ground": 0.8,
+    "auto": 5.0,
     "who": "VIPER_MASK",
-    "text": "Super soldier serum. This must not fall into the wrong hands.",
+    "text": "This must never fall into the wrong hands.",
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.4,
-      "weapon": -1
+      "x": 0.5,
+      "scale": 2.4,
+      "weapon": -1,
+      "pocket": 0.4
      }
-    ]
-   },
-   {
-    "bg": "lab",
-    "text": "Viper puts the three bottles in his pocket.",
-    "chars": [
-     {
-      "id": "VIPER_MASK",
-      "x": 0.4,
-      "weapon": -1
-     }
-    ]
+    ],
+    "cam": {
+     "z": [
+      1.0,
+      1.45
+     ],
+     "fx": 0.5,
+     "fy": [
+      0.55,
+      0.45
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "lab",
     "alert": true,
+    "fx": "shake",
     "who": "SCIENTIST",
     "text": "You have made a fault.",
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.25,
+      "x": 0.22,
       "weapon": 1
      },
      {
       "id": "SCIENTIST",
-      "x": 0.7,
+      "x": 1.1,
+      "x_to": 0.68,
       "flip": true,
+      "run": true,
+      "dur": 1.4,
+      "ease": "out",
       "prop": "syringe"
      }
     ],
-    "fx": "shake"
+    "cam": {
+     "z": [
+      1.0,
+      1.3
+     ],
+     "fx": [
+      0.5,
+      0.45
+     ],
+     "fy": 0.58,
+     "rot": [
+      0,
+      -2
+     ],
+     "ease": "io"
+    }
    },
    {
     "bg": "lab",
@@ -475,144 +1125,460 @@
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.25,
+      "x": 0.22,
       "weapon": 1
      },
      {
       "id": "SCIENTIST",
-      "x": 0.7,
+      "x": 0.68,
       "flip": true,
       "prop": "syringe"
      }
+    ],
+    "cam": {
+     "z": [
+      1.3,
+      1.6
+     ],
+     "fx": 0.6,
+     "fy": 0.5,
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "lab",
+    "alert": true,
+    "auto": 4.5,
+    "text": "The scientist injects the serum straight into his neck.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.12,
+      "weapon": 1
+     },
+     {
+      "id": "SCIENTIST",
+      "x": 0.62,
+      "scale": 1.5,
+      "flip": true,
+      "inject": 0.6
+     }
+    ],
+    "bursts": [
+     {
+      "t": 2.0,
+      "x": 0.6,
+      "y": 0.44,
+      "n": 24,
+      "speed": 0.3,
+      "color": "#5cff9a",
+      "size": 0.8
+     }
+    ],
+    "flashes": [
+     2.0
+    ],
+    "cam": {
+     "z": [
+      1.1,
+      2.0
+     ],
+     "fx": [
+      0.5,
+      0.6
+     ],
+     "fy": [
+      0.5,
+      0.42
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "eyes",
+    "auto": 3.6,
+    "text": "",
+    "fx": "shake",
+    "flashes": [
+     3.2
     ]
    },
    {
     "bg": "lab",
     "alert": true,
-    "text": "The scientist injects the super soldier serum into himself.",
-    "chars": [
-     {
-      "id": "VIPER_MASK",
-      "x": 0.25,
-      "weapon": 1
-     },
-     {
-      "id": "SCIENTIST",
-      "x": 0.7,
-      "flip": true,
-      "prop": "syringe"
-     }
-    ],
-    "fx": "flash"
-   },
-   {
-    "bg": "lab",
-    "alert": true,
+    "auto": 7.0,
+    "fx": "quake",
     "text": "His body swells. His skin turns red. He becomes the RED HULK.",
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.18,
+      "x": 0.1,
       "weapon": 1
      },
      {
-      "id": "BRUTE",
-      "x": 0.66,
+      "id": "SCIENTIST",
+      "x": 0.62,
+      "scale": 1.1,
       "flip": true,
+      "morph_to": "BRUTE",
+      "morph_from": 1.2,
+      "morph_dur": 3.5,
       "rage": true
      }
     ],
-    "fx": "quake"
+    "flashes": [
+     3.5
+    ],
+    "bursts": [
+     {
+      "t": 3.5,
+      "x": 0.62,
+      "y": 0.5,
+      "n": 70,
+      "speed": 0.9,
+      "color": "#ffffff",
+      "size": 1.2
+     },
+     {
+      "t": 3.5,
+      "x": 0.62,
+      "y": 0.5,
+      "n": 60,
+      "speed": 0.7,
+      "color": "#d2231f",
+      "size": 1.4,
+      "spread": 1.0
+     },
+     {
+      "t": 3.5,
+      "x": 0.3,
+      "y": 0.4,
+      "n": 30,
+      "speed": 0.5,
+      "color": "#7fe8ff"
+     },
+     {
+      "t": 3.5,
+      "x": 0.9,
+      "y": 0.4,
+      "n": 30,
+      "speed": 0.5,
+      "color": "#7fe8ff"
+     }
+    ],
+    "rings": [
+     {
+      "t": 3.5,
+      "x": 0.62,
+      "y": 0.66,
+      "color": "#ff5a3a"
+     }
+    ],
+    "cam": {
+     "z": [
+      1.0,
+      1.2
+     ],
+     "fx": [
+      0.5,
+      0.6
+     ],
+     "fy": 0.5,
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "black",
-    "text": "",
-    "auto": 1.5
-   },
+    "auto": 2.0,
+    "fx": "shake",
+    "text": "ROOOAAAARRR!"
+   }
+  ],
+  "escape": [
    {
-    "bg": "plaza",
-    "hole": true,
-    "text": "Outside the hole, the three soldiers wait...",
-    "chars": [
-     {
-      "id": "SOLDIER1",
-      "x": 0.6,
-      "weapon": 1,
-      "flip": true
-     },
-     {
-      "id": "SOLDIER2",
-      "x": 0.7,
-      "weapon": 1,
-      "flip": true
-     },
-     {
-      "id": "SOLDIER3",
-      "x": 0.8,
-      "weapon": 1,
-      "flip": true
-     }
-    ],
-    "fade": true
-   },
-   {
-    "bg": "plaza",
-    "hole": true,
-    "who": "VIPER_MASK",
-    "text": "RUN!",
+    "bg": "lab",
+    "alert": true,
+    "collapse": true,
+    "scroll": 0.3,
+    "auto": 5.0,
+    "fx": "shake",
+    "text": "The lab collapses around them. Viper runs for the only way out.",
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.3,
-      "scale": 1.9,
+      "x": 0.55,
+      "run": true,
       "weapon": -1
+     },
+     {
+      "id": "BRUTE",
+      "x": -0.3,
+      "x_to": 0.18,
+      "walk": true,
+      "rage": true,
+      "dur": 4.5,
+      "ease": "out"
      }
     ],
-    "ground": 0.95
+    "flashes": [
+     1.6,
+     3.4
+    ],
+    "cam": {
+     "z": [
+      1.2,
+      1.3
+     ],
+     "fx": [
+      0.5,
+      0.6
+     ],
+     "fy": 0.6,
+     "rot": [
+      0,
+      2
+     ],
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "shaft",
+    "light": 0.8,
+    "ground": 0.96,
+    "auto": 5.5,
+    "text": "A shaft. A ladder. Daylight far above. Viper climbs for his life, the hulk right behind him.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "air": 0.02,
+      "air_to": 0.62,
+      "ease": "lin",
+      "weapon": -1,
+      "run": true
+     },
+     {
+      "id": "BRUTE",
+      "x": 0.5,
+      "air": -0.55,
+      "air_to": -0.05,
+      "delay": 0.6,
+      "rage": true,
+      "walk": true,
+      "dur": 4.6,
+      "ease": "lin"
+     }
+    ],
+    "fx": "shake",
+    "cam": {
+     "z": [
+      1.5,
+      1.5
+     ],
+     "fx": 0.5,
+     "fy": [
+      0.8,
+      0.34
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plaza",
     "hole": true,
+    "cover": true,
+    "auto": 4.5,
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.7,
+      "air": -0.34,
+      "air_to": 0.42,
+      "dur": 0.9,
+      "ease": "out",
+      "hide_at": 0.9,
+      "weapon": -1
+     },
+     {
+      "id": "VIPER_MASK",
+      "x": 0.7,
+      "show_at": 0.9,
+      "x_to": 0.52,
+      "air": 0.42,
+      "air_to": 0.0,
+      "delay": 0.9,
+      "dur": 0.8,
+      "ease": "in",
+      "hide_at": 1.8,
+      "weapon": -1
+     },
+     {
+      "id": "VIPER_MASK",
+      "x": 0.52,
+      "show_at": 1.8,
+      "x_to": 0.34,
+      "run": true,
+      "delay": 1.8,
+      "dur": 1.2,
+      "ease": "out",
+      "weapon": -1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.08,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.16,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.24,
+      "weapon": 1
+     }
+    ],
+    "bursts": [
+     {
+      "t": 0.0,
+      "x": 0.7,
+      "y": 0.66,
+      "n": 30,
+      "speed": 0.7,
+      "up": 0.9,
+      "color": "#8b8290",
+      "size": 1.3
+     },
+     {
+      "t": 1.7,
+      "x": 0.52,
+      "y": 0.66,
+      "n": 16,
+      "speed": 0.25,
+      "flat": 0.3,
+      "up": 0.2,
+      "color": "#e6cfd6"
+     }
+    ],
+    "text": "Viper bursts out of the hole!",
+    "cam": {
+     "z": [
+      1.4,
+      1.1
+     ],
+     "fx": 0.6,
+     "fy": [
+      0.6,
+      0.55
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "plaza",
+    "hole": true,
+    "ground": 0.8,
+    "auto": 1.4,
     "who": "VIPER_MASK",
     "text": "RUN!",
+    "fx": "shake",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "scale": 2.0,
+      "run": true,
+      "weapon": -1
+     }
+    ],
+    "cam": {
+     "z": [
+      1.0,
+      1.15
+     ],
+     "fx": 0.5,
+     "fy": 0.5,
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "plaza",
+    "hole": true,
+    "ground": 0.82,
+    "auto": 1.4,
+    "who": "VIPER_MASK",
+    "text": "RUN!",
+    "fx": "shake",
     "chars": [
      {
       "id": "VIPER_MASK",
       "x": 0.5,
       "scale": 2.6,
+      "run": true,
       "weapon": -1
      }
     ],
-    "ground": 1.0
+    "cam": {
+     "z": [
+      1.1,
+      1.3
+     ],
+     "fx": 0.5,
+     "fy": 0.5,
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plaza",
     "hole": true,
+    "ground": 0.85,
+    "auto": 1.8,
     "who": "VIPER_MASK",
     "text": "RUN!!!",
+    "fx": "shake",
     "chars": [
      {
       "id": "VIPER_MASK",
       "x": 0.5,
-      "scale": 3.4,
+      "scale": 3.3,
+      "run": true,
       "weapon": -1
      }
     ],
-    "ground": 1.08,
-    "fx": "shake"
+    "cam": {
+     "z": [
+      1.2,
+      1.5
+     ],
+     "fx": 0.5,
+     "fy": [
+      0.45,
+      0.4
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plaza",
-    "hole_broken": true,
+    "hole": true,
+    "cracks": true,
+    "auto": 4.0,
     "fx": "quake",
-    "text": "BOOM! The red hulk smashes out of the ground!",
+    "text": "The ground starts to split...",
     "chars": [
      {
-      "id": "BRUTE",
-      "x": 0.7,
-      "flip": true,
-      "rage": true,
-      "slam": true
+      "id": "VIPER_MASK",
+      "x": 0.44,
+      "weapon": 1
      },
      {
       "id": "SOLDIER1",
@@ -628,17 +1594,135 @@
       "id": "SOLDIER3",
       "x": 0.3,
       "weapon": 1
+     }
+    ],
+    "bursts": [
+     {
+      "t": 1.0,
+      "x": 0.7,
+      "y": 0.66,
+      "n": 20,
+      "speed": 0.3,
+      "color": "#8b8290"
      },
      {
-      "id": "VIPER_MASK",
-      "x": 0.42,
-      "weapon": 1
+      "t": 2.5,
+      "x": 0.7,
+      "y": 0.66,
+      "n": 24,
+      "speed": 0.4,
+      "color": "#8b8290"
      }
-    ]
+    ],
+    "cam": {
+     "z": [
+      1.3,
+      1.9
+     ],
+     "fx": [
+      0.6,
+      0.7
+     ],
+     "fy": [
+      0.6,
+      0.7
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plaza",
     "hole_broken": true,
+    "cover": true,
+    "auto": 5.0,
+    "fx": "quake",
+    "text": "BOOM! The red hulk smashes out of the ground!",
+    "chars": [
+     {
+      "id": "BRUTE",
+      "x": 0.7,
+      "air": -0.4,
+      "air_to": 0.0,
+      "flip": true,
+      "rage": true,
+      "slam": true,
+      "dur": 1.3,
+      "ease": "out"
+     },
+     {
+      "id": "VIPER_MASK",
+      "x": 0.4,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.1,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.2,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.3,
+      "weapon": 1
+     }
+    ],
+    "bursts": [
+     {
+      "t": 0.2,
+      "x": 0.7,
+      "y": 0.66,
+      "n": 80,
+      "speed": 1.1,
+      "up": 1.0,
+      "color": "#8b8290",
+      "size": 1.8
+     },
+     {
+      "t": 0.2,
+      "x": 0.7,
+      "y": 0.66,
+      "n": 40,
+      "speed": 0.8,
+      "up": 0.8,
+      "color": "#6e6672",
+      "size": 2.2,
+      "spread": 0.7
+     }
+    ],
+    "rings": [
+     {
+      "t": 0.2,
+      "x": 0.7,
+      "y": 0.66,
+      "color": "#ffffff"
+     }
+    ],
+    "flashes": [
+     0.2
+    ],
+    "cam": {
+     "z": [
+      1.8,
+      1.1
+     ],
+     "fx": 0.7,
+     "fy": [
+      0.72,
+      0.55
+     ],
+     "rot": 0.0,
+     "ease": "out"
+    }
+   },
+   {
+    "bg": "plaza",
+    "hole_broken": true,
+    "cover": true,
     "who": "VIPER_MASK",
     "text": "Go! Get out of here! I will stop it!",
     "chars": [
@@ -668,22 +1752,95 @@
       "x": 0.45,
       "weapon": 1
      }
-    ]
+    ],
+    "cam": {
+     "z": [
+      1.0,
+      1.25
+     ],
+     "fx": [
+      0.5,
+      0.6
+     ],
+     "fy": 0.6,
+     "rot": 0.0,
+     "ease": "io"
+    }
    }
   ],
   "outro": [
    {
     "bg": "plaza",
     "hole_broken": true,
+    "cover": true,
+    "auto": 3.2,
     "fx": "quake",
     "text": "The hulk leaps high to smash the ground...",
     "chars": [
      {
       "id": "BRUTE",
-      "x": 0.55,
-      "air": 0.32,
+      "x": 0.8,
+      "x_to": 0.45,
+      "air_to": 0.24,
+      "flip": true,
       "rage": true,
-      "slam": true
+      "slam": true,
+      "dur": 2.6,
+      "ease": "out"
+     },
+     {
+      "id": "VIPER_MASK",
+      "x": 0.2,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.05,
+      "weapon": 1
+     }
+    ],
+    "fade": true,
+    "cam": {
+     "z": [
+      1.0,
+      1.3
+     ],
+     "fx": [
+      0.7,
+      0.48
+     ],
+     "fy": [
+      0.55,
+      0.4
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
+   },
+   {
+    "bg": "plaza",
+    "hole_broken": true,
+    "cover": true,
+    "auto": 5.0,
+    "who": "GABA",
+    "text": "Not today.",
+    "chars": [
+     {
+      "id": "BRUTE",
+      "x": 0.45,
+      "air": 0.24,
+      "flip": true,
+      "rage": true,
+      "slam": true,
+      "frozen_at": 1.6
+     },
+     {
+      "id": "GABA",
+      "x": 0.78,
+      "flip": true,
+      "beam": 0.45,
+      "beam_at": 0.4,
+      "beam_off": 1.6
      },
      {
       "id": "VIPER_MASK",
@@ -691,33 +1848,44 @@
       "weapon": 1
      }
     ],
-    "fade": true
-   },
-   {
-    "bg": "plaza",
-    "hole_broken": true,
-    "who": "GABA",
-    "text": "Not today.",
-    "chars": [
+    "flashes": [
+     1.6
+    ],
+    "bursts": [
      {
-      "id": "BRUTE",
-      "x": 0.6,
-      "air": 0.32,
-      "frozen": true,
-      "rage": true
-     },
-     {
-      "id": "GABA",
-      "x": 0.12,
-      "beam": 0.6
-     },
-     {
-      "id": "VIPER_MASK",
-      "x": 0.3,
-      "weapon": 1
+      "t": 1.6,
+      "x": 0.45,
+      "y": 0.4,
+      "n": 70,
+      "speed": 0.7,
+      "color": "#bff6ff",
+      "size": 1.3
      }
     ],
-    "fx": "flash"
+    "rings": [
+     {
+      "t": 1.6,
+      "x": 0.45,
+      "y": 0.42,
+      "color": "#7fe8ff"
+     }
+    ],
+    "cam": {
+     "z": [
+      1.0,
+      1.2
+     ],
+     "fx": [
+      0.6,
+      0.48
+     ],
+     "fy": [
+      0.5,
+      0.45
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "black",
@@ -727,26 +1895,41 @@
    {
     "bg": "plaza",
     "truck": true,
+    "auto": 5.0,
     "text": "The force arrives and takes the frozen hulk to a containment zone.",
     "chars": [
      {
       "id": "BRUTE",
-      "x": 0.4,
+      "x": 0.38,
       "frozen": true,
-      "rage": true
+      "rage": true,
+      "scale": 0.85
      },
      {
       "id": "SOLDIER1",
-      "x": 0.62,
+      "x": 0.55,
       "weapon": 1
      },
      {
       "id": "SOLDIER2",
-      "x": 0.7,
+      "x": 0.6,
       "weapon": 1
      }
     ],
-    "fade": true
+    "fade": true,
+    "cam": {
+     "z": [
+      1.2,
+      1.3
+     ],
+     "fx": [
+      0.35,
+      0.6
+     ],
+     "fy": 0.6,
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plaza",
@@ -755,7 +1938,7 @@
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.4,
+      "x": 0.38,
       "weapon": 1
      },
      {
@@ -763,24 +1946,68 @@
       "x": 0.6,
       "flip": true
      }
-    ]
+    ],
+    "cam": {
+     "z": [
+      1.1,
+      1.5
+     ],
+     "fx": 0.5,
+     "fy": 0.55,
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "plaza",
+    "ground": 0.8,
+    "auto": 4.5,
     "text": "Viper walks away. The camera follows his hand.",
     "chars": [
      {
       "id": "VIPER_MASK",
-      "x": 0.5,
-      "weapon": 1
+      "x": 0.6,
+      "x_to": 0.2,
+      "flip": true,
+      "run": true,
+      "scale": 1.6,
+      "weapon": -1,
+      "dur": 4.0,
+      "ease": "io"
      }
-    ]
+    ],
+    "cam": {
+     "z": [
+      1.0,
+      1.8
+     ],
+     "fx": [
+      0.6,
+      0.24
+     ],
+     "fy": [
+      0.5,
+      0.62
+     ],
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "serum",
+    "auto": 5.0,
     "text": "Three bottles of super soldier serum.",
-    "auto": 0,
-    "fade": true
+    "fade": true,
+    "cam": {
+     "z": [
+      1.0,
+      1.25
+     ],
+     "fx": 0.5,
+     "fy": 0.45,
+     "rot": 0.0,
+     "ease": "io"
+    }
    },
    {
     "bg": "black",

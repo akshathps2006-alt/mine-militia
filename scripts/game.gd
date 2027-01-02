@@ -2042,6 +2042,8 @@ func _respawn(s: Soldier) -> void:
 	var best_score := -1.0
 	var points: Array = _team_spawns(s.team) if mode == Data.CTF else Data.MAPS[map_index].spawns
 	for point: Vector2 in points:
+		if not _spawn_ok(point):
+			continue # never drop anyone outside the map or inside a wall
 		var nearest := 99999.0
 		for other: Soldier in soldiers.values():
 			if other.alive and enemies(s, other):
@@ -2050,9 +2052,22 @@ func _respawn(s: Soldier) -> void:
 		if score > best_score:
 			best_score = score
 			best = point
+	if best_score < 0.0 and not points.is_empty():
+		best = points[0]
 	if online:
 		net_spawn.rpc(s.id, best, s.life + 1)
 	net_spawn(s.id, best, s.life + 1)
+
+func _spawn_ok(point: Vector2) -> bool:
+	var map: Dictionary = Data.MAPS[map_index]
+	var sz: Vector2 = map.get("size", Vector2(99999, 99999))
+	if point.x < 20.0 or point.y < 20.0 or point.x > sz.x - 20.0 or point.y > sz.y - 10.0:
+		return false
+	var body := Rect2(point - Vector2(13, 28), Vector2(26, 56))
+	for r: Rect2 in map.get("solids", []):
+		if r.intersects(body):
+			return false
+	return true
 
 @rpc("authority", "call_remote", "reliable")
 func net_spawn(id: int, at: Vector2, life: int) -> void:

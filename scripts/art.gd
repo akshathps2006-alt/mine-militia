@@ -9,6 +9,7 @@ const SS := 3.0 # supersampling factor
 const SKIN_BASE := 1000 # a weapon id plus this draws its equipped skin
 
 static var _cache := {}
+static var rot_extra := 0.0 # cut scenes tilt a soldier for dives and falls
 
 static func svg(key: String, w: float, h: float, body: String) -> Texture2D:
 	if not _cache.has(key):
@@ -347,7 +348,7 @@ static func _limb(c: CanvasItem, a: Vector2, knee: Vector2, b: Vector2, color: C
 ## A weapon of -1 leaves the hands empty, so the wardrobe can show clothes.
 static func soldier(c: CanvasItem, pos: Vector2, aim: Vector2, tint: Color, band: Color, weapon: int, look: Dictionary, walk: float, jet: bool, clock: float, size := 1.0, lean := 0.0, airborne := false, recoil := 0.0, flash := Color.WHITE, punch := 0.0, punch_dir := Vector2.RIGHT, dual := false, hands := PackedVector2Array()) -> void:
 	var f := 1.0 if aim.x >= 0.0 else -1.0
-	var base := Transform2D(0.0, Vector2(size, size), 0.0, pos)
+	var base := Transform2D(rot_extra, Vector2(size, size), 0.0, pos)
 	var bundled := int(look.get("bundle", 0))
 	if bundled == 2: # the green hat bundle: a soft green shimmer
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)

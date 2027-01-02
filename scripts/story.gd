@@ -83,21 +83,21 @@ class Cutscene extends Control:
 	var _quake := false
 	var _spot := ""
 	var _opts := {}
-	var _shake_off := Vector2.ZERO
+
+	var _ov: Control
+	var _dur := 4.0
+	var _flashed := {}
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		mouse_filter = Control.MOUSE_FILTER_STOP
-		var skip := Button.new()
-		skip.text = "SKIP  >>"
-		skip.focus_mode = Control.FOCUS_NONE
-		skip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		skip.offset_left = -150
-		skip.offset_top = 40
-		skip.offset_right = -20
-		skip.offset_bottom = 90
-		skip.pressed.connect(_end)
-		add_child(skip)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = false
+		_ov = Overlay.new()
+		_ov.cs = self
+		get_parent().add_child.call_deferred(_ov)
+		tree_exiting.connect(func() -> void:
+			if is_instance_valid(_ov):
+				_ov.queue_free())
 		_next()
 
 	func _end() -> void:
@@ -105,6 +105,8 @@ class Cutscene extends Control:
 			return
 		_ended = true
 		finished.emit()
+		if is_instance_valid(_ov):
+			_ov.queue_free()
 		queue_free()
 
 	func _next() -> void:
@@ -120,22 +122,22 @@ class Cutscene extends Control:
 		_title = str(b.get("title", ""))
 		_sub = str(b.get("sub", ""))
 		_auto = float(b.get("auto", 0.0))
+		_dur = float(b.get("dur", _auto if _auto > 0.0 else 4.0))
 		_fade = b.get("fade", false)
 		_flash = 1.0 if b.get("fx", "") == "flash" else 0.0
 		_shake = 1.0 if b.get("fx", "") in ["shake", "quake"] else 0.0
 		_quake = b.get("fx", "") == "quake"
 		_spot = str(b.get("spot", ""))
 		_opts = b
+		_flashed = {}
 		_shown = 0.0
 		_t = 0.0
 
-	func _gui_input(e: InputEvent) -> void:
-		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed) or (e is InputEventKey and e.pressed and e.keycode in [KEY_SPACE, KEY_ENTER]):
-			accept_event()
-			if _shown < _text.length():
-				_shown = _text.length()
-			else:
-				_next()
+	func _click() -> void:
+		if _shown < _text.length():
+			_shown = _text.length()
+		elif _auto <= 0.0:
+			_next()
 
 	func _process(delta: float) -> void:
 		_clock += delta
@@ -143,35 +145,108 @@ class Cutscene extends Control:
 		_shown = minf(_text.length(), _shown + delta * 40.0)
 		_flash = maxf(0.0, _flash - delta * 1.5)
 		_shake = 1.0 if _quake else maxf(0.0, _shake - delta * 1.1)
+		for ft in _opts.get("flashes", []): # timed white flashes inside one beat
+			if _t >= float(ft) and not _flashed.has(ft):
+				_flashed[ft] = true
+				_flash = 1.0
+				_shake = maxf(_shake, 1.0)
 		if _auto > 0.0 and _t >= _auto:
 			_next()
+		_camera()
 		queue_redraw()
+		if is_instance_valid(_ov):
+			_ov.queue_redraw()
+
+	# ---------------------------------------------------------------- camera and motion helpers
+	func _ease(p: float, mode := "io") -> float:
+		p = clampf(p, 0.0, 1.0)
+		match mode:
+			"in":
+				return p * p
+			"out":
+				return 1.0 - (1.0 - p) * (1.0 - p)
+			"lin":
+				return p
+		return p * p * (3.0 - 2.0 * p)
+
+	func _pair(v: Variant, fallback: float) -> Vector2:
+		if v is Array and v.size() >= 2:
+			return Vector2(float(v[0]), float(v[1]))
+		if v is float or v is int:
+			return Vector2(float(v), float(v))
+		return Vector2(fallback, fallback)
+
+	## Moves the whole picture like a film camera: push-ins, pans and tilted angles.
+	func _camera() -> void:
+		var cam: Dictionary = _opts.get("cam", {})
+		var w := size.x
+		var h := size.y
+		var p := _ease(_t / maxf(0.05, _dur), str(cam.get("ease", "io")))
+		var z := _pair(cam.get("z", 1.0), 1.0)
+		var fx := _pair(cam.get("fx", 0.5), 0.5)
+		var fy := _pair(cam.get("fy", 0.5), 0.5)
+		var r := _pair(cam.get("rot", 0.0), 0.0)
+		var zoom := lerpf(z.x, z.y, p)
+		if _shake > 0.0:
+			zoom = maxf(zoom, 1.05)
+		var rot := lerpf(r.x, r.y, p)
+		if absf(rot) > 0.01:
+			zoom = maxf(zoom, 1.0 + absf(rot) * 0.03)
+		var half := 0.5 / zoom
+		var focus := Vector2(clampf(lerpf(fx.x, fx.y, p), half, 1.0 - half), clampf(lerpf(fy.x, fy.y, p), half, 1.0 - half))
+		var shake_off := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 9.0 * _shake if _shake > 0.0 else Vector2.ZERO
+		pivot_offset = Vector2(focus.x * w, focus.y * h)
+		scale = Vector2(zoom, zoom)
+		rotation = deg_to_rad(rot)
+		position = Vector2(w, h) * 0.5 - pivot_offset + shake_off
+
+	## One animated number: `key` eases towards `key_to` over the beat (after `delay`).
+	func _anim(c: Dictionary, key: String, base: float) -> float:
+		if not c.has(key + "_to"):
+			return base
+		var d := maxf(0.05, float(c.get("dur", _dur)))
+		var p := _ease((_t - float(c.get("delay", 0.0))) / d, str(c.get("ease", "io")))
+		return lerpf(base, float(c[key + "_to"]), p)
 
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
 		var gy := h * float(_opts.get("ground", 0.66))
-		_shake_off = Vector2.ZERO
-		if _shake > 0.0:
-			_shake_off = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 10.0 * _shake
-			draw_set_transform(_shake_off)
 		_paint_bg(w, h, gy)
 		var k := h / 235.0
 		for c: Dictionary in _chars:
-			var who: Dictionary = cast.get(str(c.get("id", "")), {})
+			if _t < float(c.get("show_at", 0.0)) or (c.has("hide_at") and _t >= float(c.hide_at)):
+				continue
+			var cid := str(c.get("id", ""))
+			if c.has("swap_id") and _t >= float(c.get("swap_at", 1.0)):
+				cid = str(c.swap_id)
+			var morph := 0.0
+			if c.has("morph_to"):
+				morph = clampf((_t - float(c.get("morph_from", 0.0))) / maxf(0.1, float(c.get("morph_dur", 3.0))), 0.0, 1.0)
+				if morph >= 0.65:
+					cid = str(c.morph_to)
+			var who: Dictionary = cast.get(cid, {})
 			if who.is_empty():
 				continue
-			var speaking: bool = str(c.id) == _who and _shown < _text.length()
-			var x := w * float(c.get("x", 0.5))
-			var kk: float = k * float(c.get("scale", 1.0))
+			var speaking: bool = cid == _who and _shown < _text.length()
+			var x := w * _anim(c, "x", float(c.get("x", 0.5)))
+			var csc := _anim(c, "scale", float(c.get("scale", 1.0)))
+			var kk: float = k * csc
 			var faces_left: bool = c.get("flip", false)
-			var dim := _spot != "" and str(c.id) != _spot
-			var air: float = float(c.get("air", 0.0)) * h
+			var dim := _spot != "" and cid != _spot
+			var air: float = _anim(c, "air", float(c.get("air", 0.0))) * h
+			var rot := deg_to_rad(_anim(c, "rot", float(c.get("rot", 0.0))))
+			var moving: bool = c.has("x_to") and _t > float(c.get("delay", 0.0)) and _t < float(c.get("delay", 0.0)) + float(c.get("dur", _dur))
 			if who.get("brute", false):
-				var bs: float = kk * 0.8
+				var grow := 1.0
+				if c.has("morph_to"):
+					grow = lerpf(0.45, 1.0, _ease((morph - 0.65) / 0.35, "out"))
+				var bs: float = kk * 0.6 * grow
 				var o := Vector2(x, gy - 28.0 - air)
-				Brute.draw(self, o, -1.0 if faces_left else 1.0, _clock * 6.0 if c.get("walk", false) else 0.0, 0.0, 1.0 if c.get("slam", false) else 0.0, c.get("rage", false), false, bs, _clock, c.get("frozen", false), false)
-				draw_set_transform(_shake_off)
+				var frozen: bool = c.get("frozen", false) or (c.has("frozen_at") and _t >= float(c.frozen_at))
+				var ph := _clock * 7.0 if (c.get("walk", false) or moving) else 0.0
+				Brute.draw(self, o, -1.0 if faces_left else 1.0, ph, 0.0, 1.0 if c.get("slam", false) else 0.0, c.get("rage", false), false, bs, _clock, frozen, false)
+				draw_set_transform(Vector2.ZERO)
 				continue
 			if who.get("robot", false):
 				var ry := gy - 52.0 * kk * 2.0 + (sin(_clock * 3.0) * 6.0 if not c.get("down", false) else 0.0) - (0.0 if c.get("down", false) else 40.0)
@@ -182,49 +257,163 @@ class Cutscene extends Control:
 				draw_texture_rect(Art.puff(), Rect2(Vector2(x - 34 * kk, gy - 4 * kk), Vector2(68 * kk, 9 * kk)), false, Color(0, 0, 0, 0.6))
 				Art.leader(self, Vector2(x, gy - 42.0 * kk * 1.15 - bob), kk * 1.15, _clock, not faces_left, str(c.get("prop", "bag")) != "none")
 				continue
+			var grow_s := 1.0
+			var tint: Color = who.tint * (0.4 if dim else 1.0)
+			if c.has("morph_to"): # the scientist swells, his skin flushes red
+				grow_s = 1.0 + 0.55 * _ease(morph / 0.65, "in")
+				tint = tint.lerp(Color("#d2231f"), _ease(morph / 0.65, "in") * 0.85)
+				kk *= grow_s
+			tint.a = 1.0
 			var at := Vector2(x, gy - 30.0 * kk - (absf(sin(_clock * 9.0)) * 3.0 * kk if speaking else 0.0))
-			draw_texture_rect(Art.puff(), Rect2(at + Vector2(-28 * kk, 27 * kk), Vector2(56 * kk, 9 * kk)), false, Color(0, 0, 0, 0.6))
+			if c.get("run", false) or moving:
+				at.y -= absf(sin(_clock * 14.0)) * 3.0 * kk
+			draw_texture_rect(Art.puff(), Rect2(Vector2(x, gy) + Vector2(-28 * kk, -3 * kk), Vector2(56 * kk, 9 * kk)), false, Color(0, 0, 0, 0.6 * clampf(1.0 - air / (h * 0.5), 0.0, 1.0)))
 			var aim := Vector2(-1, -0.05) if faces_left else Vector2(1, -0.05)
 			var look: Dictionary = Art.cat_look(who.look, who.hero)
-			var tint: Color = who.tint * (0.4 if dim else 1.0)
-			tint.a = 1.0
 			at.y -= air
-			Art.soldier(self, at, aim, tint, Color("#f2c94c"), int(c.get("weapon", -1)), look, 0.0, false, _clock, kk)
+			if c.has("chute") and _t >= float(c.chute) and not (c.has("chute_off") and _t >= float(c.chute_off)):
+				_chute(at, kk, clampf((_t - float(c.chute)) / 0.6, 0.0, 1.0))
+			Art.rot_extra = rot
+			var running: bool = c.get("run", false) or moving
+			Art.soldier(self, at, aim, tint, Color("#f2c94c"), int(c.get("weapon", -1)), look, _clock * 14.0 if running else 0.0, false, _clock, kk, 0.25 if running else 0.0, air > 4.0 and c.get("fall", false))
+			Art.rot_extra = 0.0
+			draw_set_transform(Vector2.ZERO)
 			_prop(str(c.get("prop", "")), at, kk, -1.0 if faces_left else 1.0)
+			if c.has("mask_rise"):
+				_mask_rise(at, kk, _t, float(c.mask_rise))
+			if c.has("pocket"):
+				_pocket(at, kk, _t - float(c.pocket))
+			if c.has("inject"):
+				_inject(at, kk, _t - float(c.inject), -1.0 if faces_left else 1.0)
+			if morph > 0.0 and morph < 0.65: # red light and veins crawl over his body
+				var a := _ease(morph / 0.65, "in")
+				draw_circle(at, 46.0 * kk * (1.0 + a * 0.5), Color(1.0, 0.1, 0.05, 0.16 * a))
+				for q in range(10):
+					var ang := q * 0.63 + _clock * 2.0
+					draw_line(at + Vector2(cos(ang), sin(ang)) * 8.0 * kk, at + Vector2(cos(ang + 0.4), sin(ang + 0.4)) * (20.0 + 14.0 * a) * kk, Color(1.0, 0.2, 0.1, 0.7 * a), 2.0 * kk)
 			if c.has("beam"): # Gaba's freezing power
 				var from := at + Vector2(20.0 * kk * (-1.0 if faces_left else 1.0), 0.0)
 				var to := Vector2(w * float(c.beam), gy - h * 0.3)
-				var a := 0.6 + 0.3 * sin(_clock * 20.0)
-				draw_line(from, to, Color("#7fe8ff", 0.35), 26.0 * kk)
-				draw_line(from, to, Color("#bff6ff", a), 10.0 * kk)
-				for q in range(12):
-					var p := from.lerp(to, fposmod(q / 12.0 + _clock * 1.5, 1.0))
-					draw_circle(p + Vector2(randf_range(-8, 8), randf_range(-8, 8)) * kk, 3.0 * kk, Color.WHITE)
+				var ba := 0.6 + 0.3 * sin(_clock * 20.0)
+				var on := clampf((_t - float(c.get("beam_at", 0.0))) / 0.3, 0.0, 1.0)
+				if on > 0.0 and not (c.has("beam_off") and _t >= float(c.beam_off)):
+					var tip := from.lerp(to, on)
+					draw_line(from, tip, Color("#7fe8ff", 0.35), 26.0 * kk)
+					draw_line(from, tip, Color("#bff6ff", ba), 10.0 * kk)
+					for q in range(12):
+						var pp := from.lerp(tip, fposmod(q / 12.0 + _clock * 1.5, 1.0))
+						draw_circle(pp + Vector2(randf_range(-8, 8), randf_range(-8, 8)) * kk, 3.0 * kk, Color.WHITE)
 		if _opts.get("crowd", false):
 			_paint_crowd(w, gy, k)
-		draw_set_transform(Vector2.ZERO)
+		if _opts.get("cover", false):
+			_paint_cover(w, h, gy)
+		_effects(w, h, gy)
+
+	## Parachute canopy that snaps open over a soldier.
+	func _chute(at: Vector2, k: float, open: float) -> void:
+		var r := 46.0 * k * (0.2 + 0.8 * _ease(open, "out"))
+		var top := at + Vector2(0, -64.0 * k * (0.5 + 0.5 * open))
+		var pts := PackedVector2Array()
+		for i in range(17):
+			var a := PI + PI * i / 16.0
+			pts.append(top + Vector2(cos(a) * r, sin(a) * r * 0.75))
+		draw_colored_polygon(pts, Color("#7a8f4a"))
+		for i in range(1, 4):
+			var a2 := PI + PI * i / 4.0
+			draw_line(top, top + Vector2(cos(a2) * r, sin(a2) * r * 0.75), Color("#4e5e2e"), 2.0 * k)
+		draw_polyline(pts, Art.INK, 3.0 * k)
+		draw_line(top + Vector2(-r, 0), at + Vector2(-5 * k, -8 * k), Color("#222"), 1.5 * k)
+		draw_line(top + Vector2(r, 0), at + Vector2(5 * k, -8 * k), Color("#222"), 1.5 * k)
+
+	## A balaclava rising up the body to cover the face.
+	func _mask_rise(at: Vector2, k: float, t: float, t_end: float) -> void:
+		var p := _ease((t - 0.3) / maxf(0.1, t_end - 0.3), "io")
+		if t >= t_end:
+			return
+		var pos := at.lerp(at + Vector2(0, 0), 0.0) + Vector2(16 * k, 34 * k).lerp(Vector2(2 * k, -10 * k), p)
+		draw_rect(Rect2(pos + Vector2(-13, -11) * k, Vector2(26, 22) * k), Color("#f2c94c"))
+		draw_rect(Rect2(pos + Vector2(-13, -11) * k, Vector2(26, 22) * k), Art.INK, false, 2.0 * k)
+		draw_rect(Rect2(pos + Vector2(-9, -3) * k, Vector2(7, 3) * k), Color("#1a1d24"))
+		draw_rect(Rect2(pos + Vector2(2, -3) * k, Vector2(7, 3) * k), Color("#1a1d24"))
+
+	## Three serum bottles travelling from the hand into the chest pocket.
+	func _pocket(at: Vector2, k: float, t: float) -> void:
+		var p := _ease(t / 1.6, "io")
+		var hand := at + Vector2(22, 6) * k
+		var pocket := at + Vector2(6, 6) * k
+		for q in range(3):
+			var vp := hand.lerp(pocket, clampf(p * 1.4 - q * 0.15, 0.0, 1.0)) + Vector2((q - 1) * 7.0 * k * (1.0 - p), -6 * k)
+			if p >= 1.0 and q > 0:
+				continue
+			draw_rect(Rect2(vp + Vector2(-3, -12) * k, Vector2(6, 16) * k), Color("#5cff9a", 0.95))
+			draw_rect(Rect2(vp + Vector2(-2, -16) * k, Vector2(4, 5) * k), Color("#d8d8d8"))
+		if p >= 1.0:
+			draw_circle(pocket, 9.0 * k * (1.0 + 0.3 * sin(_clock * 5.0)), Color(0.3, 1.0, 0.55, 0.25))
+
+	## A syringe swinging to the neck and emptying.
+	func _inject(at: Vector2, k: float, t: float, f: float) -> void:
+		var p := _ease(t / 0.9, "in")
+		var neck := at + Vector2(6 * f, -14) * k
+		var from := at + Vector2(28 * f, 2) * k
+		var tip := from.lerp(neck, p)
+		draw_line(tip + Vector2(18 * f, -8) * k, tip, Color("#dfe9f5"), 5.0 * k)
+		draw_line(tip, tip - Vector2(4 * f, -1) * k, Color("#999"), 2.0 * k)
+		var plunger := clampf((t - 0.9) / 0.8, 0.0, 1.0)
+		draw_line(tip + Vector2((18 - plunger * 9) * f, -8 + plunger * 4) * k, tip + Vector2(8 * f, -3) * k, Color("#ff3a2a"), 3.0 * k)
+		if plunger > 0.0: # the serum glows as it goes in
+			draw_circle(neck, (8.0 + 20.0 * plunger) * k, Color(0.3, 1.0, 0.5, 0.3 * (1.0 - plunger * 0.4)))
+
+	## Particle bursts and shock rings listed in the beat.
+	func _effects(w: float, h: float, gy: float) -> void:
+		for bst: Dictionary in _opts.get("bursts", []):
+			var age := _t - float(bst.get("t", 0.0))
+			if age < 0.0 or age > 1.8:
+				continue
+			var o := Vector2(w * float(bst.get("x", 0.5)), h * float(bst.get("y", 0.6)))
+			var col := Color(str(bst.get("color", "#d8c7a0")))
+			var sp := float(bst.get("speed", 1.0)) * h
+			for i in range(int(bst.get("n", 30))):
+				var ang := i * 2.39996 + float(bst.get("spread", 0.0))
+				var v := sp * (0.25 + fmod(i * 0.37, 1.0) * 0.8)
+				var dir := Vector2(cos(ang), sin(ang) * float(bst.get("flat", 0.7)) - float(bst.get("up", 0.4)))
+				var pos := o + dir * v * age + Vector2(0, 340.0 * age * age) * float(bst.get("grav", 1.0)) * h / 720.0
+				col.a = clampf(1.0 - age / 1.8, 0.0, 1.0)
+				var sz := (3.0 + (i % 4) * 2.5) * float(bst.get("size", 1.0)) * h / 720.0
+				draw_rect(Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col)
+		for rg: Dictionary in _opts.get("rings", []):
+			var ag := _t - float(rg.get("t", 0.0))
+			if ag < 0.0 or ag > 1.2:
+				continue
+			var rc := Color(str(rg.get("color", "#ffffff")))
+			rc.a = 0.8 * (1.0 - ag / 1.2)
+			draw_arc(Vector2(w * float(rg.get("x", 0.5)), h * float(rg.get("y", 0.66))), ag * w * 0.7, 0.0, TAU, 48, rc, 10.0 * (1.0 - ag / 1.2) + 2.0)
+
+	## Letterbox, titles, subtitles and fades: drawn on a separate layer so the camera never moves them.
+	func _draw_hud(o: Control) -> void:
+		var w := o.size.x
+		var h := o.size.y
 		var bar := h * 0.1
-		draw_rect(Rect2(0, 0, w, bar), Color.BLACK)
-		draw_rect(Rect2(0, h - bar, w, bar), Color.BLACK)
+		o.draw_rect(Rect2(0, 0, w, bar), Color.BLACK)
+		o.draw_rect(Rect2(0, h - bar, w, bar), Color.BLACK)
 		var font := ThemeDB.fallback_font
 		if _title != "":
 			var a := clampf(_t / 0.8, 0.0, 1.0)
-			draw_string(font, Vector2(0, h * 0.46), _title, HORIZONTAL_ALIGNMENT_CENTER, w, int(h * 0.12), Color(1.0, 0.82, 0.25, a))
-			draw_string(font, Vector2(0, h * 0.56), _sub, HORIZONTAL_ALIGNMENT_CENTER, w, int(h * 0.05), Color(0.9, 0.93, 1.0, a))
+			o.draw_string(font, Vector2(0, h * 0.46), _title, HORIZONTAL_ALIGNMENT_CENTER, w, int(h * 0.12), Color(1.0, 0.82, 0.25, a))
+			o.draw_string(font, Vector2(0, h * 0.56), _sub, HORIZONTAL_ALIGNMENT_CENTER, w, int(h * 0.05), Color(0.9, 0.93, 1.0, a))
 		if _text != "":
 			var box := Rect2(w * 0.06, h * 0.71, w * 0.88, h * 0.19)
-			draw_rect(box, Color(0.04, 0.06, 0.12, 0.88))
-			draw_rect(box, Color("#ffd23f"), false, 3.0)
+			o.draw_rect(box, Color(0.04, 0.06, 0.12, 0.88))
+			o.draw_rect(box, Color("#ffd23f"), false, 3.0)
 			var speaker: String = str(cast.get(_who, {}).get("name", _who)) if _who != "" else ""
 			if speaker != "":
-				draw_string(font, box.position + Vector2(18, 30), speaker, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.036), Color("#ffd23f"))
-			draw_multiline_string(font, box.position + Vector2(18, 64 if speaker != "" else 38), _text.substr(0, int(_shown)), HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 36, int(h * 0.036), 3, Color("#f2f6ff"))
+				o.draw_string(font, box.position + Vector2(18, 30), speaker, HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.036), Color("#ffd23f"))
+			o.draw_multiline_string(font, box.position + Vector2(18, 64 if speaker != "" else 38), _text.substr(0, int(_shown)), HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 36, int(h * 0.036), 3, Color("#f2f6ff"))
 			if _shown >= _text.length() and int(_clock * 2.0) % 2 == 0:
-				draw_string(font, box.end - Vector2(48, 14), ">>", HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.035), Color("#ffd23f"))
+				o.draw_string(font, box.end - Vector2(48, 14), ">>", HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.035), Color("#ffd23f"))
 		if _fade:
-			draw_rect(Rect2(0, 0, w, h), Color(0, 0, 0, clampf(1.0 - _t / 0.7, 0.0, 1.0)))
+			o.draw_rect(Rect2(0, 0, w, h), Color(0, 0, 0, clampf(1.0 - _t / 0.7, 0.0, 1.0)))
 		if _flash > 0.0:
-			draw_rect(Rect2(0, 0, w, h), Color(1, 1, 1, _flash))
+			o.draw_rect(Rect2(0, 0, w, h), Color(1, 1, 1, _flash))
 
 	func _prop(kind: String, at: Vector2, k: float, f: float) -> void:
 		var hand := at + Vector2(20.0 * k * f, 10.0 * k)
@@ -428,25 +617,56 @@ class Cutscene extends Control:
 				draw_colored_polygon(PackedVector2Array([Vector2(fx - 18, gy), Vector2(fx, gy - fh), Vector2(fx + 18, gy)]), Color("#ff7a1a", 0.85))
 				draw_colored_polygon(PackedVector2Array([Vector2(fx - 9, gy), Vector2(fx, gy - fh * 0.6), Vector2(fx + 9, gy)]), Color("#ffd24a", 0.9))
 
+	## A close-up of a hand holding three glowing vials of super soldier serum.
 	func _paint_plane_inside(w: float, h: float, gy: float) -> void:
 		_grad(w, h, Color("#2a2f3a"), Color("#3c4352"))
 		for i in range(6): # little round windows with clouds going past
-			var wx := w * (0.08 + i * 0.16)
+			var wx := w * (0.08 + i * 0.13)
 			draw_circle(Vector2(wx, h * 0.3), h * 0.08, Color("#8fc6ee"))
 			var cx := fposmod(wx - _clock * 260.0 + i * 90.0, h * 0.16) - h * 0.08
 			draw_texture_rect(Art.puff(), Rect2(wx - h * 0.08 + cx, h * 0.27, h * 0.14, h * 0.05), false, Color(1, 1, 1, 0.8))
 			draw_circle(Vector2(wx, h * 0.3), h * 0.08, Art.INK, false, 4.0)
 		for i in range(10): # ribs of the fuselage
 			draw_rect(Rect2(w * i * 0.105, 0, 8, gy), Color("#1f242d"))
-		draw_rect(Rect2(0, gy - h * 0.09, w, h * 0.04), Color("#555e70")) # bench along the wall
-		draw_rect(Rect2(0, gy - h * 0.09, w, h * 0.04), Art.INK, false, 3.0)
+		draw_rect(Rect2(0, gy - h * 0.09, w * 0.78, h * 0.04), Color("#555e70")) # bench along the wall
+		draw_rect(Rect2(0, gy - h * 0.09, w * 0.78, h * 0.04), Art.INK, false, 3.0)
 		draw_rect(Rect2(0, gy, w, h - gy), Color("#1b1f27"))
 		var pulse := 0.5 + 0.5 * sin(_clock * 6.0)
 		if _opts.get("alert", false):
 			draw_rect(Rect2(0, 0, w, h), Color(1, 0.1, 0.1, 0.12 * pulse))
 			draw_circle(Vector2(w * 0.5, h * 0.08), 14.0, Color(1, 0.2, 0.15, 0.5 + 0.5 * pulse))
-		if _opts.get("jump_light", false):
-			draw_rect(Rect2(w * 0.86, h * 0.2, w * 0.1, gy - h * 0.2), Color("#e8f4ff", 0.85)) # open ramp, bright sky
+		if _opts.get("ramp", false): # the back ramp opens onto bright sky
+			var open := _ease(_t / 1.2, "out")
+			var rx := w * (1.0 - 0.2 * open)
+			draw_rect(Rect2(rx, h * 0.14, w - rx + 4, gy - h * 0.14), Color("#bfe2ff"))
+			for i in range(14): # wind streaks
+				var yy := h * (0.16 + fposmod(i * 0.137, 0.5))
+				var xx := fposmod(w - _clock * (900.0 + i * 70.0) + i * 211.0, w * 0.25)
+				draw_rect(Rect2(w - xx, yy, 60 + i % 4 * 30, 3), Color(1, 1, 1, 0.8))
+			draw_rect(Rect2(rx - 6, h * 0.14, 8, gy - h * 0.14), Art.INK)
+			var green := int(_clock * 3.0) % 2 == 0
+			draw_circle(Vector2(w * 0.74, h * 0.16), 12.0, Color("#3fe08a") if green else Color("#1d4a33"))
+
+	## Freefall: clouds rush upward, wind streaks, the blossom city rising from below.
+	func _paint_skydive(w: float, h: float) -> void:
+		_grad(w, h, Color("#2b5aa8"), Color("#9ec8f0"))
+		var rush := float(_opts.get("rush", 700.0))
+		for i in range(9):
+			var cy := h + 200.0 - fposmod(i * 190.0 + _t * rush + i * 40.0, h + 400.0)
+			var cx := fposmod(i * 271.0, w)
+			draw_texture_rect(Art.puff(), Rect2(cx - 200, cy, 420 + i % 3 * 90, 120), false, Color(1, 1, 1, 0.7))
+		for i in range(26): # streaks
+			var sx := fposmod(i * 97.0, w)
+			var sy := h - fposmod(i * 133.0 + _t * rush * 2.2, h + 200.0)
+			draw_rect(Rect2(sx, sy, 2, 70 + i % 5 * 30), Color(1, 1, 1, 0.5))
+		var rise := float(_opts.get("ground", 0.0)) # 0 = not in sight, 1 = filling the lower third
+		if rise > 0.0:
+			var g := _ease(_t / maxf(0.5, _dur), "in") * rise
+			var top := h * (1.1 - 0.4 * g)
+			draw_rect(Rect2(0, top, w, h - top + 10), Color("#8b8290"))
+			for i in range(16):
+				var tx := w * (i + 0.5) / 16.0
+				draw_circle(Vector2(tx, top + 6), h * (0.02 + 0.05 * g), Color("#f6a6c0"))
 
 	func _paint_plane_fly(w: float, h: float) -> void:
 		_grad(w, h, Color("#3a6fb0"), Color("#f6c9a8"))
@@ -465,6 +685,11 @@ class Cutscene extends Control:
 		draw_rect(Rect2(px - 330, py - 4, 90, 5), Color(1, 1, 1, 0.3))
 		draw_rect(Rect2(0, h * 0.86, w, h * 0.14), Color("#d98aa8", 0.5)) # blossoms far below
 
+	## Where the hole sits on the plaza, so the ground cover matches it.
+	func _hole_geo(w: float) -> Vector2:
+		var broken: bool = _opts.get("hole_broken", false)
+		return Vector2(w * 0.7, w * (0.2 if broken else 0.1))
+
 	func _paint_plaza(w: float, h: float, gy: float) -> void:
 		_grad(w, h, Color("#f8c9d8"), Color("#fff0e6"))
 		for i in range(5): # far towers
@@ -478,16 +703,31 @@ class Cutscene extends Control:
 		draw_rect(Rect2(0, gy, w, h - gy), Color("#8b8290"))
 		draw_rect(Rect2(0, gy, w, 6), Art.INK)
 		if _opts.get("hole", false) or _opts.get("hole_broken", false):
-			var hx := w * 0.7
-			var hw := w * (0.2 if _opts.get("hole_broken", false) else 0.1)
-			draw_colored_polygon(PackedVector2Array([Vector2(hx - hw, gy), Vector2(hx + hw, gy), Vector2(hx + hw * 0.7, gy + h * 0.14), Vector2(hx - hw * 0.7, gy + h * 0.14)]), Color("#0a0810"))
-			draw_polyline(PackedVector2Array([Vector2(hx - hw, gy), Vector2(hx - hw * 0.7, gy + h * 0.14), Vector2(hx + hw * 0.7, gy + h * 0.14), Vector2(hx + hw, gy)]), Art.INK, 4.0)
+			var geo := _hole_geo(w)
+			var hx := geo.x
+			var hw := geo.y
+			draw_colored_polygon(PackedVector2Array([Vector2(hx - hw, gy), Vector2(hx + hw, gy), Vector2(hx + hw * 0.7, h), Vector2(hx - hw * 0.7, h)]), Color("#0a0810"))
+			draw_polyline(PackedVector2Array([Vector2(hx - hw, gy), Vector2(hx - hw * 0.7, h)]), Art.INK, 4.0)
+			draw_polyline(PackedVector2Array([Vector2(hx + hw, gy), Vector2(hx + hw * 0.7, h)]), Art.INK, 4.0)
 			if _opts.get("hole_broken", false):
 				for i in range(14):
 					var dx := hx + sin(i * 2.3) * hw * 1.4
 					var dy := gy - fposmod(_clock * 120.0 + i * 70.0, h * 0.3)
 					draw_rect(Rect2(dx, dy, 10 + i % 3 * 6, 10 + i % 3 * 5), Color("#6e6672"))
 				draw_texture_rect(Art.puff(), Rect2(hx - hw * 1.6, gy - h * 0.28, hw * 3.2, h * 0.3), false, Color("#cbbcc8", 0.55))
+		if _opts.get("cracks", false): # the ground splits outward from the hole
+			var geo2 := _hole_geo(w)
+			var grow := _ease(_t / maxf(0.5, _dur), "in")
+			for i in range(9):
+				var dirx := -1.0 if i % 2 == 0 else 1.0
+				var len := (0.05 + (i % 5) * 0.05) * w * grow
+				var start := Vector2(geo2.x + dirx * geo2.y * 0.9, gy + 4)
+				var pts := PackedVector2Array([start])
+				for s in range(1, 5):
+					pts.append(start + Vector2(dirx * len * s / 4.0, (s % 2) * 7.0 * (1 + i % 3) + s * 5.0))
+				draw_polyline(pts, Art.INK, 3.0)
+			var lift := sin(_t * 30.0) * 4.0 * grow # the ground trembles
+			draw_rect(Rect2(geo2.x - geo2.y, gy - 6 - lift, geo2.y * 2.0, 8), Color("#a39aa8"))
 		if _opts.get("truck", false):
 			var tx := w * 0.62
 			draw_rect(Rect2(tx, gy - h * 0.2, w * 0.3, h * 0.17), Color("#56624a"))
@@ -501,40 +741,125 @@ class Cutscene extends Control:
 			var ey := fposmod(i * 89.0 + _clock * (40.0 + i % 5 * 14.0), h)
 			draw_circle(Vector2(ex, ey), 3.0 + i % 3, Color("#ffc2d6", 0.9))
 
+	## Re-paints the ground beside the hole so whatever is "below" (the hulk rising) is hidden.
+	func _paint_cover(w: float, h: float, gy: float) -> void:
+		var geo := _hole_geo(w)
+		draw_rect(Rect2(-200, gy, geo.x - geo.y + 200, h), Color("#8b8290"))
+		draw_rect(Rect2(geo.x + geo.y, gy, w - geo.x - geo.y + 200, h), Color("#8b8290"))
+		draw_rect(Rect2(-200, gy, geo.x - geo.y + 200, 6), Art.INK)
+		draw_rect(Rect2(geo.x + geo.y, gy, w - geo.x - geo.y + 200, 6), Art.INK)
+
 	func _paint_lab(w: float, h: float, gy: float) -> void:
 		_grad(w, h, Color("#10151f"), Color("#1d2636"))
-		for i in range(5):
-			var tx := w * (0.1 + i * 0.2)
+		var off := float(_opts.get("scroll", 0.0)) * _t * w
+		for i in range(6):
+			var tx := fposmod(w * (0.1 + i * 0.2) - off, w * 1.2) - w * 0.1
 			var glow := 0.6 + 0.3 * sin(_clock * 2.0 + i)
 			draw_rect(Rect2(tx - h * 0.07, h * 0.16, h * 0.14, gy - h * 0.16), Color(0.2, 1.0, 0.55, 0.2 * glow))
 			draw_rect(Rect2(tx - h * 0.07, h * 0.16, h * 0.14, gy - h * 0.16), Color("#7fe8b8", 0.8), false, 4.0)
 			draw_circle(Vector2(tx, gy - h * 0.28), h * 0.035, Color("#3d5b4a", 0.85))
 			draw_rect(Rect2(tx - h * 0.03, gy - h * 0.25, h * 0.06, h * 0.16), Color("#3d5b4a", 0.85))
 		draw_rect(Rect2(0, gy, w, h - gy), Color("#2b364b"))
+		if _opts.has("table_x"): # the serum table
+			var tx2 := w * float(_opts.table_x)
+			draw_rect(Rect2(tx2 - w * 0.08, gy - h * 0.13, w * 0.16, h * 0.04), Color("#596680"))
+			draw_rect(Rect2(tx2 - w * 0.07, gy - h * 0.09, 10, h * 0.09), Color("#3a465c"))
+			draw_rect(Rect2(tx2 + w * 0.07 - 10, gy - h * 0.09, 10, h * 0.09), Color("#3a465c"))
+			var left := 3
+			for tk in _opts.get("take_at", []):
+				if _t >= float(tk):
+					left -= 1
+			for q in range(left):
+				var vx := tx2 + (q - 1) * w * 0.035
+				draw_circle(Vector2(vx, gy - h * 0.2), h * 0.05, Color(0.3, 1.0, 0.55, 0.18 + 0.1 * sin(_clock * 4.0 + q)))
+				draw_rect(Rect2(vx - 6, gy - h * 0.205, 12, h * 0.075), Color(0.3, 1.0, 0.55, 0.95))
+				draw_rect(Rect2(vx - 4, gy - h * 0.225, 8, h * 0.025), Color("#c9ccd2"))
+		if _opts.get("collapse", false): # the lab falls apart: sparks, dust, falling chunks
+			for i in range(18):
+				var dx := fposmod(i * 211.0 + _t * 40.0, w)
+				var dy := fposmod(i * 97.0 + _t * (300.0 + i % 4 * 80.0), h)
+				draw_rect(Rect2(dx, dy, 8 + i % 3 * 6, 8 + i % 4 * 5), Color("#5a6478"))
+			for i in range(8):
+				var sx := fposmod(i * 317.0 + _clock * 200.0, w)
+				draw_circle(Vector2(sx, h * 0.12 + (i % 3) * 20.0), 3.0 + sin(_clock * 30.0 + i) * 2.0, Color("#ffd86a"))
 		if _opts.get("alert", false):
 			draw_rect(Rect2(0, 0, w, h), Color(1, 0.1, 0.1, 0.1 + 0.08 * sin(_clock * 6.0)))
 
-	## A close-up of a hand holding three glowing vials of super soldier serum.
+	## A vertical shaft with a ladder, rubble and light coming from far above.
+	func _paint_shaft(w: float, h: float) -> void:
+		_grad(w, h, Color("#3a3340"), Color("#0e0b12"))
+		for i in range(12):
+			var yy := fposmod(i * h * 0.12, h)
+			draw_rect(Rect2(0, yy, w * 0.3, h * 0.05), Color("#4b4254"))
+			draw_rect(Rect2(w * 0.7, yy + h * 0.04, w * 0.3, h * 0.05), Color("#4b4254"))
+		var lit := float(_opts.get("light", 0.3))
+		draw_rect(Rect2(w * 0.4, 0, w * 0.2, h * 0.3), Color(1.0, 0.95, 0.85, 0.35 * lit)) # daylight from the hole
+		draw_rect(Rect2(w * 0.3, 0, w * 0.4, h * 0.16), Color(1.0, 0.95, 0.85, 0.5 * lit))
+		draw_rect(Rect2(w * 0.47, 0, 8, h), Color("#6e6f7a")) # ladder rails
+		draw_rect(Rect2(w * 0.53, 0, 8, h), Color("#6e6f7a"))
+		for i in range(24):
+			draw_rect(Rect2(w * 0.47, i * h * 0.05, w * 0.06 + 8, 6), Color("#8a8b98"))
+		for i in range(12): # falling rocks
+			var rx := w * (0.3 + fposmod(i * 0.173, 0.4))
+			var ry := fposmod(i * 131.0 + _clock * (400.0 + i * 40.0), h)
+			draw_rect(Rect2(rx, ry, 10 + i % 3 * 6, 10 + i % 3 * 6), Color("#6e6672"))
+
+	## Extreme close-up: two eyes opening and turning red.
+	func _paint_eyes(w: float, h: float) -> void:
+		draw_rect(Rect2(0, 0, w, h), Color.BLACK)
+		var p := _ease(_t / maxf(0.5, _dur), "io")
+		var beat := 0.5 + 0.5 * sin(_clock * 9.0) # heartbeat
+		var open := _ease(_t / 0.8, "out")
+		var col := Color("#6b4a2a").lerp(Color("#ff2a1c"), p)
+		for side in [-1.0, 1.0]:
+			var c := Vector2(w * 0.5 + side * w * 0.17, h * 0.45)
+			draw_circle(c, h * 0.3 * (0.6 + 0.4 * p) * (1.0 + 0.05 * beat), Color(1.0, 0.1, 0.05, 0.15 * p))
+			var rx := w * 0.13
+			var ry := h * 0.17 * open
+			var pts := PackedVector2Array()
+			for i in range(25):
+				var a := TAU * i / 24.0
+				pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+			draw_colored_polygon(pts, Color("#f2e6e0").lerp(Color("#ffd0c8"), p))
+			draw_circle(c, minf(ry, rx * 0.6) * (0.8 + 0.2 * beat), col)
+			draw_circle(c, minf(ry, rx * 0.6) * 0.38 * (1.0 - 0.3 * p), Color.BLACK)
+			draw_circle(c + Vector2(-8, -8), 8.0, Color(1, 1, 1, 0.8))
+			draw_polyline(pts + PackedVector2Array([pts[0]]), Art.INK, 5.0)
+			for v in range(9): # red veins crawl in from the edges
+				var va := PI * (0.1 + v * 0.1) * (1.0 if side < 0 else -1.0) + (PI if side > 0 else 0.0)
+				var root := c + Vector2(cos(va), sin(va) * 0.6) * rx * 1.05
+				var tip := root + Vector2(cos(va), sin(va) * 0.6) * w * 0.05 * p
+				draw_line(root, tip, Color(0.9, 0.05, 0.05, 0.8 * p), 3.0)
+
+	## Close-up of a hand with three vials; with `pick` the vials are lifted into the fist.
 	func _paint_serum(w: float, h: float) -> void:
 		_grad(w, h, Color("#05070d"), Color("#0f1a22"))
 		var pulse := 0.6 + 0.3 * sin(_clock * 2.5)
 		draw_circle(Vector2(w * 0.5, h * 0.42), h * 0.4, Color(0.2, 1.0, 0.5, 0.1 * pulse))
+		var pick: bool = _opts.get("pick", false)
+		var hand := _ease((_t - 0.2) / 1.2, "out") if pick else 1.0
+		var curl := _ease((_t - 2.6) / 1.0, "io") if pick else 1.0
+		if pick: # the rack the vials stand in
+			draw_rect(Rect2(w * 0.33, h * 0.8, w * 0.34, h * 0.05), Color("#3a465c"))
 		for q in range(3):
 			var vx := w * (0.4 + q * 0.1)
-			var vy := h * 0.3 - (q % 2) * h * 0.03
+			var lift := _ease((_t - (1.2 + q * 0.4)) / 0.7, "out") if pick else 1.0
+			var vy := lerpf(h * 0.52, h * 0.3 - (q % 2) * h * 0.03, lift)
 			draw_rect(Rect2(vx - h * 0.035, vy, h * 0.07, h * 0.3), Color(0.3, 1.0, 0.55, 0.85))
 			draw_rect(Rect2(vx - h * 0.035, vy, h * 0.07, h * 0.3), Art.INK, false, 4.0)
 			draw_rect(Rect2(vx - h * 0.03, vy - h * 0.06, h * 0.06, h * 0.07), Color("#c9ccd2"))
 			draw_rect(Rect2(vx - h * 0.02, vy + h * 0.04, h * 0.012, h * 0.18), Color(1, 1, 1, 0.5))
 		var skin := Color("#e8b48a")
-		draw_rect(Rect2(w * 0.32, h * 0.56, w * 0.36, h * 0.44), skin) # the palm
-		draw_rect(Rect2(w * 0.32, h * 0.56, w * 0.36, h * 0.44), Art.INK, false, 4.0)
-		for q in range(4): # fingers curled round the vials
+		var base := h * (1.0 - 0.44 * hand) + h * 0.0
+		draw_rect(Rect2(w * 0.32, base, w * 0.36, h * 0.44), skin) # the palm
+		draw_rect(Rect2(w * 0.32, base, w * 0.36, h * 0.44), Art.INK, false, 4.0)
+		for q in range(4): # fingers curl round the vials
 			var fx := w * (0.33 + q * 0.085)
-			draw_rect(Rect2(fx, h * 0.5, w * 0.08, h * 0.16), skin)
-			draw_rect(Rect2(fx, h * 0.5, w * 0.08, h * 0.16), Art.INK, false, 3.0)
-		draw_rect(Rect2(w * 0.2, h * 0.7, w * 0.14, h * 0.07), skin) # thumb
-		draw_rect(Rect2(w * 0.2, h * 0.7, w * 0.14, h * 0.07), Art.INK, false, 3.0)
+			var fy := base - h * 0.06 * (1.0 - curl)
+			draw_rect(Rect2(fx, fy - h * 0.06 * curl, w * 0.08, h * 0.16), skin)
+			draw_rect(Rect2(fx, fy - h * 0.06 * curl, w * 0.08, h * 0.16), Art.INK, false, 3.0)
+		draw_rect(Rect2(w * 0.2, base + h * 0.14, w * 0.14, h * 0.07), skin) # thumb
+		draw_rect(Rect2(w * 0.2, base + h * 0.14, w * 0.14, h * 0.07), Art.INK, false, 3.0)
 
 	func _grad(w: float, h: float, top: Color, bottom: Color) -> void:
 		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([top, top, bottom, bottom]))
@@ -578,6 +903,12 @@ class Cutscene extends Control:
 				_paint_plane_inside(w, h, gy)
 			"plane_fly":
 				_paint_plane_fly(w, h)
+			"skydive":
+				_paint_skydive(w, h)
+			"shaft":
+				_paint_shaft(w, h)
+			"eyes":
+				_paint_eyes(w, h)
 			"plaza":
 				_paint_plaza(w, h, gy)
 			"lab":
@@ -640,3 +971,34 @@ class Cutscene extends Control:
 						draw_rect(Rect2(cx - tw * 0.3 + wi * tw * 0.3, ty + h * 0.02, tw * 0.07, h * 0.03), Color("#ffb347", 0.55 + 0.3 * sin(_clock * 3.0 + tier * 2 + wi)))
 				draw_rect(Rect2(cx - 4, h * 0.05 + bob, 8, h * 0.1), Color("#3fd7ff", 0.8)) # the Core's beam
 				draw_rect(Rect2(0, gy, w, h - gy), Color("#0d0a1c"))
+
+
+## The letterbox, subtitles and the SKIP button, drawn above the (moving) camera picture.
+class Overlay extends Control:
+	var cs
+
+	func _ready() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		var skip := Button.new()
+		skip.text = "SKIP  >>"
+		skip.focus_mode = Control.FOCUS_NONE
+		skip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		skip.offset_left = -150
+		skip.offset_top = 40
+		skip.offset_right = -20
+		skip.offset_bottom = 90
+		skip.pressed.connect(func() -> void:
+			if is_instance_valid(cs):
+				cs._end())
+		add_child(skip)
+
+	func _draw() -> void:
+		if is_instance_valid(cs):
+			cs._draw_hud(self)
+
+	func _gui_input(e: InputEvent) -> void:
+		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed) or (e is InputEventKey and e.pressed and e.keycode in [KEY_SPACE, KEY_ENTER]):
+			accept_event()
+			if is_instance_valid(cs):
+				cs._click()

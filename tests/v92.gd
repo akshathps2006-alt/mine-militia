@@ -69,6 +69,14 @@ func _initialize() -> void:
 	check(g.soldiers.has(a.id) and not a.alive, "fallen teammate stays")
 	_run(g, 600)
 	check(a.alive, "teammate gets back up")
+	# dying and respawning always lands inside the map and never inside a wall
+	for i in 6:
+		g.net_died(g.my_id, 1, "t")
+		g.me().respawn = 0.01
+		_run(g, 40, false)
+		var mp = g.me().pos
+		var sz = Data.MAPS[g.map_index].size
+		check(mp.x > 0 and mp.y > 0 and mp.x < sz.x and mp.y < sz.y and g._spawn_ok(mp), "respawn inside the map (%s)" % str(mp))
 	# fight 2: the lab
 	main._story_fight("lab")
 	g = main.game
