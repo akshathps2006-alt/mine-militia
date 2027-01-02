@@ -3,10 +3,10 @@
   {
    "id": "story_mode",
    "name": "Story Mode: Chapters 1-2",
-   "desc": "Chapter 1: PILOT ZERO and Chapter 2: OPERATION CHERRY (needs the Cherry Plaza map downloaded too), with cut scenes, the Secret Lab and your Endless Fortress music. Needed for STORY MODE.",
-   "size": 2898240,
-   "version": "6",
-   "sha256": "52cd532c12fa56f277926ae679cf1b81d677f2631cfe7bf8e0f2b931a2a86473",
+   "desc": "Chapter 1: PILOT ZERO and Chapter 2: OPERATION CHERRY (needs the Cherry Plaza map downloaded too), with cut scenes, the Secret Lab and Endless Fortress and Titan Showdown music. Needed for STORY MODE.",
+   "size": 6192896,
+   "version": "7",
+   "sha256": "9a6f8a07c714b12c9a1b4fe50ff13d8036ff7069754d2eb5ceda78144f37516b",
    "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/story_mode.pck"
   },
   {

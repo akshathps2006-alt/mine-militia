@@ -21,11 +21,16 @@ static func load_level(n: int) -> Dictionary:
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	return d if d is Dictionary else {}
 
-static func music() -> AudioStream:
-	if not FileAccess.file_exists(MUSIC):
+static func music(level := {}) -> AudioStream:
+	var path := MUSIC
+	if level.has("music"): # a chapter can bring its own track
+		var own := "res://packs/story_mode/" + str(level.music)
+		if FileAccess.file_exists(own):
+			path = own
+	if not FileAccess.file_exists(path):
 		return null
 	var s := AudioStreamMP3.new()
-	s.data = FileAccess.get_file_as_bytes(MUSIC)
+	s.data = FileAccess.get_file_as_bytes(path)
 	s.loop = true
 	return s
 

@@ -22,7 +22,7 @@ const Chat := preload("res://scripts/chat.gd")
 const Lucky := preload("res://scripts/lucky.gd")
 const LuckyUI := preload("res://scripts/lucky_ui.gd")
 
-const VERSION := "9.4"
+const VERSION := "9.5"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -1130,7 +1130,7 @@ func start_story(n: int, from_start: bool) -> void:
 	if from_start:
 		story_pos = 0
 	_leave_network("", false)
-	sfx.story_stream = Story.music()
+	sfx.story_stream = Story.music(story_data)
 	_story_step()
 
 ## Plays the current step of the story: a cut scene, or a fight (which comes back here when won).
@@ -1174,7 +1174,7 @@ func _story_finished() -> void:
 
 func _play_cutscene(beats: Array, done: Callable) -> void:
 	_new_screen("story_scene")
-	sfx.story_stream = Story.music()
+	sfx.story_stream = Story.music(story_data)
 	sfx.play_music("story")
 	var scene := Story.Cutscene.new()
 	scene.beats = beats
@@ -1609,7 +1609,11 @@ func _begin(cfg: Dictionary) -> void:
 	hud.visible = true
 	game.chat_enabled = chat_allowed()
 	close_match_chat()
-	sfx.play_music("battle")
+	if cfg.get("story", {}).is_empty() == false and story_data.has("music"):
+		sfx.story_stream = Story.music(story_data) # this chapter has its own soundtrack, fights included
+		sfx.play_music("story")
+	else:
+		sfx.play_music("battle")
 	game.start(cfg)
 
 func _end_game() -> void:
