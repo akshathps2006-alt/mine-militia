@@ -148,6 +148,8 @@ func build(index: int, cam: Camera2D) -> void:
 		_build_frost()
 	if Data.MAPS[map_index].get("cherry", false):
 		_build_cherry()
+	if Data.MAPS[map_index].get("lab", false):
+		_build_lab()
 	_motes = _node(_draw_motes)
 	_mote_list.clear()
 	for i in range([0, 22, 46, 90][quality]):
@@ -195,6 +197,8 @@ func _process(delta: float) -> void:
 			_frost_back.queue_redraw()
 	if _cherry_front != null and is_instance_valid(_cherry_front):
 		_cherry_front.queue_redraw()
+	if _lab_back != null and is_instance_valid(_lab_back) and Engine.get_process_frames() % 2 == 0:
+		_lab_back.queue_redraw()
 	if _solo_front != null and is_instance_valid(_solo_front):
 		_solo_front.queue_redraw()
 	if _solo_back != null and is_instance_valid(_solo_back):
@@ -480,13 +484,16 @@ func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator)
 	var theme: Dictionary = THEMES[_theme()]
 	var frost: bool = Data.MAPS[map_index].get("frost", false)
 	var cherry: bool = Data.MAPS[map_index].get("cherry", false)
+	var lab: bool = Data.MAPS[map_index].get("lab", false)
 	if cherry:
 		_cherry_deco(n, r, rng)
+	elif lab:
+		pass
 	elif frost:
 		_frost_deco(n, r, rng)
 	else:
 		_props(n, r, solids, rng)
-	if r.end.y < world.y - 1.0 and not Data.MAPS[map_index].get("solo", false) and not frost and not cherry:
+	if r.end.y < world.y - 1.0 and not Data.MAPS[map_index].get("solo", false) and not frost and not cherry and not lab:
 		_hanging(n, r, rng)
 	var pts := _outline(r, rng)
 	var uvs := PackedVector2Array()
@@ -504,6 +511,8 @@ func _draw_block(n: Node2D, r: Rect2, solids: Array, rng: RandomNumberGenerator)
 				_ice(n, r, rng)
 			elif Data.MAPS[map_index].get("cherry", false):
 				_stone(n, r, rng)
+			elif lab:
+				_metal(n, r)
 		KEEP: _slate(n, r, rng)
 	var closed := pts.duplicate()
 	closed.append(pts[0])
@@ -2107,3 +2116,57 @@ func _draw_cherry_front(n: Node2D) -> void:
 		var d := Vector2(cos(rot), sin(rot)) * sz
 		var pts := PackedVector2Array([Vector2(px, py) + d, Vector2(px, py) + d.orthogonal() * 0.5, Vector2(px, py) - d * 0.8, Vector2(px, py) - d.orthogonal() * 0.5])
 		n.draw_colored_polygon(pts, Color("#ffb7cf") if i % 3 != 0 else Color("#ffe0ea"))
+
+
+# ---------------------------------------------------------------- the secret lab (story chapter 2)
+var _lab_back: Node2D
+
+func _build_lab() -> void:
+	_lab_back = Node2D.new()
+	_lab_back.draw.connect(_draw_lab.bind(_lab_back))
+	_blocks.add_child(_lab_back)
+	_blocks.move_child(_lab_back, 0)
+
+func _draw_lab(n: Node2D) -> void:
+	var font := ThemeDB.fallback_font
+	var w := world.x
+	var h := world.y
+	n.draw_rect(Rect2(-900, -900, w + 1800, h + 1800), Color("#10151f"))
+	# wall panels
+	for x in range(0, int(w), 240):
+		n.draw_rect(Rect2(x + 4, 40, 232, h - 140), Color("#1a2231"))
+		n.draw_rect(Rect2(x + 4, 40, 232, h - 140), Color("#2b364b"), false, 3.0)
+		n.draw_rect(Rect2(x + 20, 70, 200, 14), Color("#243047"))
+	# pipes along the ceiling
+	for i in range(3):
+		n.draw_rect(Rect2(0, 64 + i * 22, w, 10), Color("#3a465c"))
+		n.draw_rect(Rect2(0, 64 + i * 22, w, 10), INK, false, 2.0)
+	# glass tubes with a sleeping test subject each
+	for i in range(7):
+		var tx := 260.0 + i * 420.0
+		var glow := 0.55 + 0.25 * sin(_clock * 2.0 + i)
+		n.draw_rect(Rect2(tx - 60, 330, 120, h - 440), Color(0.2, 1.0, 0.55, 0.16 * glow))
+		n.draw_rect(Rect2(tx - 60, 330, 120, h - 440), Color("#7fe8b8", 0.8), false, 5.0)
+		n.draw_rect(Rect2(tx - 70, 310, 140, 26), Color("#4a5670"))
+		n.draw_rect(Rect2(tx - 70, h - 120, 140, 26), Color("#4a5670"))
+		var body := Vector2(tx, h - 300)
+		n.draw_circle(body + Vector2(0, -80), 22.0, Color("#3d5b4a", 0.85))
+		n.draw_rect(Rect2(body.x - 24, body.y - 58, 48, 120), Color("#3d5b4a", 0.85))
+		for b in range(6):
+			var by := h - 140.0 - fposmod(_clock * (40.0 + b * 9.0) + b * 113.0 + i * 57.0, h - 520.0)
+			n.draw_circle(Vector2(tx - 40 + (b % 3) * 40, by), 3.0 + b % 3, Color(0.8, 1.0, 0.9, 0.6))
+	# consoles and blinking lights between the tubes
+	for i in range(6):
+		var cx := 470.0 + i * 420.0
+		n.draw_rect(Rect2(cx - 70, h - 205, 140, 105), Color("#2b364b"))
+		n.draw_rect(Rect2(cx - 70, h - 205, 140, 105), INK, false, 3.0)
+		n.draw_rect(Rect2(cx - 56, h - 192, 112, 42), Color("#0b1a22"))
+		for j in range(5):
+			var on := int(_clock * 2.0 + i + j) % 3 != 0
+			n.draw_rect(Rect2(cx - 50 + j * 22, h - 140, 14, 10), Color("#3fe08a") if on else Color("#1d4a33"))
+	# red warning lamp
+	var pulse := 0.5 + 0.5 * sin(_clock * 5.0)
+	for x in [120.0, w - 120.0]:
+		n.draw_circle(Vector2(x, 130), 16.0, Color(1.0, 0.15, 0.1, 0.5 + 0.5 * pulse))
+		n.draw_circle(Vector2(x, 130), 60.0, Color(1.0, 0.1, 0.1, 0.12 * pulse))
+	n.draw_string(font, Vector2(w * 0.5 - 330, 200), "PROJECT SUPER SOLDIER  -  RESTRICTED", HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color("#ff5a4a", 0.6))

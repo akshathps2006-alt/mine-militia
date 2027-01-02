@@ -1,0 +1,793 @@
+{
+ "title": "LEVEL 2  \u2022  OPERATION CHERRY",
+ "map": "CHERRY PLAZA",
+ "complete_text": "CHAPTER 2 COMPLETE: OPERATION CHERRY.  Viper carries three bottles of serum. Chapter 3 is coming in a future update.",
+ "requires": [
+  "cherry_plaza"
+ ],
+ "cast": {
+  "VIPER": {
+   "name": "VIPER",
+   "hero": "VIPER",
+   "tint": "#38c7ea"
+  },
+  "VIPER_MASK": {
+   "name": "VIPER",
+   "hero": "VIPER",
+   "tint": "#38c7ea",
+   "look": {
+    "mask": 1
+   }
+  },
+  "SOLDIER1": {
+   "name": "SOLDIER",
+   "hero": "TITAN",
+   "tint": "#55703f",
+   "look": {
+    "mask": 1
+   }
+  },
+  "SOLDIER2": {
+   "name": "SOLDIER",
+   "hero": "TITAN",
+   "tint": "#55703f",
+   "look": {
+    "mask": 1
+   }
+  },
+  "SOLDIER3": {
+   "name": "SOLDIER",
+   "hero": "TITAN",
+   "tint": "#55703f",
+   "look": {
+    "mask": 1
+   }
+  },
+  "SCIENTIST": {
+   "name": "SCIENTIST",
+   "hero": "RISH",
+   "tint": "#e9eef5",
+   "look": {
+    "glasses": 1
+   }
+  },
+  "BRUTE": {
+   "name": "RED HULK",
+   "hero": "VIPER",
+   "tint": "#d2231f",
+   "brute": true
+  }
+ },
+ "sequence": [
+  {
+   "scene": "intro"
+  },
+  {
+   "fight": "plaza"
+  },
+  {
+   "scene": "hole"
+  },
+  {
+   "fight": "lab"
+  },
+  {
+   "scene": "serum"
+  },
+  {
+   "fight": "hulk"
+  },
+  {
+   "scene": "outro"
+  }
+ ],
+ "fights": {
+  "plaza": {
+   "kind": "soldiers",
+   "hero": "VIPER",
+   "label": "SHOOTOUT",
+   "title": "PLAY AS VIPER: KILL 15 EVIL SOLDIERS",
+   "say": "Your three soldiers fight with you. Kill all 15!",
+   "count": 15,
+   "max_alive": 5,
+   "hp": 60,
+   "allies": 3
+  },
+  "lab": {
+   "kind": "soldiers",
+   "hero": "VIPER",
+   "map": "SECRET LAB",
+   "label": "SHOOTOUT",
+   "title": "KILL THE THREE EVIL SOLDIERS",
+   "say": "You are alone in the lab.",
+   "count": 3,
+   "max_alive": 3,
+   "hp": 80,
+   "allies": 0
+  },
+  "hulk": {
+   "kind": "hulk",
+   "hero": "VIPER",
+   "label": "BOSS FIGHT",
+   "title": "STOP THE RED HULK",
+   "name": "RED HULK",
+   "say": "1000 HP. Below 650 it leaps and your team joins.",
+   "hp": 1000,
+   "phase_hp": 650,
+   "allies": 3
+  }
+ },
+ "scenes": {
+  "intro": [
+   {
+    "bg": "black",
+    "who": "VIPER",
+    "text": "Ava... who were you, really?"
+   },
+   {
+    "bg": "black",
+    "who": "VIPER",
+    "text": "A mutated being? Or a super soldier, built in some lab?"
+   },
+   {
+    "bg": "black",
+    "text": "",
+    "fx": "shake",
+    "auto": 1.6
+   },
+   {
+    "bg": "black",
+    "text": "",
+    "fx": "shake",
+    "auto": 1.6
+   },
+   {
+    "bg": "plane_inside",
+    "text": "A military plane. Viper sits with three soldiers in uniform. Their faces are covered.",
+    "chars": [
+     {
+      "id": "VIPER",
+      "x": 0.5,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.32,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.2,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.1,
+      "weapon": 1
+     }
+    ],
+    "fade": true
+   },
+   {
+    "bg": "plane_inside",
+    "alert": true,
+    "fx": "shake",
+    "text": "ANNOUNCEMENT: Everybody ready. Destination arrived. I repeat, destination arrived. Our headquarters is under attack. All soldiers, get ready!",
+    "chars": [
+     {
+      "id": "VIPER",
+      "x": 0.5,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.32,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.2,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.1,
+      "weapon": 1
+     }
+    ]
+   },
+   {
+    "bg": "plane_fly",
+    "text": "The plane tears through the sky above the blossom city.",
+    "auto": 0,
+    "fade": true
+   },
+   {
+    "bg": "plane_inside",
+    "who": "VIPER",
+    "text": "Now it's time to do my job. Not as a police officer. As a soldier.",
+    "chars": [
+     {
+      "id": "VIPER",
+      "x": 0.5,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.32,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.2,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.1,
+      "weapon": 1
+     }
+    ]
+   },
+   {
+    "bg": "plane_inside",
+    "who": "VIPER_MASK",
+    "text": "Viper puts on the soldier's mask.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.32,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.2,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.1,
+      "weapon": 1
+     }
+    ]
+   },
+   {
+    "bg": "plane_inside",
+    "jump_light": true,
+    "who": "VIPER_MASK",
+    "text": "Go! Go! Go!",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.32,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.2,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.1,
+      "weapon": 1
+     }
+    ],
+    "fx": "flash"
+   },
+   {
+    "bg": "plane_fly",
+    "title": "OPERATION CHERRY",
+    "sub": "Viper and his team jump from the sky",
+    "auto": 3.5,
+    "fade": true
+   }
+  ],
+  "hole": [
+   {
+    "bg": "plaza",
+    "text": "Fifteen enemy soldiers are down. The plaza falls quiet.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.32,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.2,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.1,
+      "weapon": 1
+     }
+    ],
+    "fade": true
+   },
+   {
+    "bg": "plaza",
+    "hole": true,
+    "who": "VIPER_MASK",
+    "text": "A hole in the ground. It goes deep... Something is hidden down there.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.4,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.25,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.15,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.06,
+      "weapon": 1
+     }
+    ]
+   },
+   {
+    "bg": "plaza",
+    "hole": true,
+    "who": "VIPER_MASK",
+    "text": "Hold this place. I am going in.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.56,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.25,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.15,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.06,
+      "weapon": 1
+     }
+    ]
+   },
+   {
+    "bg": "lab",
+    "title": "SECRET LAB",
+    "sub": "Illegal super soldier experiments",
+    "auto": 3.5,
+    "fade": true
+   },
+   {
+    "bg": "lab",
+    "who": "VIPER_MASK",
+    "text": "So this is where they make them... human experiments. Super soldiers.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.3,
+      "weapon": 1
+     }
+    ]
+   },
+   {
+    "bg": "lab",
+    "alert": true,
+    "fx": "shake",
+    "text": "Footsteps. Three evil soldiers rush in!",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.3,
+      "weapon": 1
+     }
+    ]
+   }
+  ],
+  "serum": [
+   {
+    "bg": "lab",
+    "text": "The room is clear. On a table Viper finds three bottles of serum.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.4,
+      "weapon": -1,
+      "prop": "vials"
+     }
+    ],
+    "fade": true
+   },
+   {
+    "bg": "lab",
+    "who": "VIPER_MASK",
+    "text": "Super soldier serum. This must not fall into the wrong hands.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.4,
+      "weapon": -1
+     }
+    ]
+   },
+   {
+    "bg": "lab",
+    "text": "Viper puts the three bottles in his pocket.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.4,
+      "weapon": -1
+     }
+    ]
+   },
+   {
+    "bg": "lab",
+    "alert": true,
+    "who": "SCIENTIST",
+    "text": "You have made a fault.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.25,
+      "weapon": 1
+     },
+     {
+      "id": "SCIENTIST",
+      "x": 0.7,
+      "flip": true,
+      "prop": "syringe"
+     }
+    ],
+    "fx": "shake"
+   },
+   {
+    "bg": "lab",
+    "alert": true,
+    "who": "SCIENTIST",
+    "text": "Nobody stops the project. Not even me... I will be the strongest of them all!",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.25,
+      "weapon": 1
+     },
+     {
+      "id": "SCIENTIST",
+      "x": 0.7,
+      "flip": true,
+      "prop": "syringe"
+     }
+    ]
+   },
+   {
+    "bg": "lab",
+    "alert": true,
+    "text": "The scientist injects the super soldier serum into himself.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.25,
+      "weapon": 1
+     },
+     {
+      "id": "SCIENTIST",
+      "x": 0.7,
+      "flip": true,
+      "prop": "syringe"
+     }
+    ],
+    "fx": "flash"
+   },
+   {
+    "bg": "lab",
+    "alert": true,
+    "text": "His body swells. His skin turns red. He becomes the RED HULK.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.18,
+      "weapon": 1
+     },
+     {
+      "id": "BRUTE",
+      "x": 0.66,
+      "flip": true,
+      "rage": true
+     }
+    ],
+    "fx": "quake"
+   },
+   {
+    "bg": "black",
+    "text": "",
+    "auto": 1.5
+   },
+   {
+    "bg": "plaza",
+    "hole": true,
+    "text": "Outside the hole, the three soldiers wait...",
+    "chars": [
+     {
+      "id": "SOLDIER1",
+      "x": 0.6,
+      "weapon": 1,
+      "flip": true
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.7,
+      "weapon": 1,
+      "flip": true
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.8,
+      "weapon": 1,
+      "flip": true
+     }
+    ],
+    "fade": true
+   },
+   {
+    "bg": "plaza",
+    "hole": true,
+    "who": "VIPER_MASK",
+    "text": "RUN!",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.3,
+      "scale": 1.9,
+      "weapon": -1
+     }
+    ],
+    "ground": 0.95
+   },
+   {
+    "bg": "plaza",
+    "hole": true,
+    "who": "VIPER_MASK",
+    "text": "RUN!",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "scale": 2.6,
+      "weapon": -1
+     }
+    ],
+    "ground": 1.0
+   },
+   {
+    "bg": "plaza",
+    "hole": true,
+    "who": "VIPER_MASK",
+    "text": "RUN!!!",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "scale": 3.4,
+      "weapon": -1
+     }
+    ],
+    "ground": 1.08,
+    "fx": "shake"
+   },
+   {
+    "bg": "plaza",
+    "hole_broken": true,
+    "fx": "quake",
+    "text": "BOOM! The red hulk smashes out of the ground!",
+    "chars": [
+     {
+      "id": "BRUTE",
+      "x": 0.7,
+      "flip": true,
+      "rage": true,
+      "slam": true
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.1,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.2,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.3,
+      "weapon": 1
+     },
+     {
+      "id": "VIPER_MASK",
+      "x": 0.42,
+      "weapon": 1
+     }
+    ]
+   },
+   {
+    "bg": "plaza",
+    "hole_broken": true,
+    "who": "VIPER_MASK",
+    "text": "Go! Get out of here! I will stop it!",
+    "chars": [
+     {
+      "id": "BRUTE",
+      "x": 0.78,
+      "flip": true,
+      "rage": true
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.08,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.16,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER3",
+      "x": 0.24,
+      "weapon": 1
+     },
+     {
+      "id": "VIPER_MASK",
+      "x": 0.45,
+      "weapon": 1
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "bg": "plaza",
+    "hole_broken": true,
+    "fx": "quake",
+    "text": "The hulk leaps high to smash the ground...",
+    "chars": [
+     {
+      "id": "BRUTE",
+      "x": 0.55,
+      "air": 0.32,
+      "rage": true,
+      "slam": true
+     },
+     {
+      "id": "VIPER_MASK",
+      "x": 0.2,
+      "weapon": 1
+     }
+    ],
+    "fade": true
+   },
+   {
+    "bg": "plaza",
+    "hole_broken": true,
+    "who": "GABA",
+    "text": "Not today.",
+    "chars": [
+     {
+      "id": "BRUTE",
+      "x": 0.6,
+      "air": 0.32,
+      "frozen": true,
+      "rage": true
+     },
+     {
+      "id": "GABA",
+      "x": 0.12,
+      "beam": 0.6
+     },
+     {
+      "id": "VIPER_MASK",
+      "x": 0.3,
+      "weapon": 1
+     }
+    ],
+    "fx": "flash"
+   },
+   {
+    "bg": "black",
+    "text": "",
+    "auto": 1.4
+   },
+   {
+    "bg": "plaza",
+    "truck": true,
+    "text": "The force arrives and takes the frozen hulk to a containment zone.",
+    "chars": [
+     {
+      "id": "BRUTE",
+      "x": 0.4,
+      "frozen": true,
+      "rage": true
+     },
+     {
+      "id": "SOLDIER1",
+      "x": 0.62,
+      "weapon": 1
+     },
+     {
+      "id": "SOLDIER2",
+      "x": 0.7,
+      "weapon": 1
+     }
+    ],
+    "fade": true
+   },
+   {
+    "bg": "plaza",
+    "who": "VIPER_MASK",
+    "text": "Gaba, thank you. You saved all our lives.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.4,
+      "weapon": 1
+     },
+     {
+      "id": "GABA",
+      "x": 0.6,
+      "flip": true
+     }
+    ]
+   },
+   {
+    "bg": "plaza",
+    "text": "Viper walks away. The camera follows his hand.",
+    "chars": [
+     {
+      "id": "VIPER_MASK",
+      "x": 0.5,
+      "weapon": 1
+     }
+    ]
+   },
+   {
+    "bg": "serum",
+    "text": "Three bottles of super soldier serum.",
+    "auto": 0,
+    "fade": true
+   },
+   {
+    "bg": "black",
+    "title": "CHAPTER 2",
+    "sub": "OPERATION CHERRY  -  COMPLETE",
+    "auto": 4.0
+   }
+  ]
+ }
+}

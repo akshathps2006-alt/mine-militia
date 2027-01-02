@@ -9,6 +9,7 @@ signal match_ended(result: Dictionary)
 const Data := preload("res://scripts/data.gd")
 const Art := preload("res://scripts/art.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
+const Brute := preload("res://scripts/brute.gd")
 const Scenery := preload("res://scripts/scenery.gd")
 const Royale := preload("res://scripts/royale.gd")
 
@@ -30,6 +31,8 @@ class Soldier:
 	var boss := false
 	var robot := false # the leader cat's flying suit (story boss)
 	var brute := false # RED BRUTE, the hulk boss of Cherry Plaza
+	var brute_scale := 1.0
+	var hp_floor := 0.0 # story: this fighter cannot be killed, only brought down to this health
 	var slam_vis := 0.0
 	var hit_scale := 1.0
 	var anchor := Vector2.ZERO # story thieves stay near their cover
@@ -174,6 +177,9 @@ var walls: Array[Dictionary] = [] # ice walls: {id, rect, hp, life}
 var royale := false
 var story := {} # story level data (waves, boss) when playing story mode
 var story_boss_id := 0
+var story_spawned := 0 # evil soldiers sent in so far (chapter 2)
+var story_phase := 0 # hulk fight phase
+var story_spawn_t := 0.0
 var brute_on := false # this map calls the RED BRUTE in the last minute
 var brute_id := 0
 var brute_spawned := false
@@ -308,11 +314,14 @@ func start(cfg: Dictionary) -> void:
 	map_index = cfg.map
 	story = cfg.get("story", {})
 	story_boss_id = 0
-	brute_on = bool(Data.MAPS[map_index].get("brute", false)) and cfg.mode != Data.ROYALE
+	brute_on = bool(Data.MAPS[map_index].get("brute", false)) and cfg.mode != Data.ROYALE and cfg.get("story", {}).is_empty()
 	brute_id = 0
 	brute_spawned = false
 	brute_clock = 0.0
 	story_t = 0.0
+	story_spawned = 0
+	story_phase = 0
+	story_spawn_t = 0.0
 	story_started = false
 	story_half = false
 	story_robot_down = false
@@ -1760,6 +1769,8 @@ func damage_soldier(s: Soldier, amount: float, attacker: int, label: String) -> 
 	if s.absorb > 0.0:
 		_absorb_heal(s, amount)
 		return
+	if s.hp_floor > 0.0:
+		amount = minf(amount, maxf(0.0, s.hp - (s.hp_floor - 1.0)))
 	s.hp -= amount
 	s.since_hit = 0.0
 	_hurt_feedback(s, amount)
@@ -1849,7 +1860,11 @@ func net_died(victim_id: int, attacker_id: int, label: String) -> void:
 		_fx("smoke", s.pos, Vector2.from_angle(randf() * TAU) * randf_range(30, 110), 0.6, Color(1, 1, 1, 0.6), 16.0)
 	_sound("die", s.pos)
 	if mode == Data.SURVIVAL:
-		if s.bot and not s.brute:
+		if s.bot and s.team == 0 and not story.is_empty():
+			s.respawn = 8.0 # a fallen teammate gets back up
+		elif s.bot and s.brute:
+			s.respawn = 0.0
+		elif s.bot:
 			enemies_left -= 1
 			s.respawn = 0.0
 			if randf() < 0.22:
@@ -2079,7 +2094,7 @@ func _update_story(delta: float) -> void:
 	var boss_robot: Soldier = null
 	for id in soldiers.keys():
 		var o: Soldier = soldiers[id]
-		if o.bot and not o.alive:
+		if o.bot and not o.alive and not (o.team == 0 and not o.robot and not o.brute):
 			if o.robot:
 				_explode(o.pos, o.id, 0.0, "ROBOT")
 				_explode(o.pos + Vector2(-60, 40), o.id, 0.0, "ROBOT")
@@ -2088,9 +2103,27 @@ func _update_story(delta: float) -> void:
 			soldiers.erase(id)
 		elif o.robot:
 			boss_robot = o
-	enemies_left = maxi(0, soldiers.size() - 1)
+	enemies_left = _story_evil() + maxi(0, int(story.get("count", 0)) - story_spawned if str(story.get("kind", "")) == "soldiers" else 0)
 	story_t += delta
 	match str(story.get("kind", "")):
+		"soldiers":
+			if not story_started:
+				if story_t > 1.5:
+					story_started = true
+					for i in range(int(story.get("allies", 0))):
+						_spawn_ally(i)
+					_say(str(story.get("say", "")), 3.5)
+			else:
+				story_spawn_t += delta
+				var total := int(story.get("count", 10))
+				if story_spawned < total and _story_evil() < int(story.get("max_alive", 5)) and story_spawn_t > 1.2:
+					story_spawn_t = 0.0
+					_spawn_evil(story_spawned)
+					story_spawned += 1
+				elif story_spawned >= total and _story_evil() == 0:
+					_finish("LEVEL COMPLETE")
+		"hulk":
+			_update_story_hulk()
 		"thieves":
 			if not story_started:
 				if story_t > 1.5:
@@ -2114,6 +2147,114 @@ func _update_story(delta: float) -> void:
 					_say("THE THREE THIEVES JOIN THE FIGHT!", 3.0)
 				if story_half and soldiers.size() <= 1:
 					_finish("LEVEL COMPLETE")
+
+## How many enemy fighters are standing (everyone who is not on the player's team).
+func _story_evil() -> int:
+	var n := 0
+	for o: Soldier in soldiers.values():
+		if o.team != 0 and o.alive:
+			n += 1
+	return n
+
+func _far_spawn() -> Vector2:
+	var mine := me()
+	var spawns: Array = Data.MAPS[map_index].spawns
+	var far: Array = []
+	for point: Vector2 in spawns:
+		if mine == null or point.distance_to(mine.pos) > 700.0:
+			far.append(point)
+	if far.is_empty():
+		far = spawns
+	return far[randi() % far.size()]
+
+## A fully dressed, masked enemy soldier who hunts the player.
+func _spawn_evil(i: int) -> void:
+	var s := _add_soldier({"id": _next_bot_id, "name": "SOLDIER", "team": 1, "hero": Data.RISH, "look": {"color": 9, "mask": 1}, "bot": true})
+	_next_bot_id -= 1
+	s.max_hp = float(story.get("hp", 60.0))
+	s.hp = s.max_hp
+	s.slots.assign([[Data.ASSAULT, Data.UZI, Data.SHOTGUN][i % 3], Data.PISTOL])
+	s.power_cd = 99999.0
+	var at := _far_spawn()
+	s.pos = at
+	s.net_pos = at
+	s.protect = 0.8
+
+## A masked friendly soldier fighting next to the player.
+func _spawn_ally(i: int) -> void:
+	var s := _add_soldier({"id": _next_bot_id, "name": "SOLDIER " + str(i + 1), "team": 0, "hero": Data.TITAN, "look": {"color": 4, "mask": 1}, "bot": true})
+	_next_bot_id -= 1
+	s.max_hp = 100.0
+	s.hp = 100.0
+	s.slots.assign([Data.ASSAULT, Data.PISTOL])
+	s.power_cd = 99999.0
+	var mine := me()
+	var at: Vector2 = mine.pos + Vector2((i - 1) * 90.0, -20.0) if mine != null else _far_spawn()
+	s.pos = at
+	s.net_pos = at
+	s.protect = 1.5
+
+func _spawn_story_hulk() -> void:
+	var id := _next_bot_id
+	_next_bot_id -= 1
+	var s := _add_soldier({"id": id, "name": str(story.get("name", "RED HULK")), "team": 2, "hero": Data.VIPER, "look": {}, "bot": true})
+	story_boss_id = id
+	brute_id = id
+	s.brute = true
+	s.boss = true
+	s.hit_scale = 2.4
+	s.max_hp = float(story.get("hp", 1000.0))
+	s.hp = s.max_hp
+	s.hp_floor = 50.0
+	s.slots.assign([Data.PISTOL, Data.PISTOL])
+	s.power_cd = 99999.0
+	s.fuel = 100.0
+	var at := _far_spawn()
+	s.pos = at
+	s.net_pos = at
+	s.protect = 1.5
+	s.aim = Vector2.RIGHT
+	_explode(at, 0, 0.0, "")
+	shake = maxf(shake, 16.0)
+	banner = "THE HULK SMASHES OUT!"
+	banner_time = 4.0
+	_sound("wave", at)
+
+func _update_story_hulk() -> void:
+	if not story_started:
+		if story_t > 1.5:
+			story_started = true
+			_spawn_story_hulk()
+			_say(str(story.get("say", "")), 3.5)
+		return
+	var b: Soldier = soldiers.get(story_boss_id)
+	if b == null:
+		_finish("LEVEL COMPLETE")
+		return
+	if story_phase == 0 and b.hp < float(story.get("phase_hp", 650.0)):
+		story_phase = 1
+		b.vel.y = -900.0 # it leaps and smashes the ground
+		b.ai_state = "slam"
+		b.ai_t = 0.9
+		for i in range(int(story.get("allies", 3))):
+			_spawn_ally(i)
+		banner = "YOUR TEAM JOINS THE FIGHT!"
+		banner_time = 3.5
+		_say("The hulk jumps and smashes the ground! Your team is here!", 3.5)
+	elif story_phase == 1 and b.hp < 50.0:
+		story_phase = 2
+		b.brute_scale = 1.35
+		b.hit_scale *= 1.35
+		b.max_hp = 500.0
+		b.hp = 500.0
+		b.protect = 1.0
+		_explode(b.pos, 0, 0.0, "")
+		shake = maxf(shake, 20.0)
+		banner = "THE HULK IS ENRAGED!"
+		banner_time = 3.5
+		_say("It is bigger and angrier, with 500 HP. Finish it!", 3.5)
+	elif story_phase == 2 and b.hp < 50.0:
+		_finish("LEVEL COMPLETE")
 
 func _story_point(a: Variant) -> Vector2:
 	return Vector2(float(a[0]), float(a[1]))
@@ -4593,81 +4734,12 @@ func _draw_brute(c: CanvasItem, s: Soldier) -> void:
 	var o := s.pos
 	var dir := 1.0 if s.aim.x >= 0.0 else -1.0
 	var moving := absf(s.vel.x) > 30.0
-	var ph := clock * 9.0 if moving else 0.0
-	var rage := s.hp < s.max_hp * 0.4
-	var red := Color("#d2231f") if not rage else Color("#ff2a1c")
-	var dark := Color("#8f1512")
-	var hi := Color("#f0483c")
-	var ink := Color(INK_COLOR)
-	var foot := o.y + HALF.y
-	if rage or s.ai_state == "charge":
-		c.draw_texture_rect(Art.puff(), Rect2(o + Vector2(-110, -130), Vector2(220, 240)), false, Color(1.0, 0.15, 0.1, 0.4 + 0.15 * sin(clock * 12.0)))
-	_draw_puff(c, Vector2(o.x, foot), 46.0, Color(0, 0, 0, 0.3))
-	var hit_flash := s.hurt > 0.0
-	if hit_flash:
-		red = red.lightened(0.35)
-	# legs
-	for side in [-1.0, 1.0]:
-		var sw := sin(ph + (0.0 if side < 0.0 else PI)) * 12.0
-		var hip := Vector2(o.x + side * 15.0, o.y - 2.0)
-		var kn := Vector2(o.x + side * 17.0 + sw * 0.6, o.y + 14.0)
-		var ft := Vector2(o.x + side * 17.0 + sw, foot - 5.0)
-		c.draw_line(hip, kn, ink, 27.0, true)
-		c.draw_line(kn, ft, ink, 25.0, true)
-		c.draw_line(hip, kn, Color("#26242e"), 23.0, true)
-		c.draw_line(kn, ft, Color("#26242e"), 21.0, true)
-		c.draw_line(kn + Vector2(-4, 2), kn + Vector2(5, 7), red, 5.0, true)
-		c.draw_rect(Rect2(ft.x - 15.0 + dir * 3.0, foot - 13.0, 30.0, 13.0), ink)
-		c.draw_rect(Rect2(ft.x - 13.0 + dir * 3.0, foot - 11.0, 26.0, 9.0), Color("#1a1a20"))
-	# torso
+	var rage := s.hp < s.max_hp * 0.4 or s.brute_scale > 1.0
+	Brute.draw(c, o, dir, clock * 9.0 if moving else 0.0, s.punch_vis, s.slam_vis, rage, s.hurt > 0.0, s.brute_scale, clock, false, s.ai_state == "charge")
 	var top := o.y - 74.0
-	var body := PackedVector2Array([Vector2(o.x - 46.0, top), Vector2(o.x + 46.0, top), Vector2(o.x + 27.0, o.y - 2.0), Vector2(o.x - 27.0, o.y - 2.0)])
-	c.draw_colored_polygon(body, ink)
-	var inner := PackedVector2Array([Vector2(o.x - 43.0, top + 3.0), Vector2(o.x + 43.0, top + 3.0), Vector2(o.x + 25.0, o.y - 5.0), Vector2(o.x - 25.0, o.y - 5.0)])
-	c.draw_colored_polygon(inner, red)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(o.x - 40.0, top + 5.0), Vector2(o.x - 2.0, top + 5.0), Vector2(o.x - 4.0, top + 30.0), Vector2(o.x - 34.0, top + 24.0)]), hi)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(o.x + 2.0, top + 5.0), Vector2(o.x + 40.0, top + 5.0), Vector2(o.x + 34.0, top + 24.0), Vector2(o.x + 4.0, top + 30.0)]), hi)
-	c.draw_line(Vector2(o.x, top + 8.0), Vector2(o.x, o.y - 8.0), dark, 3.0)
-	for k in range(3):
-		c.draw_line(Vector2(o.x - 14.0 + k * 2.0, top + 38.0 + k * 9.0), Vector2(o.x + 14.0 - k * 2.0, top + 38.0 + k * 9.0), dark, 2.5)
-	c.draw_line(Vector2(o.x - 30.0, top + 12.0), Vector2(o.x - 20.0, top + 24.0), Color("#c8c8d0"), 3.0) # scar
-	c.draw_rect(Rect2(o.x - 28.0, o.y - 16.0, 56.0, 14.0), ink)
-	c.draw_rect(Rect2(o.x - 26.0, o.y - 14.0, 52.0, 10.0), Color("#1d1d24"))
-	c.draw_circle(Vector2(o.x, o.y - 9.0), 7.0, Color("#d9dce6"))
-	# arms: swing while walking, punch forward, raise for the slam
-	for side in [-1.0, 1.0]:
-		var sh := Vector2(o.x + side * 46.0, top + 10.0)
-		var fist := Vector2(o.x + side * 58.0, o.y - 8.0 + sin(ph + (PI if side < 0.0 else 0.0)) * 8.0)
-		if side == dir and s.punch_vis > 0.0:
-			fist = Vector2(o.x + dir * (40.0 + 62.0 * s.punch_vis), top + 30.0)
-		if s.slam_vis > 0.0:
-			fist = Vector2(o.x + side * 34.0, top - 26.0 + (1.0 - s.slam_vis) * 90.0)
-		var el := sh.lerp(fist, 0.5) + Vector2(side * 12.0, 8.0)
-		c.draw_line(sh, el, ink, 30.0, true)
-		c.draw_line(el, fist, ink, 27.0, true)
-		c.draw_line(sh, el, red, 26.0, true)
-		c.draw_line(el, fist, red, 23.0, true)
-		c.draw_line(sh + Vector2(-3, -5), el + Vector2(-2, -4), hi, 6.0, true)
-		c.draw_line(el.lerp(fist, 0.55) + Vector2(-9, 0), el.lerp(fist, 0.55) + Vector2(9, 0), Color("#26242e"), 7.0, true)
-		c.draw_circle(fist, 17.0, ink)
-		c.draw_circle(fist, 14.5, red)
-		c.draw_circle(fist + Vector2(-4, -4), 5.0, hi)
-		c.draw_circle(sh, 20.0, ink)
-		c.draw_circle(sh, 17.0, red)
-	# head
-	var hd := Vector2(o.x + dir * 4.0, top - 13.0)
-	c.draw_circle(hd, 21.0, ink)
-	c.draw_circle(hd, 18.5, red)
-	c.draw_colored_polygon(PackedVector2Array([hd + Vector2(-19, -4), hd + Vector2(-14, -22), hd + Vector2(0, -26), hd + Vector2(14, -22), hd + Vector2(19, -4), hd + Vector2(8, -13), hd + Vector2(-8, -12)]), Color("#15131a"))
-	c.draw_line(hd + Vector2(dir * 2.0, -8.0), hd + Vector2(dir * 17.0, -4.0), ink, 4.0, true)
-	c.draw_line(hd + Vector2(dir * 2.0, -8.0), hd + Vector2(dir * -13.0, -4.0), ink, 4.0, true)
-	c.draw_circle(hd + Vector2(dir * 10.0, -1.0), 3.6, Color("#fff2a0"))
-	c.draw_circle(hd + Vector2(dir * -3.0, -1.0), 3.6, Color("#fff2a0"))
-	c.draw_rect(Rect2(hd.x + dir * 3.0 - 9.0, hd.y + 8.0, 18.0, 5.0), Color("#f2f2f2"))
-	c.draw_line(Vector2(hd.x + dir * 3.0 - 9.0, hd.y + 10.5), Vector2(hd.x + dir * 3.0 + 9.0, hd.y + 10.5), ink, 1.5)
 	if s.hp < s.max_hp:
 		var w := 90.0
-		var bar := Rect2(o.x - w * 0.5, top - 52.0, w, 8.0)
-		c.draw_rect(bar.grow(2.0), ink)
+		var bar := Rect2(o.x - w * 0.5, top - 52.0 - (s.brute_scale - 1.0) * 60.0, w, 8.0)
+		c.draw_rect(bar.grow(2.0), Color(INK_COLOR))
 		c.draw_rect(bar, Color("#3a0e0e"))
 		c.draw_rect(Rect2(bar.position, Vector2(w * clampf(s.hp / s.max_hp, 0.0, 1.0), 8.0)), Color("#ff4a3c"))

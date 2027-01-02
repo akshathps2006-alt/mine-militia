@@ -6,6 +6,7 @@ const Data := preload("res://scripts/data.gd")
 const Art := preload("res://scripts/art.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Packs := preload("res://scripts/packs.gd")
+const Brute := preload("res://scripts/brute.gd")
 
 const PACK_ID := "story_mode"
 const MUSIC := "res://packs/story_mode/endless_fortress.mp3"
@@ -55,7 +56,7 @@ static func build_cast(level: Dictionary, profile: Dictionary) -> Dictionary:
 		var c: Dictionary = level.cast[id]
 		var look := Wardrobe.default_look()
 		look.merge(c.get("look", {}), true)
-		cast[id] = {"name": str(c.get("name", id)), "hero": _hero_index(str(c.get("hero", "TITAN"))), "tint": Color(str(c.get("tint", "#888888"))), "look": Wardrobe.clean(look), "robot": bool(c.get("robot", false)), "leader": bool(c.get("leader", false))}
+		cast[id] = {"name": str(c.get("name", id)), "hero": _hero_index(str(c.get("hero", "TITAN"))), "tint": Color(str(c.get("tint", "#888888"))), "look": Wardrobe.clean(look), "robot": bool(c.get("robot", false)), "leader": bool(c.get("leader", false)), "brute": bool(c.get("brute", false))}
 	return cast
 
 ## A full-screen, tap-to-continue cut scene.
@@ -82,6 +83,7 @@ class Cutscene extends Control:
 	var _quake := false
 	var _spot := ""
 	var _opts := {}
+	var _shake_off := Vector2.ZERO
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -149,8 +151,10 @@ class Cutscene extends Control:
 		var w := size.x
 		var h := size.y
 		var gy := h * float(_opts.get("ground", 0.66))
+		_shake_off = Vector2.ZERO
 		if _shake > 0.0:
-			draw_set_transform(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 10.0 * _shake)
+			_shake_off = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 10.0 * _shake
+			draw_set_transform(_shake_off)
 		_paint_bg(w, h, gy)
 		var k := h / 235.0
 		for c: Dictionary in _chars:
@@ -162,6 +166,13 @@ class Cutscene extends Control:
 			var kk: float = k * float(c.get("scale", 1.0))
 			var faces_left: bool = c.get("flip", false)
 			var dim := _spot != "" and str(c.id) != _spot
+			var air: float = float(c.get("air", 0.0)) * h
+			if who.get("brute", false):
+				var bs: float = kk * 0.8
+				var o := Vector2(x, gy - 28.0 - air)
+				Brute.draw(self, o, -1.0 if faces_left else 1.0, _clock * 6.0 if c.get("walk", false) else 0.0, 0.0, 1.0 if c.get("slam", false) else 0.0, c.get("rage", false), false, bs, _clock, c.get("frozen", false), false)
+				draw_set_transform(_shake_off)
+				continue
 			if who.get("robot", false):
 				var ry := gy - 52.0 * kk * 2.0 + (sin(_clock * 3.0) * 6.0 if not c.get("down", false) else 0.0) - (0.0 if c.get("down", false) else 40.0)
 				Art.robot(self, Vector2(x, ry), kk * 2.0, _clock, not faces_left, 0.0, not c.get("down", false), c.get("burnt", false))
@@ -177,8 +188,18 @@ class Cutscene extends Control:
 			var look: Dictionary = Art.cat_look(who.look, who.hero)
 			var tint: Color = who.tint * (0.4 if dim else 1.0)
 			tint.a = 1.0
+			at.y -= air
 			Art.soldier(self, at, aim, tint, Color("#f2c94c"), int(c.get("weapon", -1)), look, 0.0, false, _clock, kk)
 			_prop(str(c.get("prop", "")), at, kk, -1.0 if faces_left else 1.0)
+			if c.has("beam"): # Gaba's freezing power
+				var from := at + Vector2(20.0 * kk * (-1.0 if faces_left else 1.0), 0.0)
+				var to := Vector2(w * float(c.beam), gy - h * 0.3)
+				var a := 0.6 + 0.3 * sin(_clock * 20.0)
+				draw_line(from, to, Color("#7fe8ff", 0.35), 26.0 * kk)
+				draw_line(from, to, Color("#bff6ff", a), 10.0 * kk)
+				for q in range(12):
+					var p := from.lerp(to, fposmod(q / 12.0 + _clock * 1.5, 1.0))
+					draw_circle(p + Vector2(randf_range(-8, 8), randf_range(-8, 8)) * kk, 3.0 * kk, Color.WHITE)
 		if _opts.get("crowd", false):
 			_paint_crowd(w, gy, k)
 		draw_set_transform(Vector2.ZERO)
@@ -227,6 +248,15 @@ class Cutscene extends Control:
 			"signal":
 				draw_rect(Rect2(hand + Vector2(0 if f > 0 else -22, -4) * k, Vector2(22, 8) * k), Color("#d94a3a"))
 				draw_rect(Rect2(hand + Vector2(0 if f > 0 else -22, -4) * k, Vector2(22, 8) * k), Art.INK, false, 2.0)
+			"vials":
+				for q in range(3):
+					var vp := hand + Vector2((q - 1) * 9.0 * f, -6 - q % 2 * 4) * k
+					draw_rect(Rect2(vp + Vector2(-3, -12) * k, Vector2(6, 16) * k), Color("#5cff9a", 0.9))
+					draw_rect(Rect2(vp + Vector2(-2, -16) * k, Vector2(4, 5) * k), Color("#d8d8d8"))
+			"syringe":
+				draw_line(hand, hand + Vector2(18 * f, -10) * k, Color("#dfe9f5"), 5.0 * k)
+				draw_line(hand + Vector2(18 * f, -10) * k, hand + Vector2(26 * f, -13) * k, Color("#999"), 2.0 * k)
+				draw_line(hand + Vector2(2 * f, -1) * k, hand + Vector2(12 * f, -6) * k, Color("#ff3a2a"), 3.0 * k)
 			"match":
 				draw_line(hand, hand + Vector2(10 * f, -14) * k, Color("#c79a3c"), 2.0 * k)
 				draw_circle(hand + Vector2(10 * f, -16) * k, (3.0 + sin(_clock * 20.0)) * k, Color("#ffb347"))
@@ -398,6 +428,114 @@ class Cutscene extends Control:
 				draw_colored_polygon(PackedVector2Array([Vector2(fx - 18, gy), Vector2(fx, gy - fh), Vector2(fx + 18, gy)]), Color("#ff7a1a", 0.85))
 				draw_colored_polygon(PackedVector2Array([Vector2(fx - 9, gy), Vector2(fx, gy - fh * 0.6), Vector2(fx + 9, gy)]), Color("#ffd24a", 0.9))
 
+	func _paint_plane_inside(w: float, h: float, gy: float) -> void:
+		_grad(w, h, Color("#2a2f3a"), Color("#3c4352"))
+		for i in range(6): # little round windows with clouds going past
+			var wx := w * (0.08 + i * 0.16)
+			draw_circle(Vector2(wx, h * 0.3), h * 0.08, Color("#8fc6ee"))
+			var cx := fposmod(wx - _clock * 260.0 + i * 90.0, h * 0.16) - h * 0.08
+			draw_texture_rect(Art.puff(), Rect2(wx - h * 0.08 + cx, h * 0.27, h * 0.14, h * 0.05), false, Color(1, 1, 1, 0.8))
+			draw_circle(Vector2(wx, h * 0.3), h * 0.08, Art.INK, false, 4.0)
+		for i in range(10): # ribs of the fuselage
+			draw_rect(Rect2(w * i * 0.105, 0, 8, gy), Color("#1f242d"))
+		draw_rect(Rect2(0, gy - h * 0.09, w, h * 0.04), Color("#555e70")) # bench along the wall
+		draw_rect(Rect2(0, gy - h * 0.09, w, h * 0.04), Art.INK, false, 3.0)
+		draw_rect(Rect2(0, gy, w, h - gy), Color("#1b1f27"))
+		var pulse := 0.5 + 0.5 * sin(_clock * 6.0)
+		if _opts.get("alert", false):
+			draw_rect(Rect2(0, 0, w, h), Color(1, 0.1, 0.1, 0.12 * pulse))
+			draw_circle(Vector2(w * 0.5, h * 0.08), 14.0, Color(1, 0.2, 0.15, 0.5 + 0.5 * pulse))
+		if _opts.get("jump_light", false):
+			draw_rect(Rect2(w * 0.86, h * 0.2, w * 0.1, gy - h * 0.2), Color("#e8f4ff", 0.85)) # open ramp, bright sky
+
+	func _paint_plane_fly(w: float, h: float) -> void:
+		_grad(w, h, Color("#3a6fb0"), Color("#f6c9a8"))
+		for i in range(7):
+			var cx := fposmod(i * 330.0 - _clock * (60.0 + i * 12.0), w + 500.0) - 250.0
+			draw_texture_rect(Art.puff(), Rect2(cx, h * 0.12 + (i % 4) * h * 0.18, 420, 110), false, Color(1, 1, 1, 0.55))
+		var px := w * 0.2 + fposmod(_t * w * 0.06, w * 0.7) # the plane crossing the sky
+		var py := h * 0.4 + sin(_clock * 1.3) * 6.0
+		var hull := PackedVector2Array([Vector2(px - 190, py), Vector2(px - 120, py - 34), Vector2(px + 120, py - 34), Vector2(px + 220, py - 6), Vector2(px + 120, py + 26), Vector2(px - 120, py + 26)])
+		draw_colored_polygon(hull, Color("#4a5a43"))
+		draw_polyline(hull + PackedVector2Array([hull[0]]), Art.INK, 4.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(px - 190, py), Vector2(px - 250, py - 70), Vector2(px - 200, py - 70), Vector2(px - 130, py - 30)]), Color("#3a4a35"))
+		draw_colored_polygon(PackedVector2Array([Vector2(px - 30, py + 6), Vector2(px + 40, py + 6), Vector2(px - 40, py + 90), Vector2(px - 90, py + 90)]), Color("#3a4a35"))
+		draw_circle(Vector2(px + 180, py - 12), 9.0, Color("#bfe6ff"))
+		draw_rect(Rect2(px - 240, py - 6, 60, 8), Color(1, 1, 1, 0.5)) # trail
+		draw_rect(Rect2(px - 330, py - 4, 90, 5), Color(1, 1, 1, 0.3))
+		draw_rect(Rect2(0, h * 0.86, w, h * 0.14), Color("#d98aa8", 0.5)) # blossoms far below
+
+	func _paint_plaza(w: float, h: float, gy: float) -> void:
+		_grad(w, h, Color("#f8c9d8"), Color("#fff0e6"))
+		for i in range(5): # far towers
+			var tx := w * (0.08 + i * 0.22)
+			draw_rect(Rect2(tx, h * 0.18 + (i % 2) * h * 0.08, w * 0.07, gy - h * 0.2), Color("#c79ab0"))
+		for i in range(9): # blossom trees
+			var bx := w * (0.04 + i * 0.12)
+			draw_rect(Rect2(bx - 5, gy - h * 0.2, 10, h * 0.2), Color("#5a3a3a"))
+			for q in range(5):
+				draw_circle(Vector2(bx + (q - 2) * h * 0.04, gy - h * 0.22 - (q % 2) * h * 0.03), h * 0.06, Color("#f6a6c0", 0.95))
+		draw_rect(Rect2(0, gy, w, h - gy), Color("#8b8290"))
+		draw_rect(Rect2(0, gy, w, 6), Art.INK)
+		if _opts.get("hole", false) or _opts.get("hole_broken", false):
+			var hx := w * 0.7
+			var hw := w * (0.2 if _opts.get("hole_broken", false) else 0.1)
+			draw_colored_polygon(PackedVector2Array([Vector2(hx - hw, gy), Vector2(hx + hw, gy), Vector2(hx + hw * 0.7, gy + h * 0.14), Vector2(hx - hw * 0.7, gy + h * 0.14)]), Color("#0a0810"))
+			draw_polyline(PackedVector2Array([Vector2(hx - hw, gy), Vector2(hx - hw * 0.7, gy + h * 0.14), Vector2(hx + hw * 0.7, gy + h * 0.14), Vector2(hx + hw, gy)]), Art.INK, 4.0)
+			if _opts.get("hole_broken", false):
+				for i in range(14):
+					var dx := hx + sin(i * 2.3) * hw * 1.4
+					var dy := gy - fposmod(_clock * 120.0 + i * 70.0, h * 0.3)
+					draw_rect(Rect2(dx, dy, 10 + i % 3 * 6, 10 + i % 3 * 5), Color("#6e6672"))
+				draw_texture_rect(Art.puff(), Rect2(hx - hw * 1.6, gy - h * 0.28, hw * 3.2, h * 0.3), false, Color("#cbbcc8", 0.55))
+		if _opts.get("truck", false):
+			var tx := w * 0.62
+			draw_rect(Rect2(tx, gy - h * 0.2, w * 0.3, h * 0.17), Color("#56624a"))
+			draw_rect(Rect2(tx, gy - h * 0.2, w * 0.3, h * 0.17), Art.INK, false, 4.0)
+			draw_rect(Rect2(tx + w * 0.3, gy - h * 0.15, w * 0.08, h * 0.12), Color("#4a5540"))
+			draw_circle(Vector2(tx + w * 0.06, gy - h * 0.02), h * 0.04, Art.INK)
+			draw_circle(Vector2(tx + w * 0.25, gy - h * 0.02), h * 0.04, Art.INK)
+			draw_string(ThemeDB.fallback_font, Vector2(tx + w * 0.06, gy - h * 0.09), "CONTAINMENT", HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.05), Color("#e8f0ff"))
+		for i in range(40): # falling blossom petals
+			var ex := fposmod(i * 131.0 + sin(_clock * 0.7 + i) * 60.0, w)
+			var ey := fposmod(i * 89.0 + _clock * (40.0 + i % 5 * 14.0), h)
+			draw_circle(Vector2(ex, ey), 3.0 + i % 3, Color("#ffc2d6", 0.9))
+
+	func _paint_lab(w: float, h: float, gy: float) -> void:
+		_grad(w, h, Color("#10151f"), Color("#1d2636"))
+		for i in range(5):
+			var tx := w * (0.1 + i * 0.2)
+			var glow := 0.6 + 0.3 * sin(_clock * 2.0 + i)
+			draw_rect(Rect2(tx - h * 0.07, h * 0.16, h * 0.14, gy - h * 0.16), Color(0.2, 1.0, 0.55, 0.2 * glow))
+			draw_rect(Rect2(tx - h * 0.07, h * 0.16, h * 0.14, gy - h * 0.16), Color("#7fe8b8", 0.8), false, 4.0)
+			draw_circle(Vector2(tx, gy - h * 0.28), h * 0.035, Color("#3d5b4a", 0.85))
+			draw_rect(Rect2(tx - h * 0.03, gy - h * 0.25, h * 0.06, h * 0.16), Color("#3d5b4a", 0.85))
+		draw_rect(Rect2(0, gy, w, h - gy), Color("#2b364b"))
+		if _opts.get("alert", false):
+			draw_rect(Rect2(0, 0, w, h), Color(1, 0.1, 0.1, 0.1 + 0.08 * sin(_clock * 6.0)))
+
+	## A close-up of a hand holding three glowing vials of super soldier serum.
+	func _paint_serum(w: float, h: float) -> void:
+		_grad(w, h, Color("#05070d"), Color("#0f1a22"))
+		var pulse := 0.6 + 0.3 * sin(_clock * 2.5)
+		draw_circle(Vector2(w * 0.5, h * 0.42), h * 0.4, Color(0.2, 1.0, 0.5, 0.1 * pulse))
+		for q in range(3):
+			var vx := w * (0.4 + q * 0.1)
+			var vy := h * 0.3 - (q % 2) * h * 0.03
+			draw_rect(Rect2(vx - h * 0.035, vy, h * 0.07, h * 0.3), Color(0.3, 1.0, 0.55, 0.85))
+			draw_rect(Rect2(vx - h * 0.035, vy, h * 0.07, h * 0.3), Art.INK, false, 4.0)
+			draw_rect(Rect2(vx - h * 0.03, vy - h * 0.06, h * 0.06, h * 0.07), Color("#c9ccd2"))
+			draw_rect(Rect2(vx - h * 0.02, vy + h * 0.04, h * 0.012, h * 0.18), Color(1, 1, 1, 0.5))
+		var skin := Color("#e8b48a")
+		draw_rect(Rect2(w * 0.32, h * 0.56, w * 0.36, h * 0.44), skin) # the palm
+		draw_rect(Rect2(w * 0.32, h * 0.56, w * 0.36, h * 0.44), Art.INK, false, 4.0)
+		for q in range(4): # fingers curled round the vials
+			var fx := w * (0.33 + q * 0.085)
+			draw_rect(Rect2(fx, h * 0.5, w * 0.08, h * 0.16), skin)
+			draw_rect(Rect2(fx, h * 0.5, w * 0.08, h * 0.16), Art.INK, false, 3.0)
+		draw_rect(Rect2(w * 0.2, h * 0.7, w * 0.14, h * 0.07), skin) # thumb
+		draw_rect(Rect2(w * 0.2, h * 0.7, w * 0.14, h * 0.07), Art.INK, false, 3.0)
+
 	func _grad(w: float, h: float, top: Color, bottom: Color) -> void:
 		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([top, top, bottom, bottom]))
 
@@ -436,6 +574,16 @@ class Cutscene extends Control:
 					draw_rect(Rect2(w * 0.58, h * 0.24, h * 0.07, h * 0.2), Color("#3f9a3c")) # bottle
 					draw_rect(Rect2(w * 0.58 + h * 0.02, h * 0.17, h * 0.03, h * 0.08), Color("#2a6a2a"))
 				draw_rect(Rect2(0, gy, w, h - gy), Color("#1d1624"))
+			"plane_inside":
+				_paint_plane_inside(w, h, gy)
+			"plane_fly":
+				_paint_plane_fly(w, h)
+			"plaza":
+				_paint_plaza(w, h, gy)
+			"lab":
+				_paint_lab(w, h, gy)
+			"serum":
+				_paint_serum(w, h)
 			"street":
 				_paint_bank(w, h, gy, false)
 			"march":

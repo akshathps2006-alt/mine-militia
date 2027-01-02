@@ -2,11 +2,11 @@
  "packs": [
   {
    "id": "story_mode",
-   "name": "Story Mode: Chapter 1",
-   "desc": "Chapter 1: PILOT ZERO. The bank robbery, Viper vs the thieves, Ava and the robot boss, with cut scenes and your Endless Fortress music. Needed for STORY MODE.",
-   "size": 2863360,
-   "version": "4",
-   "sha256": "62f665af070cad09f1dea699edbc45e7439e8a88c29cbd48ed779216c73c1c53",
+   "name": "Story Mode: Chapters 1-2",
+   "desc": "Chapter 1: PILOT ZERO and Chapter 2: OPERATION CHERRY (needs the Cherry Plaza map downloaded too), with cut scenes, the Secret Lab and your Endless Fortress music. Needed for STORY MODE.",
+   "size": 2880384,
+   "version": "5",
+   "sha256": "71ed5c92c9de934eef1720d1baa2e7c0e4c6e0e1cd4e9b193de816b232cad68f",
    "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/story_mode.pck"
   },
   {
@@ -32,8 +32,8 @@
    "name": "Cherry Plaza",
    "desc": "Cherry blossom plaza with a grand white hall, red and blue towers, a reflecting pond and falling petals. In the last minute of a match (or 3 minutes into Survival) the RED BRUTE, a 1000 HP hulk, smashes in and attacks everyone. Free.",
    "size": 2080,
-   "version": "1",
-   "sha256": "4a82e7996c3ab6536cf357f3203ec76898ee255356d547b00603f1245ee5ebd6",
+   "version": "2",
+   "sha256": "de93301b4a2ae583dfe5786e5bf5d9f97d3cf388e5a13d41ac35f1477d6c8ac1",
    "url": "https://raw.githubusercontent.com/akshathps2006-alt/mine-militia/v4-rebuild/cloud/cherry_plaza.pck"
   }
  ]

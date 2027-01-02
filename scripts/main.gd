@@ -22,7 +22,7 @@ const Chat := preload("res://scripts/chat.gd")
 const Lucky := preload("res://scripts/lucky.gd")
 const LuckyUI := preload("res://scripts/lucky_ui.gd")
 
-const VERSION := "9.1"
+const VERSION := "9.2"
 const FPS_STEPS := [30, 40, 50, 60, 90, 120]
 const TITLE_IMAGES := ["res://assets/title.png", "res://assets/title.jpg", "res://assets/title.jpeg", "res://assets/title.webp"]
 const PORT := 8910
@@ -389,6 +389,8 @@ func _button(parent: Node, text: String, action: Callable, height := 52.0, accen
 
 ## A button that steps through a list of values and relabels itself.
 func _cycle(parent: Node, title: String, key: String, names: Array, changed := Callable()) -> Button:
+	if int(profile[key]) >= names.size():
+		profile[key] = 0 # e.g. a hidden story map index
 	var b := _button(parent, "%s: %s" % [title, names[profile[key]]], func(): pass)
 	b.pressed.connect(func():
 		profile[key] = (profile[key] + 1) % names.size()
@@ -1063,17 +1065,43 @@ func _skin_power_text(skin: Dictionary) -> String:
 	return "SKIN POWER\n+%d%% rate of fire\n+%d%% damage\n-%d%% reload time" % [roundi((skin.rate - 1.0) * 100.0), roundi((skin.damage - 1.0) * 100.0), roundi((1.0 - skin.reload) * 100.0)]
 
 func open_story() -> void:
-	if Story.installed():
-		start_story(1, true)
-	else:
+	if not Story.installed():
 		show_downloads(show_home)
+		return
+	var chapters: Array = []
+	for n in range(1, 10):
+		var lv := Story.load_level(n)
+		if lv.is_empty():
+			break
+		chapters.append(lv)
+	if chapters.size() <= 1:
+		start_story(1, true)
+		return
+	var root := _new_screen("story_chapters")
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
+	_label(root, "STORY MODE", 34, Color("#ffd23f"))
+	for i in range(chapters.size()):
+		var n := i + 1
+		_button(root, "CHAPTER %d   %s" % [n, str(chapters[i].get("title", "")).get_slice("\u2022", 1).strip_edges()], func(): start_story(n, true), 64, Color("#9a6ad0"))
+	_button(root, "BACK", show_home, 52)
+	back_action = show_home
+
+## Every map a level needs: its own and the ones its fights name.
+func _story_maps_ok(level: Dictionary) -> bool:
+	if Story.map_index(level) < 0:
+		return false
+	for id in level.get("fights", {}):
+		var f: Dictionary = level.fights[id]
+		if f.has("map") and Story.map_index({"map": f.map}) < 0:
+			return false
+	return true
 
 var story_data := {}
 var story_pos := 0 # index into the level's "sequence" (cut scenes and fights, in order)
 
 func start_story(n: int, from_start: bool) -> void:
 	var level := Story.load_level(n)
-	if level.is_empty() or Story.map_index(level) < 0:
+	if level.is_empty() or not _story_maps_ok(level):
 		show_downloads(show_home)
 		return
 	story_level = n
@@ -1106,7 +1134,7 @@ func _story_fight(id: String) -> void:
 			if Data.HEROES[i].name == fight.hero:
 				me_entry.hero = i
 		me_entry.look = Wardrobe.clean({})
-	var cfg := {"mode": Data.SURVIVAL, "map": Story.map_index(story_data), "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": [me_entry], "story": fight}
+	var cfg := {"mode": Data.SURVIVAL, "map": Story.map_index({"map": fight.get("map", story_data.get("map", ""))}), "difficulty": profile.difficulty, "online": false, "my_id": 1, "roster": [me_entry], "story": fight}
 	_begin(cfg)
 	sfx.play_music("story")
 	game._say(str(fight.get("title", "")), 3.0)
